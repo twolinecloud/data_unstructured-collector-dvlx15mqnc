@@ -282,6 +282,16 @@
           </annotationProcessorPaths>
         </configuration>
       </plugin>
+      <!-- 시험 JVM 시간대 = 운영 파드(TZ=Asia/Seoul)와 같게 고정한다.
+           Jenkins 에이전트는 UTC 라 KST 00~09시에 돌면 날짜가 갈려, 시뮬레이션 시각(JVM 기본 시간대)과
+           동기화 흉내 구간(KST)이 어긋났다(11-29 08:11 파이프라인 #163 · SimInboundSyncTest 3건 실패 → 미배포) -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <argLine>-Duser.timezone=Asia/Seoul</argLine>
+        </configuration>
+      </plugin>
       <plugin>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-maven-plugin</artifactId>

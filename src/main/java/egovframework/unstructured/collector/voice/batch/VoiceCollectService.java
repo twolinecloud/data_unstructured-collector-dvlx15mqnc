@@ -1012,8 +1012,11 @@ public class VoiceCollectService {
         List<VoiceTarget> all = new ArrayList<>();
         if (kinds.contains(VoiceKind.MEET)) {
             if (!quiet) {
-                log.info("[Track:MEET] ① 보라미 조회 — 4단 조인(특이수용자→녹취파일→공통파일→XVARM) via {}",
-                        source.mode());
+                // XVARM 조인을 빼면 3단 조회 · 파일은 동기화 폴더에서 받는다(XVARM 제거 2-6)
+                log.info("[Track:MEET] ① 보라미 조회 — {} → {} via {}",
+                        props.source().xvarmJoin() == VoiceProperties.XvarmJoin.TRACE
+                                ? "4단 조인(특이수용자→녹취파일→공통파일→XVARM)" : "3단 조회(특이수용자→녹취파일→공통파일)",
+                        acquirer.reconcilesBatch() ? "동기화 폴더" : "XVARM 브로커", source.mode());
             }
             all.addAll(scan("접견", (l, o) -> source.findMeetTargets(window, codes, l, o), limit, done));
         }

@@ -50,22 +50,28 @@ public class InboundConfig {
         SourceFileAcquirer acquirer = mode == AcquireMode.SYNCED
                 ? synced(props, dirs, Clock.system(KST))
                 : new BrokerAcquirer(broker, mockBroker, watcher, dirs, modeState);
-        log.info("[Mode] 파일 확보 — acquire={} · {} · xvarm-join={} · {} | "
-                        + "동기화 폴더 규칙({}): 이름 {} · 날짜 폴더 {}(최근 {}일) · 대조 {}초 간격 · 예산 {}분 · 재처리 {}회 · "
-                        + "끝 표식 {} · 지우기 {} · 보관 {}일 · 제외 {}",
+        log.info("[Mode] 파일 확보 — acquire={} · {} · xvarm-join={} · {} | 동기화 폴더 규칙({}): {}",
                 mode, acquirer.mode(), join,
                 mode == AcquireMode.SYNCED
                         ? "접견 동기화 폴더 " + dirs.receiveMeet() + " · 사진 동기화 폴더 " + dirs.receivePhoto()
                         : "사진 수신=접견 수신 폴더 공용(" + dirs.receiveMeet() + ")",
-                mode == AcquireMode.SYNCED ? "씀" : "SYNCED 에서 씀",
-                in.naming(), in.dateSubdir() ? "씀" : "안 씀", in.lookbackDays(), in.reconcile().intervalSec(),
-                in.reconcile().budgetMin(), in.reconcile().reopenRounds(),
-                in.reconcile().doneMarker().isBlank() ? "안 봄" : in.reconcile().doneMarker(), in.deleteAfter(),
-                in.retentionDays(), in.ignorePatterns());
+                mode == AcquireMode.SYNCED ? "씀" : "SYNCED 에서 씀", rulesLine(in));
         if (mode == AcquireMode.SYNCED && join == XvarmJoin.TRACE) {
             log.info("[Mode] SYNCED 에 xvarm-join=TRACE — 확보에는 FILEKEY 를 쓰지 않는다(추적 · 문의용으로만 조회에 붙인다)");
         }
         return acquirer;
+    }
+
+    /**
+     * 동기화 폴더 규칙 한 줄 — 기동 로그 · 상태 API · 흐름 설명이 같은 문구를 쓴다.
+     * 예: '이름 DOC_ID · 날짜 폴더 씀(최근 3일) · 대조 300초 간격 · 예산 30분 · 재처리 1회 · 끝 표식 안 봄 · 지우기 SUCCESS · 보관 7일 · 제외 [*.tmp, *.part, .*]'
+     */
+    public static String rulesLine(VoiceProperties.Inbound in) {
+        return "이름 " + in.naming() + " · 날짜 폴더 " + (in.dateSubdir() ? "씀" : "안 씀") + "(최근 " + in.lookbackDays() + "일)"
+                + " · 대조 " + in.reconcile().intervalSec() + "초 간격 · 예산 " + in.reconcile().budgetMin() + "분"
+                + " · 재처리 " + in.reconcile().reopenRounds() + "회"
+                + " · 끝 표식 " + (in.reconcile().doneMarker().isBlank() ? "안 봄" : in.reconcile().doneMarker())
+                + " · 지우기 " + in.deleteAfter() + " · 보관 " + in.retentionDays() + "일 · 제외 " + in.ignorePatterns();
     }
 
     /** 동기화 방식 — 폴더 읽기 · 대조기 · 확보를 같은 KST 시계로 묶는다. */

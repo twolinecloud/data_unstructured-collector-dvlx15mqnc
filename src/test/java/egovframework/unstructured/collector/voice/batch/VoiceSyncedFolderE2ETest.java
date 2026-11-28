@@ -34,6 +34,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -96,6 +97,10 @@ class VoiceSyncedFolderE2ETest {
     private MockXvarmBrokerClient mockBroker;
     @MockitoSpyBean
     private FileArrivalWatcher watcher;
+    @Autowired
+    private egovframework.unstructured.collector.voice.controller.VoiceBatchController controller;
+    @Autowired
+    private egovframework.unstructured.collector.common.health.HealthProbeService health;
 
     private Path meetDir;
     private Path today;
@@ -220,12 +225,55 @@ class VoiceSyncedFolderE2ETest {
     }
 
     @Test
-    @DisplayName("접견 동기화 폴더를 못 읽으면 기다리지 않고 접견만 COLLECT 실패 — 전화는 그대로 돈다")
+    @DisplayName("상태 · 헬스 · 흐름 설명(2-6) — 동기화 폴더 칸은 이름 없이 · '동기화 폴더' 배지 · 접견 단계는 '3단 조회 → 동기화 폴더 대조'")
+    @SuppressWarnings("unchecked")
+    void statusHealthAndTrack() throws IOException {
+        List<VoiceTarget> ts = meetTargets();
+        place(ts.get(0), "wav");
+
+        Map<String, Object> st = controller.status();
+
+        Map<String, Object> inbound = (Map<String, Object>) st.get("inbound");
+        assertThat(inbound.get("used")).isEqualTo(true);
+        assertThat((String) inbound.get("mode")).startsWith("SYNCED");
+        assertThat(((Map<String, Object>) st.get("modes")).get("acquire")).isEqualTo(inbound.get("mode"));
+        Map<String, Object> meet = (Map<String, Object>) inbound.get("meet");
+        assertThat(meet.get("readable")).isEqualTo(true);
+        assertThat(meet.get("files")).isEqualTo(1);
+        assertThat(meet.get("latestDateDir")).isEqualTo(today.getFileName().toString());
+        assertThat(((Map<String, Object>) inbound.get("photo")).get("readable")).isEqualTo(true);
+        assertThat(inbound.toString()).as("파일 이름(DOC_ID)은 내보내지 않는다").doesNotContain(ts.get(0).docId());
+        Map<String, Object> track = (Map<String, Object>) ((Map<String, Object>) st.get("tracks")).get("meet");
+        assertThat((String) track.get("desc")).contains("3단 조회").contains("동기화 폴더");
+        assertThat((List<Map<String, Object>>) track.get("steps")).extracting(s -> s.get("label"))
+                .contains("동기화 폴더 대조").doesNotContain("XVARM 브로커", "ESB 수신");
+        assertThat((List<String>) st.get("warnings")).noneMatch(w -> w.contains("동기화 폴더를 읽을 수 없다"));
+
+        Map<String, Object> h = health.health(true);
+        assertThat((List<Map<String, Object>>) h.get("items")).anySatisfy(it -> {
+            assertThat(it.get("key")).isEqualTo("inbound");
+            assertThat(it.get("label")).isEqualTo("동기화 폴더");
+            assertThat(it.get("state")).isEqualTo("UP");
+            assertThat(String.valueOf(it.get("detail"))).contains("접견 파일 1개").doesNotContain(ts.get(0).docId());
+        }).noneSatisfy(it -> assertThat(it.get("key")).isEqualTo("broker"));
+    }
+
+    @Test
+    @DisplayName("접견 동기화 폴더를 못 읽으면 기다리지 않고 접견만 COLLECT 실패 — 전화는 그대로 돈다 · 상태 경고 · 배지 빨강")
+    @SuppressWarnings("unchecked")
     void unreadableFolderFailsMeetOnly() throws IOException {
         meetTargets();
         Files.delete(today);
         Files.delete(meetDir);
         try {
+            assertThat((List<String>) controller.status().get("warnings"))
+                    .anyMatch(w -> w.contains("동기화 폴더를 읽을 수 없다") && w.contains("폴더가 없다"));
+            assertThat((List<Map<String, Object>>) health.health(true).get("items"))
+                    .anySatisfy(it -> {
+                        assertThat(it.get("key")).isEqualTo("inbound");
+                        assertThat(it.get("state")).isEqualTo("DOWN");
+                    });
+
             VoiceBatchResult r = service.run(wideWindow(), null, "TEST", true);
 
             assertThat(r.outcomes()).filteredOn(o -> o.target().kind() == VoiceKind.MEET)

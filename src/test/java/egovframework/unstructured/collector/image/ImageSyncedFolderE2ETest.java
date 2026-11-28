@@ -105,6 +105,8 @@ class ImageSyncedFolderE2ETest {
     private BoramiTableNames tables;
     @Autowired
     private VoiceDirState dirs;
+    @Autowired
+    private egovframework.unstructured.collector.image.controller.ImageController imageController;
 
     private Path photoDir;
     private String today;
@@ -210,6 +212,19 @@ class ImageSyncedFolderE2ETest {
             assertThat(s.get("key")).isEqualTo("INBOUND");
             assertThat(((Number) s.get("count")).intValue()).isEqualTo(3);
         });
+
+        // 상태 API(2-6) — 사진 동기화 폴더 칸 · 미도착 장부 건수 · 이름은 싣지 않는다
+        Map<String, Object> st = imageController.status();
+        @SuppressWarnings("unchecked")
+        Map<String, Object> inbound = (Map<String, Object>) st.get("inbound");
+        assertThat(inbound.get("used")).isEqualTo(true);
+        assertThat(st.get("acquire")).isEqualTo(inbound.get("mode"));
+        assertThat(inbound.get("missLedger")).isEqualTo(1);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> folder = (Map<String, Object>) inbound.get("photo");
+        assertThat(folder.get("readable")).isEqualTo(true);
+        assertThat(folder.get("files")).as("성공 4개는 지웠고 미도착 1은 파일이 없다").isEqualTo(0);
+        assertThat(inbound.toString()).doesNotContain(docId(5));
     }
 
     @Test

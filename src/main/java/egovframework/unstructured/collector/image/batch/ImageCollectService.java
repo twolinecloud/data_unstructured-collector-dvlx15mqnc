@@ -5,6 +5,7 @@ import egovframework.unstructured.collector.common.config.VoiceProperties;
 import egovframework.unstructured.collector.common.inbound.ArrivalReconciler;
 import egovframework.unstructured.collector.common.inbound.InboundCleaner;
 import egovframework.unstructured.collector.common.inbound.InboundConfig;
+import egovframework.unstructured.collector.common.inbound.InboundFolderStatus;
 import egovframework.unstructured.collector.common.inbound.InboundKey;
 import egovframework.unstructured.collector.common.inbound.InboundKind;
 import egovframework.unstructured.collector.common.inbound.InboundMissLedger;
@@ -195,6 +196,28 @@ public class ImageCollectService {
 
     public boolean isRunning() {
         return running.get();
+    }
+
+    /**
+     * 사진 파일 확보 상태(XVARM 제거 2-6 · 상태 API 의 브로커 칸을 대신한다) — 동기화 방식이면 사진 동기화 폴더 상태와
+     * 미도착 장부 건수, 브로커 방식이면 모드만. 파일 이름 · DOC_ID 는 싣지 않는다.
+     */
+    public Map<String, Object> inboundStatus() {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("mode", acquirer.mode());
+        m.put("used", acquirer.reconcilesBatch());
+        if (acquirer.reconcilesBatch()) {
+            Clock clock = Clock.system(InboundConfig.KST);
+            m.put("photo", InboundFolderStatus.describe(dirs.receivePhoto(), clock));
+            Integer missing = null;
+            try {
+                missing = InboundMissLedger.load(Path.of(dirs.work()).resolve(MISS_LEDGER), clock).size();
+            } catch (RuntimeException e) {
+                log.warn("[Image] 미도착 장부를 읽지 못했다 — {}", e.getClass().getSimpleName());
+            }
+            m.put("missLedger", missing);
+        }
+        return m;
     }
 
     public Map<String, Object> progress() {

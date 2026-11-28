@@ -68,6 +68,8 @@ public class OpenApiConfig {
                         동기화 폴더 방식(`voice.acquire.mode=SYNCED`)이면 동기화 폴더에서 파일을 빼 두고 돌리면 그 건이
                         '동기화 폴더에 파일이 없다' 실패로 남고, 파일을 넣은 뒤 긴급 재처리(같은 EXEC_ID)를 하면 그 건만 다시 받습니다.
                         끝난 건의 동기화 파일은 배치 끝에 지우고, 실패 · 중단 건의 파일은 남깁니다.
+                        시뮬레이션 · 더미 데이터는 보라미가 모르는 가상 행이라, 만들 때 **보라미 동기화 흉내**가 그 파일을 동기화 폴더에 넣어 줍니다
+                        (`POST /api/v1/mock/inbound-sync` — 다시 넣기 · 장애 흉내: 없음 · 크기 0 · 쓰는 중 이름 · 같은 이름 둘 · 늦은 도착).
 
                         > 시뮬레이터 화면: [/unstructured_collector_simulator.html](/unstructured_collector_simulator.html)
                         """)

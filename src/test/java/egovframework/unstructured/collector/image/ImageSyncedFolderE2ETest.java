@@ -72,7 +72,9 @@ import static org.mockito.Mockito.verify;
         // 동기화 폴더 방식 · XVARM 조인 없음(2-8 목표 설정) · 예산 0 = 한 번 보고 끝(시험이 30분을 기다리지 않게)
         "voice.acquire.mode=SYNCED",
         "voice.source.xvarm-join=NONE",
-        "voice.inbound.reconcile.budget-min=0"
+        "voice.inbound.reconcile.budget-min=0",
+        // 파일은 시험이 직접 놓고 뺀다 — 시뮬레이션 생성 뒤 자동 동기화 흉내(SimInboundSync · 2-7)를 끈다
+        "voice.sim.inbound-sync-auto=false"
 })
 class ImageSyncedFolderE2ETest {
 

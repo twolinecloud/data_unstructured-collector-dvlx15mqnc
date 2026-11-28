@@ -91,6 +91,14 @@ public class DummyDataService {
     private final ScenarioFaults scenarioFaults;
     private final MockDataProperties mockProps;
 
+    /** 생성 알림 — 동기화 폴더 방식이면 보라미가 넣어 줄 파일을 흉내 낸다({@code SimInboundSync} · XVARM 제거 2-7). 시험이 직접 만들면 없다. */
+    private org.springframework.context.ApplicationEventPublisher events;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setEvents(org.springframework.context.ApplicationEventPublisher events) {
+        this.events = events;
+    }
+
     /** 대시보드 더미가 꺼져 있다 — 403. */
     public static class DashboardDisabledException extends RuntimeException {
         public DashboardDisabledException(String message) {
@@ -273,6 +281,19 @@ public class DummyDataService {
         sql.into(out);
         log.info("[Dummy] 생성 — {} · 대상일 {} · 유형별 {}건(장애 {}) · 파일 {}개 · {}", p.target(), p.date(),
                 p.counts(), p.failures(), written, db.label());
+        java.util.Set<egovframework.unstructured.collector.common.inbound.InboundKind> inbound =
+                java.util.EnumSet.noneOf(egovframework.unstructured.collector.common.inbound.InboundKind.class);
+        if (p.types().contains(DummyDataType.MEET)) {
+            inbound.add(egovframework.unstructured.collector.common.inbound.InboundKind.MEET);
+        }
+        if (p.types().contains(DummyDataType.IMAGE)) {
+            inbound.add(egovframework.unstructured.collector.common.inbound.InboundKind.PHOTO);
+        }
+        // 접견을 만든 구간 — 지정 구간이 있으면 그것, 없으면 대상일 하루
+        SimSeededEvent.publish(events, new SimSeededEvent("DUMMY", inbound,
+                winFrom != null ? winFrom : p.date().atStartOfDay(),
+                winFrom != null ? winTo : p.date().plusDays(1).atStartOfDay(),
+                p.target()));
         return out;
     }
 

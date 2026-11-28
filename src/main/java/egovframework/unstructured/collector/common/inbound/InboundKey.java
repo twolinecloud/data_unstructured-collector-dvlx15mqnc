@@ -54,6 +54,24 @@ public record InboundKey(InboundKind kind, String docId, String originalName, St
         return docId + ".*";
     }
 
+    /**
+     * 보라미가 이 건을 폴더에 넣을 때의 이름 — 동기화 폴더 흉내(시뮬레이터)가 쓴다.
+     * DOC_ID 규칙이면 {@code {DOC_ID}.{확장자}}(공통파일 원본명에 확장자가 없으면 {@code fallbackExt}) · ORIGINAL 이면 원본명.
+     *
+     * @return 찾을 수 없는 건 · 경로 글자({@code / \ ..})가 섞인 이름이면 null(폴더 밖에 쓰지 않는다)
+     */
+    public String placedName(InboundNaming naming, String fallbackExt) {
+        if (naming == InboundNaming.MANIFEST || !searchable(naming)) {
+            return null;
+        }
+        String name = naming == InboundNaming.ORIGINAL
+                ? originalName.trim()
+                : docId.trim() + "." + (ext == null || ext.isEmpty() ? fallbackExt : ext);
+        boolean unsafe = name.contains("/") || name.contains("\\") || name.contains("..") || name.startsWith(".")
+                || name.indexOf('\0') >= 0;
+        return unsafe ? null : name;
+    }
+
     /** 파일명의 확장자(소문자 · 점 없이). 없으면 빈 문자열. */
     static String extOf(String fileName) {
         if (fileName == null) {

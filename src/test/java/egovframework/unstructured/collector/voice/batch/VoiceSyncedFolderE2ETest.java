@@ -75,6 +75,8 @@ class VoiceSyncedFolderE2ETest {
         registry.add("voice.acquire.mode", () -> "SYNCED");
         registry.add("voice.source.xvarm-join", () -> "NONE");
         registry.add("voice.inbound.reconcile.budget-min", () -> "0");
+        // 파일은 시험이 직접 놓고 뺀다 — 시뮬레이션 생성 뒤 자동 동기화 흉내(SimInboundSync · 2-7)를 끈다
+        registry.add("voice.sim.inbound-sync-auto", () -> "false");
         // 놓는 파일이 평문 무음 WAV 라 복호화를 건너뛴다
         registry.add("voice.decrypt.mode", () -> "SKIP");
     }

@@ -73,6 +73,14 @@ public class ImageSimulationService {
     private final InmatePhotoRepository photos;
     private final ImageFileStore store;
 
+    /** 생성 알림 — 동기화 폴더 방식이면 보라미가 넣어 줄 파일을 흉내 낸다({@code SimInboundSync} · XVARM 제거 2-7). 시험이 직접 만들면 없다. */
+    private org.springframework.context.ApplicationEventPublisher events;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setEvents(org.springframework.context.ApplicationEventPublisher events) {
+        this.events = events;
+    }
+
     /** 마지막 시딩의 원문 해시 — 교정번호 → SHA-256. 저장된 사진과 비교한다. */
     private final Map<String, String> plainSha = new ConcurrentHashMap<>();
 
@@ -161,6 +169,10 @@ public class ImageSimulationService {
         out.put("cleanedBefore", cleaned.get("counts"));
         log.info("[ImageSim] 생성 — 수용자 {}명 · 이미지 {}행 · 파일 {}개{} · {}", count, images.size(), written,
                 enc != null ? "(암호화)" : "", db.label());
+        egovframework.unstructured.collector.mock.SimSeededEvent.publish(events,
+                new egovframework.unstructured.collector.mock.SimSeededEvent("IMAGE_SIM",
+                        java.util.Set.of(egovframework.unstructured.collector.common.inbound.InboundKind.PHOTO), null, null,
+                        egovframework.unstructured.collector.mock.DummyTarget.SIMULATOR));
         return out;
     }
 

@@ -217,6 +217,10 @@ voice:
   #   기동 시 자동 생성은 로컬(H2)만 켠다. 개발계는 시뮬레이터 [시뮬레이션 데이터 생성] 으로만 만든다.
   sim:
     seed-on-startup: ${VOICE_SIM_SEED_ON_STARTUP:false}
+    # 보라미 동기화 흉내(XVARM 제거 2-7 · dev · local 프로필에만 있다) — 동기화 방식(acquire.mode=SYNCED)에서 시뮬레이션 · 더미 데이터를
+    #   만들면 그 가상 행(SIM · DMY)의 접견 녹음 · 사진을 동기화 폴더에 {DOC_ID}.* 로 바로 넣는다(보라미 배치가 할 일 대신).
+    #   끄면(false) 시뮬레이터의 [보라미 동기화 흉내] 버튼(POST /api/v1/mock/inbound-sync)으로만 넣는다. 브로커 방식에서는 아무것도 하지 않는다
+    inbound-sync-auto: ${VOICE_SIM_INBOUND_SYNC_AUTO:true}
 
   decrypt:
     mode: ${VOICE_DECRYPT_MODE:SKIP}         # SKIP | REAL — 전화 복호화 주체 미확정(Q13)

@@ -94,6 +94,26 @@ public class MockXvarmBrokerClient implements XvarmBrokerClient {
         }
     }
 
+    /**
+     * 접견 녹음 본문 — {@link #extract} 가 떨구는 것과 같은 더미(복호화 REAL · 암호화 대상이면 암호화).
+     * 동기화 폴더 흉내({@code SimInboundSync})가 보라미 대신 폴더에 넣을 때 쓴다 — 두 방식의 파일이 같아야 비교가 된다.
+     */
+    public byte[] meetBody(VoiceTarget target) {
+        return maybeEncrypt(SilentWav.of(dataset.wavSeconds()), target);
+    }
+
+    /**
+     * 사진 본문 — 시뮬레이션 · 더미 원본과 같은 더미 사진({@code SampleImage.jpeg(교정번호)} · SIM 검증이 이 해시를 본다).
+     * 예전 동작({@code image.decrypt=ENC_YN})에 복호화 REAL 이고 공통파일이 암호화로 적힌 건만 암호화한다.
+     *
+     * @param seed      더미 사진을 만들 씨앗 — 교정번호
+     * @param encrypted 공통파일 {@code CMMN_FILE_ENC_YN} 이 암호화인가
+     */
+    public byte[] photoBody(String seed, boolean encrypted) {
+        return maybeEncrypt(egovframework.unstructured.collector.common.util.SampleImage.jpeg(seed),
+                encrypted && imageProps.decrypt() == ImageProperties.Decrypt.ENC_YN);
+    }
+
     /** 파일키가 가리키는 원본 — 없거나 경로로 읽히지 않으면 null. */
     private static Path sourceOf(String fileKey) {
         if (fileKey == null || fileKey.isBlank()) {

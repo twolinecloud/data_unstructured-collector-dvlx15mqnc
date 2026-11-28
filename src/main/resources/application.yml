@@ -124,10 +124,10 @@ voice:
     xvarm-mock:
       schema-smsm: ${VOICE_XVARM_MOCK_SCHEMA_SMSM:sm}
       schema-xvarm: ${VOICE_XVARM_MOCK_SCHEMA_XVARM:xvarm}
-    # 접견 · 사진 조회에 XVARM(ASYSCONTENTELEMENT)을 조인해 FILEKEY 를 붙이나 (2026-11-28 XVARM 제거 1단계)
-    #   TRACE(기본): 지금처럼 조인한다 — 브로커 방식(voice.acquire.mode=BROKER)은 FILEKEY 로 원본을 찾으므로 반드시 TRACE
-    #   NONE       : 조인하지 않는다(XVARM 표를 읽지 않음 · FILEKEY 비움) — 동기화 방식(2단계)에서 쓴다. BROKER + NONE 은 기동을 막는다
-    xvarm-join: ${VOICE_XVARM_JOIN:TRACE}      # TRACE | NONE
+    # 접견 · 사진 조회에 XVARM(ASYSCONTENTELEMENT)을 조인해 FILEKEY 를 붙이나 (XVARM 제거 — 2026-11-28 2-8 에서 기본을 NONE 으로 바꿈)
+    #   NONE(기본): 조인하지 않는다(XVARM 표를 읽지 않음 · FILEKEY 비움) — 동기화 방식(voice.acquire.mode=SYNCED)은 FILEKEY 가 필요 없다
+    #   TRACE     : 조인한다 — 브로커 방식으로 되돌릴 때(BROKER)는 FILEKEY 로 원본을 찾으므로 반드시 TRACE. BROKER + NONE 은 기동을 막는다
+    xvarm-join: ${VOICE_XVARM_JOIN:NONE}       # NONE | TRACE(브로커 되돌리기)
 
     # 플래그 컬럼의 값 도메인. 스펙 문서에 값 정의가 없어 설정으로 뺀다.
     #   ⚠ 실DB 에서 TELP_PTCR_PRSR_YN 은 'Y' 가 아니라 '0' 이었다(2026-09-12).
@@ -164,13 +164,13 @@ voice:
     wait-timeout-sec: ${VOICE_WAIT_TIMEOUT_SEC:300}
     naming-policy: ${VOICE_NAMING_POLICY:ORIGINAL}   # ORIGINAL | ESB_DAT (Q7)
 
-  # ── 접견 · 사진 원천 파일 확보 방식 (2026-11-28 XVARM 제거 1단계 · 회의 1126 D2·D3) ──────────
-  #   BROKER(기본): 지금처럼 건마다 XVARM 브로커에 추출을 요청하고 수신 폴더를 기다린다(요청 전 잔재 삭제 포함)
-  #   SYNCED      : 보라미 배치가 동기화 폴더에 미리 넣어 준 파일을 배치 앞에서 한 번에 대조하고 읽기만 한다(2단계).
-  #                 BROKER + xvarm-join=NONE · SYNCED + naming=MANIFEST 는 기동을 막는다
-  #   전화는 이 설정과 무관하다(ESB 전화 연계 그대로).
+  # ── 접견 · 사진 원천 파일 확보 방식 (XVARM 제거 · 회의 1126 D2·D3 — 2026-11-28 2-8 에서 기본을 SYNCED 로 바꿈) ──────────
+  #   SYNCED(기본): 보라미 배치가 동기화 폴더에 미리 넣어 준 파일을 배치 앞에서 한 번에 대조하고 읽기만 한다(브로커를 부르지 않는다)
+  #   BROKER      : 전환기 되돌리기(4단계에서 삭제) — 건마다 XVARM 브로커에 추출을 요청하고 수신 폴더를 기다린다(요청 전 잔재 삭제 포함).
+  #                 되돌릴 때는 VOICE_ACQUIRE_MODE=BROKER 와 VOICE_XVARM_JOIN=TRACE 를 함께 준다
+  #   BROKER + xvarm-join=NONE · SYNCED + naming=MANIFEST 는 기동을 막는다. 전화는 이 설정과 무관하다(ESB 전화 연계 그대로).
   acquire:
-    mode: ${VOICE_ACQUIRE_MODE:BROKER}         # BROKER | SYNCED
+    mode: ${VOICE_ACQUIRE_MODE:SYNCED}         # SYNCED | BROKER(되돌리기)
 
   # ── 동기화 폴더 규칙 — SYNCED 에서만 쓴다(2단계). BROKER 에서는 기동 로그에만 보인다 ──
   #   naming        : 파일 이름 규칙 — DOC_ID({DOC_ID}.{확장자} · 기본) | ORIGINAL(원본 파일명) | MANIFEST(목록 파일) [보라미 확인 Q-a]

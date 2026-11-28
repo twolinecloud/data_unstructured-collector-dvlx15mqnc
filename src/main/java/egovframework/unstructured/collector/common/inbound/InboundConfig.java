@@ -90,7 +90,8 @@ public class InboundConfig {
     static void check(AcquireMode mode, XvarmJoin join, InboundNaming naming) {
         if (mode == AcquireMode.BROKER && join == XvarmJoin.NONE) {
             throw new IllegalStateException("voice.acquire.mode=BROKER 에는 voice.source.xvarm-join=TRACE 가 필요하다 — "
-                    + "브로커가 FILEKEY(XVARM 저장 위치)로 원본을 찾는다(VOICE_XVARM_JOIN)");
+                    + "브로커가 FILEKEY(XVARM 저장 위치)로 원본을 찾는다. 기본이 NONE 이라 브로커 방식으로 되돌릴 때는 "
+                    + "VOICE_ACQUIRE_MODE=BROKER 와 VOICE_XVARM_JOIN=TRACE 를 함께 준다");
         }
         if (mode == AcquireMode.SYNCED && naming == InboundNaming.MANIFEST) {
             throw new IllegalStateException("voice.inbound.naming=MANIFEST 는 아직 쓸 수 없다 — 보라미 목록 파일 형식이 정해지지 않았다(Q-a). "

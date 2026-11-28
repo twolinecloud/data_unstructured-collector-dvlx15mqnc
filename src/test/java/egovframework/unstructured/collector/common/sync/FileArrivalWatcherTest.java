@@ -256,7 +256,7 @@ class FileArrivalWatcherTest {
     }
 
     @Test
-    @DisplayName("BROKER(기본) — 사진 잔재는 지금처럼 지운다")
+    @DisplayName("BROKER(되돌리기) — 사진 잔재는 브로커 방식 그대로 지운다")
     void brokerClearsPhotoLeftover() throws Exception {
         Path meet = tmp.resolve("meet-broker-photo");
         FileArrivalWatcher w = watcher(meet);

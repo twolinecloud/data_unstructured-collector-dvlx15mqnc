@@ -90,6 +90,16 @@ public interface SourceFileAcquirer {
     String photoSourceLabel(boolean sim);
 
     /**
+     * 배치 끝 정리(2-5 · 계획서 2.3.3) — 끝난 건의 동기화 파일을 지우고 오래 남은 파일을 보관 기간대로 청소한다.
+     * 브로커 방식은 받은 사본을 건마다 지우므로 할 일이 없다. 삭제 실패는 경고만 — 성공한 건을 실패로 뒤집지 않는다.
+     *
+     * @param done 지워도 되는 건 — 그 DOC_ID 를 쓰는 건이 이 배치에서 모두 끝났을 때만 호출자가 넣는다. 비면 보관 기간 청소만
+     */
+    default InboundCleaner.Report cleanUp(InboundKind kind, Collection<InboundKey> done) {
+        return InboundCleaner.Report.none();
+    }
+
+    /**
      * 사진 한 건 요청.
      *
      * @param docId       공통파일 DOC_ID

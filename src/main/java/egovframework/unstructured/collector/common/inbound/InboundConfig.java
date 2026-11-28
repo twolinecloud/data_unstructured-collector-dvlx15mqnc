@@ -37,7 +37,7 @@ import java.time.ZoneId;
 public class InboundConfig {
 
     /** 날짜 폴더({@code YYYYMMDD}) · 끝 표식 판정은 KST 로 한다(차트 TZ 와 무관하게). */
-    static final ZoneId KST = ZoneId.of("Asia/Seoul");
+    public static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
     @Bean
     public SourceFileAcquirer sourceFileAcquirer(VoiceProperties props, VoiceDirState dirs, XvarmBrokerClient broker,

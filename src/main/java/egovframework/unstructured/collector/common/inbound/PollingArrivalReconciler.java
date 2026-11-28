@@ -44,6 +44,8 @@ public class PollingArrivalReconciler implements ArrivalReconciler {
     static final long CANCEL_POLL_MS = 200L;
     /** 쓰기가 끝나지 않은 건의 사유 머리말 — 건수를 셀 때도 쓴다. */
     static final String WRITING = "쓰기가 끝나지 않았다";
+    /** 미도착(이름이 아예 없던 건)의 사유 머리말 — 사진 미도착 장부가 이것만 적는다({@link #isMissing}). */
+    static final String MISSING = "동기화 폴더에 파일이 없다";
     /** 대조 중 중단 사유 — 호출자는 중단 건을 이 사유가 아니라 배치 중단 규칙으로 남긴다. */
     public static final String CANCELED = "중단됨 — 동기화 폴더 대조 중 사용자가 멈췄습니다";
 
@@ -229,7 +231,15 @@ public class PollingArrivalReconciler implements ArrivalReconciler {
 
     /** 미도착 사유 — 찾는 이름과 기다린 시간만. */
     static String missingReason(InboundKey k, InboundNaming naming, String waited) {
-        return "동기화 폴더에 파일이 없다 — " + k.expectedLabel(naming) + " · " + waited;
+        return MISSING + " — " + k.expectedLabel(naming) + " · " + waited;
+    }
+
+    /**
+     * 미도착 사유인가 — 이름이 폴더에 아예 없던 건. 같은 이름 둘 · 쓰기 안 끝남 · 폴더를 못 읽음 · 중단은 아니다
+     * (그런 건은 보라미가 안 넣은 것이 아니라 다른 문제라 사진 미도착 장부에 적지 않는다).
+     */
+    public static boolean isMissing(String reason) {
+        return reason != null && reason.startsWith(MISSING + " — ");
     }
 
     /**

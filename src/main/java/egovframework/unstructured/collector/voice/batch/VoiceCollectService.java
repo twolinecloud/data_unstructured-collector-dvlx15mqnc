@@ -3,6 +3,7 @@ package egovframework.unstructured.collector.voice.batch;
 import egovframework.unstructured.collector.common.config.VoiceDirState;
 import egovframework.unstructured.collector.common.config.VoiceProperties;
 import egovframework.unstructured.collector.common.decrypt.DecryptService;
+import egovframework.unstructured.collector.common.inbound.InboundCleaner;
 import egovframework.unstructured.collector.common.inbound.InboundKey;
 import egovframework.unstructured.collector.common.inbound.InboundKind;
 import egovframework.unstructured.collector.common.inbound.Reconciled;
@@ -431,6 +432,12 @@ public class VoiceCollectService {
         if (ctx.deidentStarted) {
             int items = logCollector.rebuildDeidentDetails(execId);
             log.info("[Batch] T8 비식별 결과 상세 다시 집계 — {}", items < 0 ? "건너뜀(미연동 · 실패)" : "항목 " + items + "개");
+        }
+
+        // 동기화 폴더 정리(SYNCED · 2-5) — 끝난 접견의 동기화 파일을 지우고 오래 남은 파일을 청소한다. 성공은 전송(SEND)까지
+        //   끝나야 확정되므로 전송 마감 뒤에 한다. 실패 · 중단 건은 남긴다(재처리가 다시 읽는다)
+        if (targets.contains(VoiceKind.MEET)) {
+            cleanUpMeetInbound(outcomes);
         }
 
         // 결과를 PV 에 남기지 않는다 — 어디로 보냈는지만 싣는다
@@ -1519,6 +1526,54 @@ public class VoiceCollectService {
         } finally {
             ctx.addCollect(System.currentTimeMillis() - t0);
         }
+    }
+
+    /**
+     * 접견 동기화 폴더 정리(SYNCED · 2-5 · 계획서 2.3.3) — 배치 끝, 전송까지 끝나 성공이 확정된 뒤 한 번. 브로커 방식은 하지 않는다
+     * (받은 사본은 건마다 지운다).
+     *
+     * <ul>
+     *   <li><b>지운다</b>: 그 이름(DOC_ID 규칙이면 DOC_ID)을 쓰는 접견이 이 배치에서 모두 성공이거나 '이미 처리된 건'일 때 —
+     *       보라미가 다시 넣은 처리 끝난 파일도 치운다. 다른 날짜 폴더의 사본도 함께</li>
+     *   <li><b>남긴다</b>: 실패(어느 단계든) · 중단 — 재처리가 다시 읽는다. STT 까지 간 실패는 보존 오디오로 이어 가지만 원본도 남겨 둔다
+     *       (보존물이 사라져도 다시 받을 수 있게 · 보관 기간 청소가 치운다)</li>
+     *   <li>{@code retain-source-file} 이면 끝난 건도 지우지 않는다(보관 기간 청소만) · {@code inbound.delete-after=NEVER} 면 아무것도 지우지 않는다</li>
+     * </ul>
+     *
+     * <p>삭제 실패는 경고만 남긴다 — 성공한 건을 실패로 뒤집지 않는다({@link #cleanupAll} 과 같은 원칙).</p>
+     */
+    private void cleanUpMeetInbound(List<FileProcOutcome> outcomes) {
+        if (!acquirer.reconcilesBatch()) {
+            return;
+        }
+        boolean retain = props.batch().retainSourceFile();
+        List<InboundKey> done = new ArrayList<>();
+        if (!retain) {
+            VoiceProperties.InboundNaming naming = props.inbound().naming();
+            Map<String, Boolean> ok = new LinkedHashMap<>();
+            Map<String, InboundKey> keyOf = new java.util.HashMap<>();
+            for (FileProcOutcome o : outcomes) {
+                if (o.target().kind() != VoiceKind.MEET) {
+                    continue;
+                }
+                InboundKey k = InboundKey.meet(o.target());
+                String name = k.searchable(naming) ? k.lookupName(naming) : null;
+                if (name == null) {
+                    continue;
+                }
+                boolean good = o.isSuccess() || (o.status() == ProcStatus.SKIPPED && ALREADY_PROCESSED.equals(o.errMsg()));
+                ok.merge(name, good, Boolean::logicalAnd);
+                keyOf.putIfAbsent(name, k);
+            }
+            ok.forEach((name, good) -> {
+                if (good) {
+                    done.add(keyOf.get(name));
+                }
+            });
+        }
+        InboundCleaner.Report r = acquirer.cleanUp(InboundKind.MEET, done);
+        log.info("[Batch]   접견 동기화 폴더 정리 — 끝난 녹음 {}건{} · {}", done.size(),
+                retain ? "(retain-source-file — 끝난 건도 남김)" : "", r.summary());
     }
 
     /**

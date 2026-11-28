@@ -2,6 +2,7 @@ package egovframework.unstructured.collector.common.broker;
 
 import egovframework.unstructured.collector.common.config.VoiceDirState;
 import egovframework.unstructured.collector.common.config.VoiceModeState;
+import egovframework.unstructured.collector.common.inbound.InboundCleaner;
 import egovframework.unstructured.collector.common.inbound.InboundKind;
 import egovframework.unstructured.collector.common.inbound.Reconciled;
 import egovframework.unstructured.collector.common.inbound.SourceFileAcquirer;
@@ -152,7 +153,7 @@ class BrokerAcquirerTest {
     }
 
     @Test
-    @DisplayName("표시 — 확보 방식 BROKER(설정 브로커) · FILEKEY 필요 · 배치 앞 대조 안 함 · 받은 사본은 우리가 지움 · SIM 이면 수집기 내장 Mock")
+    @DisplayName("표시 — 확보 방식 BROKER(설정 브로커) · FILEKEY 필요 · 배치 앞 대조 안 함 · 받은 사본은 우리가 지움(배치 끝 정리 없음) · SIM 이면 수집기 내장 Mock")
     void labels() {
         assertThat(acquirer.mode()).isEqualTo("BROKER(REST)");
         assertThat(acquirer.requiresFileKey()).isTrue();
@@ -160,6 +161,8 @@ class BrokerAcquirerTest {
         assertThat(acquirer.ownsReceivedFile()).isTrue();
         assertThat(acquirer.prepare(InboundKind.MEET, List.of(), List.of(), acquirer.openBudget(WaitPolicy.WAIT),
                 () -> false, null).used()).as("건마다 요청 — 대조하지 않는다").isFalse();
+        assertThat(acquirer.cleanUp(InboundKind.PHOTO, List.of())).as("건마다 지운다 — 배치 끝 정리 · 보관 기간 청소 없음")
+                .isEqualTo(InboundCleaner.Report.none());
         assertThat(acquirer.photoSourceLabel(false)).isEqualTo("REST");
         assertThat(acquirer.photoSourceLabel(true)).startsWith("MOCK(SIM 검증").contains("REST");
 

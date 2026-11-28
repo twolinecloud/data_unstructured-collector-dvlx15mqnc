@@ -111,9 +111,8 @@ public class BatchProgress {
         if (!running) {
             return;
         }
-        this.inbound = kindLabel + " 동기화 폴더 대조 " + round + "회 · 도착 " + arrived + "/" + expected
-                + (next == null || next.isZero() ? " · 대조 끝"
-                : " · 다음 확인 " + egovframework.unstructured.collector.common.inbound.WaitBudget.human(next) + " 뒤");
+        this.inbound = egovframework.unstructured.collector.common.inbound.ArrivalReconciler
+                .describeRound(kindLabel, round, expected, arrived, next);
     }
 
     /** 이 건을 시작한다 — 화면에 "처리 중: mock_phone_003.wav" 로 뜬다. */

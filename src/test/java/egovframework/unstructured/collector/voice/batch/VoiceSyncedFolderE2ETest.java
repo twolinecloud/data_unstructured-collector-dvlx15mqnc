@@ -31,6 +31,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
@@ -146,12 +147,13 @@ class VoiceSyncedFolderE2ETest {
     }
 
     @Test
-    @DisplayName("정상 5 · 누락 1 · 모호 1 → 성공 5 · COLLECT 실패 2(사유) · 실패 건의 동기화 파일은 남는다 · 브로커 · 잔재 삭제 0회")
+    @DisplayName("정상 5 · 누락 1 · 모호 1 → 성공 5 · COLLECT 실패 2(사유) · 성공 건 파일은 배치 끝에 지우고 실패 건 파일은 남긴다 · 브로커 · 잔재 삭제 0회")
     void normalMissingAmbiguous() throws IOException {
         assertThat(acquirer).isInstanceOf(SyncedFolderAcquirer.class);
         List<VoiceTarget> ts = meetTargets();
+        List<Path> ok = new ArrayList<>();
         for (int i = 0; i < 5; i++) {
-            place(ts.get(i), "wav");
+            ok.add(place(ts.get(i), "wav"));
         }
         Path amb1 = place(ts.get(6), "wav");
         Path amb2 = place(ts.get(6), "mp3");
@@ -169,6 +171,8 @@ class VoiceSyncedFolderE2ETest {
         assertThat(ambiguous.errMsg()).contains("같은 이름의 파일이 둘 이상이다");
         assertThat(amb1).as("실패 건의 동기화 파일은 남긴다 — 재처리가 다시 읽는다").exists();
         assertThat(amb2).exists();
+        assertThat(ok).as("성공 건의 동기화 파일은 배치 끝(전송 마감 뒤)에 지운다")
+                .allSatisfy(p -> assertThat(p).doesNotExist());
         verify(mockBroker, never()).extract(any(), any());
         verify(mockBroker, never()).extract(any());
         verify(watcher, never()).clearStale(any(VoiceTarget.class));
@@ -190,15 +194,18 @@ class VoiceSyncedFolderE2ETest {
     }
 
     @Test
-    @DisplayName("재처리(같은 실행 ID) — 늦게 온 파일을 처리하고, 앞서 성공한 건은 '이미 처리된 건' 으로 건너뛴다")
+    @DisplayName("재처리(같은 실행 ID) — 늦게 온 파일을 처리하고, 앞서 성공한 건은 '이미 처리된 건' 으로 건너뛴다 · 둘 다 파일을 치운다")
     void reopenPicksUpLateFile() throws IOException {
         List<VoiceTarget> ts = meetTargets();
+        List<Path> firstPlaced = new ArrayList<>();
         for (int i = 0; i < 6; i++) {
-            place(ts.get(i), "wav");
+            firstPlaced.add(place(ts.get(i), "wav"));
         }
         VoiceBatchResult first = service.run(wideWindow(), List.of(VoiceKind.MEET), "TEST", true);
         assertThat(first.failCnt()).isEqualTo(1);
-        place(ts.get(6), "m4a");
+        assertThat(firstPlaced).allSatisfy(p -> assertThat(p).doesNotExist());
+        Path resent = place(ts.get(0), "wav");   // 보라미가 처리 끝난 녹음을 다시 넣었다
+        Path late = place(ts.get(6), "m4a");
 
         VoiceBatchResult again = service.run(wideWindow(), List.of(VoiceKind.MEET), "TEST", true, ResumeMode.FULL,
                 first.execId(), Workers.sequential(), null,
@@ -208,6 +215,8 @@ class VoiceSyncedFolderE2ETest {
         assertThat(again.execId()).isEqualTo(first.execId());
         assertThat(outcomeOf(again, ts.get(6)).status()).as("실패: %s", again.outcomes()).isEqualTo(ProcStatus.SUCCESS);
         assertThat(again.outcomes()).filteredOn(o -> o.status() == ProcStatus.SKIPPED).hasSize(6);
+        assertThat(late).as("늦게 와 이번에 성공 — 지운다").doesNotExist();
+        assertThat(resent).as("'이미 처리된 건' 에 다시 온 파일도 치운다").doesNotExist();
     }
 
     @Test

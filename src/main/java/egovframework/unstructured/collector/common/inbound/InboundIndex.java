@@ -132,6 +132,18 @@ public final class InboundIndex {
         return pick(table.getOrDefault(key.lookupName(naming), List.of()));
     }
 
+    /**
+     * 이 건의 이름에 걸린 파일 전부 — 같은 폴더 · 다른 날짜 폴더 모두. 끝난 건을 지울 때 쓴다({@link InboundCleaner}).
+     * 규칙이 쓰는 이름이 비었거나 {@code MANIFEST} 면 빈 목록.
+     */
+    public List<Entry> named(InboundKey key, InboundNaming naming) {
+        if (key == null || naming == InboundNaming.MANIFEST || !key.searchable(naming)) {
+            return List.of();
+        }
+        Map<String, List<Entry>> table = naming == InboundNaming.ORIGINAL ? byName : byStem;
+        return List.copyOf(table.getOrDefault(key.lookupName(naming), List.of()));
+    }
+
     static Lookup pick(List<Entry> hits) {
         if (hits.isEmpty()) {
             return Lookup.missing();

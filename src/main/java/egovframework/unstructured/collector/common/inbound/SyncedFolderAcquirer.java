@@ -28,8 +28,9 @@ import java.util.function.BooleanSupplier;
  * </ol>
  *
  * <p><b>옮기거나 고치지 않는다</b> — 복호화 산출물은 작업 폴더에 따로 생긴다. 받은 파일은 원본이라 건마다 지우지 않는다
- * ({@link #ownsReceivedFile()} = false · 성공한 건만 배치 끝 정리가 지운다). 브로커 방식의 요청 전 잔재 삭제({@code clearStale})는
- * 이 길에 없다 — 그 파일이 보라미가 넣어 준 원본이라 지우면 다시 받을 길이 없다.</p>
+ * ({@link #ownsReceivedFile()} = false). 배치 끝 정리({@link #cleanUp} · {@link InboundCleaner})가 끝난 건만 DOC_ID 로 지우고
+ * 오래 남은 파일을 보관 기간대로 청소한다. 브로커 방식의 요청 전 잔재 삭제({@code clearStale})는 이 길에 없다 — 그 파일이 보라미가
+ * 넣어 준 원본이라 지우면 다시 받을 길이 없다.</p>
  *
  * <p>빈은 {@code InboundConfig} 가 만든다(확보 방식을 고르는 곳이 한 군데여야 한다).</p>
  */
@@ -43,6 +44,8 @@ public class SyncedFolderAcquirer implements SourceFileAcquirer {
     private final VoiceDirState dirs;
     /** KST 시계 — 대조기와 같은 것. 예산 마감 시각을 같은 기준으로 잡는다. */
     private final Clock clock;
+    /** 배치 끝 정리 — 끝난 건 삭제 · 보관 기간 청소(2-5). 지우는 일은 여기서만 한다. */
+    private final InboundCleaner cleaner;
 
     public SyncedFolderAcquirer(ArrivalReconciler reconciler, InboundLocator locator, VoiceProperties props,
                                 VoiceDirState dirs, Clock clock) {
@@ -51,6 +54,7 @@ public class SyncedFolderAcquirer implements SourceFileAcquirer {
         this.props = props;
         this.dirs = dirs;
         this.clock = clock;
+        this.cleaner = new InboundCleaner(locator, props, clock);
     }
 
     @Override
@@ -133,6 +137,17 @@ public class SyncedFolderAcquirer implements SourceFileAcquirer {
     @Override
     public String photoSourceLabel(boolean sim) {
         return "동기화 폴더(" + slash(locator.root(InboundKind.PHOTO)) + ")" + (sim ? " · SIM 검증" : "");
+    }
+
+    /** 끝난 건의 동기화 파일을 지우고 보관 기간 청소를 한다({@link InboundCleaner}). 예외를 밖으로 던지지 않는다. */
+    @Override
+    public InboundCleaner.Report cleanUp(InboundKind kind, Collection<InboundKey> done) {
+        try {
+            return cleaner.cleanUp(kind, done);
+        } catch (RuntimeException e) {
+            log.warn("[Inbound:{}] 배치 끝 정리가 깨졌다(배치 결과는 그대로) — {}", kind, e.toString());
+            return new InboundCleaner.Report(0, 0, 0, 0, 0, "정리 실패 — " + e.getClass().getSimpleName());
+        }
     }
 
     /**

@@ -203,6 +203,10 @@ public class SimInboundSync {
     static final Map<String, String> FAULT_LABEL = Map.of(
             "MISSING", "없음", "ZERO_BYTE", "크기 0", "TEMP_NAME", "쓰는 중 이름", "AMBIGUOUS", "같은 이름 둘");
 
+    /** 넣지 않은 이유 — 한 줄 요약에 이 순서로 붙인다. 다른 용도 행(otherOwner)은 세지 않는다. */
+    static final List<Map.Entry<String, String>> SKIP_LABEL = List.of(
+            Map.entry("processed", "이미 처리"), Map.entry("noName", "DOC_ID 없음"), Map.entry("overLimit", "상한 넘음"));
+
     /** 넣을 한 건 — 키 · 이름 · 본문(넣을 때 만든다). */
     private record Item(InboundKey key, String name, Supplier<byte[]> body) {}
 
@@ -621,6 +625,14 @@ public class SimInboundSync {
             sb.append("대상 ").append(m.getOrDefault("targets", 0))
                     .append(" · 넣음 ").append(m.getOrDefault("placed", 0))
                     .append(" · 덮어씀 ").append(m.getOrDefault("overwritten", 0));
+            // 왜 안 넣었나 — 대상 0 만 보이면 이유를 모른다(이미 처리된 접견은 넣지 않는다). 다른 용도 행은 세지 않는다
+            if (m.get("skipped") instanceof Map<?, ?> sk) {
+                for (Map.Entry<String, String> e : SKIP_LABEL) {
+                    if (sk.get(e.getKey()) instanceof Integer n && n > 0) {
+                        sb.append(" · ").append(e.getValue()).append(' ').append(n);
+                    }
+                }
+            }
             if (m.get("tidied") instanceof Integer t && t > 0) {
                 sb.append(" · 치움 ").append(t);
             }

@@ -105,7 +105,7 @@ class SimInboundSyncRulesTest {
     }
 
     @Test
-    @DisplayName("한 줄 요약 — 종류별 건수 · 치움 · 장애 이름은 한글 · 바로잡기 · 폴더 못 읽음")
+    @DisplayName("한 줄 요약 — 종류별 건수 · 넣지 않은 이유 · 치움 · 장애 이름은 한글 · 바로잡기 · 폴더 못 읽음")
     void line() {
         Map<String, Object> meet = new java.util.LinkedHashMap<>();
         meet.put("targets", 4);
@@ -121,6 +121,11 @@ class SimInboundSyncRulesTest {
 
         assertThat(SimInboundSync.line(out)).isEqualTo(
                 "접견 대상 4 · 넣음 2 · 덮어씀 2 · 치움 1 · 장애 없음 1 · 30초 뒤 바로잡기 1 / 사진 동기화 폴더를 읽을 수 없다 — x");
+        // 왜 안 넣었나 — 이미 처리 · DOC_ID 없음 · 상한 넘음만 붙인다(다른 용도 행은 세지 않는다)
+        Map<String, Object> done = new java.util.LinkedHashMap<>();
+        done.put("targets", 0);
+        done.put("skipped", Map.of("processed", 7, "otherOwner", 3, "overLimit", 2));
+        assertThat(SimInboundSync.line(Map.of("meet", done))).isEqualTo("접견 대상 0 · 넣음 0 · 덮어씀 0 · 이미 처리 7 · 상한 넘음 2");
         assertThat(SimInboundSync.line(Map.of())).isEqualTo("넣을 종류 없음");
     }
 

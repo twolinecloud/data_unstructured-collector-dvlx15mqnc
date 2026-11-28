@@ -18,6 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -112,6 +113,27 @@ class MockDataSchedulerTest {
         @SuppressWarnings("unchecked")
         Map<String, Object> last = (Map<String, Object>) s.status().get("lastRun");
         assertThat(last).containsEntry("trigger", "SCHEDULER");
+    }
+
+    @Test
+    @DisplayName("한 번 — 보존 기간 정리를 생성보다 먼저 한다(생성 뒤 흉내가 곧 지울 행의 사진까지 넣지 않게) · 정리가 실패해도 생성은 한다")
+    void runOncePurgesBeforeGenerating() {
+        DummyDataService dummy = mock(DummyDataService.class);
+        when(dummy.generate(any())).thenReturn(Map.of("totals", Map.of("rows", 1)));
+        when(dummy.purgeDashboardBefore(any())).thenReturn(Map.of("counts", Map.of("dbRows", 0)));
+        MockDataScheduler s = new MockDataScheduler(dummy, props(false));
+
+        s.runOnce(LocalDate.of(2026, 11, 29));
+        org.mockito.InOrder order = inOrder(dummy);
+        order.verify(dummy).purgeDashboardBefore(LocalDate.of(2026, 11, 22));
+        order.verify(dummy).generate(any());
+
+        DummyDataService failing = mock(DummyDataService.class);
+        when(failing.generate(any())).thenReturn(Map.of("totals", Map.of("rows", 1)));
+        when(failing.purgeDashboardBefore(any())).thenThrow(new IllegalStateException("x"));
+        Map<String, Object> r = new MockDataScheduler(failing, props(false)).runOnce(LocalDate.of(2026, 11, 29));
+        assertThat(r).containsEntry("purgeError", "x");
+        verify(failing).generate(any());
     }
 
     @Test

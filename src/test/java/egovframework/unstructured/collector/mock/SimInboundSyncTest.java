@@ -68,7 +68,9 @@ import static org.mockito.Mockito.verify;
         // 동기화 폴더 방식 · XVARM 조인 없음(2-8 목표 설정) · 예산 0 = 한 번 보고 끝 · 자동 흉내는 기본(켜짐) 그대로
         "voice.acquire.mode=SYNCED",
         "voice.source.xvarm-join=NONE",
-        "voice.inbound.reconcile.budget-min=0"
+        "voice.inbound.reconcile.budget-min=0",
+        "unstructured.mock.dashboard.enabled=true",
+        "unstructured.mock.daily.enabled=false"
 })
 @ActiveProfiles("local")
 class SimInboundSyncTest {
@@ -102,6 +104,8 @@ class SimInboundSyncTest {
     private VoiceDirState dirs;
     @Autowired
     private SourceFileAcquirer acquirer;
+    @Autowired
+    private DummyDataService dummy;
     @MockitoSpyBean
     private MockXvarmBrokerClient mockBroker;
 
@@ -286,5 +290,47 @@ class SimInboundSyncTest {
         assertThat(r.success()).as("실패: %s", r.outcomes()).isEqualTo(3);
         assertThat(r.fail()).isZero();
         verify(mockBroker, never()).extractFile(any());
+    }
+
+    @Test
+    @DisplayName("더미 보존 기간 정리 — 지운 DMY 행의 동기화 파일(접견 · 사진)도 같이 치우고 남는 날짜의 파일은 그대로 · 초기화는 전부 치운다")
+    void dummyPurgeRemovesPlacedFiles() throws IOException {
+        LocalDate old = LocalDate.now(KST).minusDays(10);
+        LocalDate recent = LocalDate.now(KST).minusDays(1);
+        List<DummyDataType> types = List.of(DummyDataType.MEET, DummyDataType.IMAGE);
+        try {
+            dummy.generate(new DummyDataService.GenerateRequest(DummyTarget.DASHBOARD, types, old, 2, Map.of(), true, null));
+            dummy.generate(new DummyDataService.GenerateRequest(DummyTarget.DASHBOARD, types, recent, 2, Map.of(), true, null));
+            String oldMeet = "DMYDOC" + DummyKeys.ymd6(old);
+            String oldPhoto = "DMYIMGD" + DummyKeys.ymd6(old);
+            String newMeet = "DMYDOC" + DummyKeys.ymd6(recent);
+            String newPhoto = "DMYIMGD" + DummyKeys.ymd6(recent);
+            assertThat(countStartingWith(dirs.receiveMeet(), oldMeet)).as("생성 직후 옛 접견도 놓였다").isEqualTo(2);
+            assertThat(countStartingWith(dirs.receivePhoto(), oldPhoto)).as("생성 직후 옛 사진도 놓였다").isEqualTo(2);
+
+            Map<String, Object> p = dummy.purgeDashboardBefore(LocalDate.now(KST).minusDays(7));
+
+            @SuppressWarnings("unchecked")
+            Map<String, Object> files = (Map<String, Object>) p.get("files");
+            assertThat(files).containsEntry("syncedMeet", 2).containsEntry("syncedPhoto", 2);
+            assertThat(countStartingWith(dirs.receiveMeet(), oldMeet)).isZero();
+            assertThat(countStartingWith(dirs.receivePhoto(), oldPhoto)).isZero();
+            assertThat(countStartingWith(dirs.receiveMeet(), newMeet)).as("남는 날짜는 그대로").isEqualTo(2);
+            assertThat(countStartingWith(dirs.receivePhoto(), newPhoto)).isEqualTo(2);
+        } finally {
+            dummy.cleanDashboard();
+        }
+        assertThat(countStartingWith(dirs.receiveMeet(), "DMY")).as("초기화는 DMY 동기화 파일을 전부 치운다").isZero();
+        assertThat(countStartingWith(dirs.receivePhoto(), "DMY")).isZero();
+    }
+
+    private static long countStartingWith(String dir, String head) throws IOException {
+        Path d = Path.of(dir);
+        if (!Files.isDirectory(d)) {
+            return 0;
+        }
+        try (Stream<Path> s = Files.walk(d)) {
+            return s.filter(Files::isRegularFile).filter(f -> f.getFileName().toString().startsWith(head)).count();
+        }
     }
 }

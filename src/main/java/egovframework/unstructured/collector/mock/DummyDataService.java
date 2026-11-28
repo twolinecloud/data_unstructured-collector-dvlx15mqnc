@@ -7,6 +7,8 @@ import egovframework.unstructured.collector.common.config.VoiceDirState;
 import egovframework.unstructured.collector.common.config.VoiceModeState;
 import egovframework.unstructured.collector.common.config.VoiceProperties;
 import egovframework.unstructured.collector.common.decrypt.MediaDecryptor;
+import egovframework.unstructured.collector.common.inbound.InboundKey;
+import egovframework.unstructured.collector.common.inbound.InboundKind;
 import egovframework.unstructured.collector.common.model.VoiceKind;
 import egovframework.unstructured.collector.common.util.SampleImage;
 import egovframework.unstructured.collector.common.util.SilentWav;
@@ -97,6 +99,14 @@ public class DummyDataService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setEvents(org.springframework.context.ApplicationEventPublisher events) {
         this.events = events;
+    }
+
+    /** 보라미 동기화 흉내 — 더미 행을 지울 때 흉내가 넣어 둔 동기화 폴더 파일도 같이 치운다. 시험이 직접 만들면 없다. */
+    private SimInboundSync inboundSync;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setInboundSync(SimInboundSync inboundSync) {
+        this.inboundSync = inboundSync;
     }
 
     /** 대시보드 더미가 꺼져 있다 — 403. */
@@ -794,6 +804,8 @@ public class DummyDataService {
         } catch (Exception e) {
             log.debug("[Dummy] 이미지 교정번호 조회 건너뜀 — {}", rootMessage(e));
         }
+        // 동기화 폴더 파일(보라미 흉내가 넣은 것)도 행을 지우기 전에 파일 키를 읽어 둔다 — 행을 지운 뒤 그 이름의 파일을 치운다
+        List<InboundKey> placedKeys = inboundSync == null ? List.of() : placedKeys(px, ipx, args, cut != null);
         String cmfiCond = "(CMMN_FILE_ID LIKE ? OR CMMN_FILE_ID LIKE ?) AND " + cond;
         Object[] cmfiArgs = concat(new Object[] {px + "CMFI%", ipx + "F%"}, args);
         new TransactionTemplate(txManager).executeWithoutResult(st -> {
@@ -847,6 +859,13 @@ public class DummyDataService {
             }
         }
         files.put("savedPhotos", saved);
+        if (!placedKeys.isEmpty()) {
+            Map<String, Object> synced = inboundSync.removePlaced(placedKeys);
+            files.put("syncedMeet", synced.get("meet") instanceof Integer i ? i : 0);
+            files.put("syncedPhoto", synced.get("photo") instanceof Integer i ? i : 0);
+            synced.entrySet().stream().filter(e -> !(e.getValue() instanceof Integer))
+                    .forEach(e -> out.put("synced" + StringUtils.capitalize(e.getKey()), e.getValue()));
+        }
         out.put("files", files);
         out.put("local", local.clear(name -> DummyTarget.isDashboardLocalName(name) && dated.test(name)));
         out.put("scenarioFaultsForgotten", scenarioFaults.forget(k -> t.ownsScenarioKey(k) && dated.test(k)));
@@ -860,6 +879,35 @@ public class DummyDataService {
         log.info("[Dummy] 대시보드 더미 정리{} — 행 {} · 파일 {} · 사진 매핑 {}", before == null ? "" : "(" + before + " 이전)",
                 rows, files, photoRows);
         return out;
+    }
+
+    /**
+     * 지울 대시보드 더미의 동기화 폴더 파일 키 — 접견(녹취 → 공통파일 {@code TBLT_VTR_FILE_ID}) · 사진(사진기본 → 공통파일
+     * {@code IMAGE_CMMN_FILE_ID}). 지우기 조건은 {@link #deleteDashboard} 와 같다(생성자 · 대상일).
+     */
+    private List<InboundKey> placedKeys(String px, String ipx, Object[] args, boolean dated) {
+        List<InboundKey> keys = new ArrayList<>();
+        try {
+            jdbc.query("SELECT R.TARE_FILE_NO, R.TARE_FILE_NM, F.DOC_ID FROM " + tables.rerdTfinDs() + " R"
+                    + " LEFT JOIN " + tables.smsmCmfiBs() + " F ON F.CMMN_FILE_ID = R.TBLT_VTR_FILE_ID"
+                    + " WHERE R.TARE_FILE_NO LIKE ? AND " + ownerCond("R", dated), rs -> {
+                keys.add(new InboundKey(InboundKind.MEET, rs.getString("DOC_ID"), rs.getString("TARE_FILE_NM"), "",
+                        rs.getString("TARE_FILE_NO")));
+            }, concat(px + "-MEET-%", args));
+            jdbc.query("SELECT B.CORR_NO, B.IMAGE_SN, F.DOC_ID, F.FILE_NM FROM " + tables.irimBsifDs() + " B"
+                    + " LEFT JOIN " + tables.smsmCmfiBs() + " F ON F.CMMN_FILE_ID = B.IMAGE_CMMN_FILE_ID"
+                    + " WHERE B.CORR_NO LIKE ? AND " + ownerCond("B", dated), rs -> {
+                keys.add(InboundKey.photo(rs.getString("DOC_ID"), rs.getString("FILE_NM"),
+                        rs.getString("CORR_NO") + "#" + rs.getInt("IMAGE_SN")));
+            }, concat(ipx + "%", args));
+        } catch (Exception e) {
+            log.debug("[Dummy] 동기화 파일 키 조회 건너뜀 — {}", rootMessage(e));
+        }
+        return keys;
+    }
+
+    private static String ownerCond(String alias, boolean dated) {
+        return alias + ".CRT_USR_ID = ?" + (dated ? " AND " + alias + ".CRT_DT < ?" : "");
     }
 
     /** 시뮬레이터 데이터 전체(append=false 재생성용) — 기존 시뮬레이션 정리 + 이미지 SIM 정리 + 로컬(대시보드 더미의 것은 남김). */

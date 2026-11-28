@@ -147,7 +147,8 @@ public class MockDataScheduler {
             out.put("skipped", "dashboard disabled");
             return out;
         }
-        generate(DummyTarget.DASHBOARD, today.minusDays(1), out);
+        // 정리 먼저 — 생성이 끝나면 보라미 동기화 흉내가 남은 더미 사진 전부를 폴더에 넣는다. 생성 뒤에 지우면 곧 지울 행의 사진까지
+        //   들어가 대상 밖 파일로 남는다(11-29 02:00 배치 · 11-21 더미 사진 5장). 정리가 실패해도 생성은 한다
         if (d.retainDays() > 0) {
             try {
                 Map<String, Object> p = dummy.purgeDashboardBefore(today.minusDays(d.retainDays()));
@@ -157,6 +158,7 @@ public class MockDataScheduler {
                 log.error("[Dummy:daily] 보존 기간 정리 실패 — {}", e.getMessage(), e);
             }
         }
+        generate(DummyTarget.DASHBOARD, today.minusDays(1), out);
         return out;
     }
 

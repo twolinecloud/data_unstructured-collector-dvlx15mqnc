@@ -36,6 +36,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashSet;
@@ -313,6 +314,80 @@ public class SimInboundSync {
         m.put("pendingFixes", pendingFixes.get());
         m.put("lastRun", lastRun);
         return m;
+    }
+
+    /**
+     * 지운 가상 행의 동기화 파일을 치운다 — 더미 보존 기간 정리 · 초기화가 부른다.
+     *
+     * <p>행만 지우면 흉내가 넣어 둔 파일이 대상 밖 파일로 남고, 배치 끝 정리(대상 건만)와 보관 기간 청소(7일)를 기다려야 한다.
+     * 가상 건만({@link #synthetic}) · 지금 이름 규칙으로 찾는다 · 날짜 폴더 어디에 있든 이름이 같으면 지운다.
+     * 모드와 상관없이 폴더가 있으면 본다(브로커 방식으로 되돌린 뒤 남은 파일도 치운다).</p>
+     *
+     * @param keys 지운 행의 파일 키 — 가상 건이 아니면 건너뛴다
+     * @return 종류별 지운 파일 수({@code meet} · {@code photo}) · 실패면 {@code error}
+     */
+    public Map<String, Object> removePlaced(Collection<InboundKey> keys) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        if (keys == null || keys.isEmpty()) {
+            return out;
+        }
+        InboundNaming naming = props.inbound().naming();
+        boolean locked;
+        try {
+            locked = lock.tryLock(30, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            locked = false;
+        }
+        if (!locked) {
+            out.put("error", "다른 동기화 흉내가 돌고 있다 — 파일은 보관 기간 청소가 치운다");
+            return out;
+        }
+        try {
+            for (InboundKind kind : InboundKind.values()) {
+                List<InboundKey> mine = keys.stream().filter(k -> k != null && k.kind() == kind && synthetic(k)).toList();
+                if (mine.isEmpty()) {
+                    continue;
+                }
+                String label = kind.name().toLowerCase(Locale.ROOT);
+                try {
+                    if (!Files.isDirectory(locator.root(kind))) {
+                        out.put(label, 0);
+                        continue;
+                    }
+                    InboundIndex index = locator.snapshot(kind);
+                    int removed = 0;
+                    for (InboundKey k : mine) {
+                        for (InboundIndex.Entry e : index.named(k, naming)) {
+                            if (Files.deleteIfExists(e.path())) {
+                                removed++;
+                            }
+                        }
+                    }
+                    out.put(label, removed);
+                } catch (IOException | RuntimeException e) {
+                    out.put(label + "Error", e.getMessage());
+                    log.warn("[SimInbound] 지운 가상 행의 동기화 파일 정리 실패 — {} · {}", kind, e.toString());
+                }
+            }
+        } finally {
+            lock.unlock();
+        }
+        return out;
+    }
+
+    /** 가상 건인가 — 건 키(접견 {@code SIM-MEET-} · {@code DMY-MEET-} · 사진 교정번호 {@code SIMIMG} · {@code DMYIMG})로 본다. */
+    static boolean synthetic(InboundKey k) {
+        String biz = k.bizKey();
+        if (biz == null) {
+            return false;
+        }
+        for (DummyTarget t : DummyTarget.values()) {
+            if (k.kind() == InboundKind.MEET ? biz.startsWith(t.prefix() + "-MEET-") : biz.startsWith(t.imagePrefix())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @PreDestroy

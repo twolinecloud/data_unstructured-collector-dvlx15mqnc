@@ -57,9 +57,10 @@ import java.util.concurrent.Executors;
  *
  * <p>두 가지를 돈다. 둘은 같은 엔진(준비 → 측정 → 검증 → 정리)을 쓰고, 한 번에 하나만 돈다.</p>
  * <ul>
- *   <li><b>기본 부하 검증</b>(4번 탭) — 정한 워커(XVARM 확보 · STT 처리)로 한 회차</li>
+ *   <li><b>기본 부하 검증</b>(4번 탭) — 정한 워커(파일 확보 · STT 처리)로 한 회차</li>
  *   <li><b>임계 성능 시험</b>(5번 탭) — 한쪽 워커를 단계마다 늘려 같은 건수를 처리하며 포화 지점을 찾는다.
- *       최저 응답 뒤 연속으로 개선이 없거나, XVARM 확보 대기가 한도를 넘거나, STT 에러가 나면 멈춘다</li>
+ *       최저 응답 뒤 연속으로 개선이 없거나, 확보 시간(브로커 = XVARM 확보 대기 · 동기화 = 폴더에서 집기 — {@link #acquireLabel})이
+ *       한도를 넘거나, STT 에러가 나면 멈춘다</li>
  * </ul>
  *
  * <p><b>한 회차(한 단계)의 순서</b></p>
@@ -127,6 +128,8 @@ public class PerfRunService {
     private final DbKindDetector dbKind;
     private final BoramiSourceClient source;
     private final XvarmBrokerClient broker;
+    /** 파일 확보 방식 — 확보 지표의 이름 · 뜻이 갈린다(브로커 = 추출 · 도착 대기 · 동기화 = 대조 끝난 폴더에서 집기) */
+    private final egovframework.unstructured.collector.common.inbound.SourceFileAcquirer acquirer;
     private final PhoneFileProvider phoneFileProvider;
     private final DecryptService decryptService;
     private final SttClient sttClient;
@@ -541,6 +544,18 @@ public class PerfRunService {
     }
 
     /**
+     * 확보 단계(ACQUIRE) 지표의 이름 — 같은 지표라도 뜻이 방식마다 다르다(XVARM 제거 2-6).
+     * <ul>
+     *   <li>브로커: 건마다 XVARM 추출 요청 → 수신 폴더 도착까지 기다린 시간</li>
+     *   <li>동기화 폴더: 배치 앞 대조가 끝난 폴더에서 집는 시간(크기 한 번 더 확인) — 도착을 기다린 시간은 배치 앞 대조에 들어가고
+     *       이 지표에는 없다</li>
+     * </ul>
+     */
+    private String acquireLabel() {
+        return acquirer.reconcilesBatch() ? "동기화 폴더 확보" : "XVARM 확보 대기";
+    }
+
+    /**
      * 조기 종료 조건 — 단계 도중에 반 초마다, 끝난 뒤에 한 번 더 본다.
      *
      * @return 걸렸으면 사유, 아니면 null
@@ -549,7 +564,7 @@ public class PerfRunService {
         if (req.acquireLimitSec() > 0) {
             double worst = Math.max(meter.oldestInFlightMs(PerfStage.ACQUIRE), meter.maxMs(PerfStage.ACQUIRE));
             if (worst > req.acquireLimitSec() * 1000d) {
-                return "XVARM 확보 대기 %.1f초 — 한도 %d초 초과".formatted(worst / 1000d, req.acquireLimitSec());
+                return "%s %.1f초 — 한도 %d초 초과".formatted(acquireLabel(), worst / 1000d, req.acquireLimitSec());
             }
         }
         long errs = meter.errors(PerfStage.STT);

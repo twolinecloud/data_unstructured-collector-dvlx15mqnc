@@ -3,3 +3,13 @@
 # 에이전트 커넥터 전송은 MOCK — 테스트에서 네트워크로 나가지 않는다(수집기 안에서 수신증만 만든다).
 agent-connector:
   mode: MOCK
+
+# 파일 확보 — 운영 기본은 SYNCED · NONE(2026-11-28 XVARM 제거 2-8)이지만, 기존 시험은 Mock 브로커가 파일을 만들어 주는
+#   브로커 방식을 전제로 짜여 있다. 그 시험들은 그대로 브로커 방식으로 돌리고, 동기화 방식 시험은 시험마다 켠다
+#   (voice.acquire.mode=SYNCED · voice.source.xvarm-join=NONE · 예산). 브로커 방식이 4단계에서 지워질 때 이 고정도 지운다.
+#   운영 기본값 자체는 InboundConfigTest 가 본다(코드 기본값 · 설정 파일). 프로필 파일(local · dev)은 이 값을 덮지 않는다(파일 확보를 정하지 않음).
+voice:
+  acquire:
+    mode: BROKER
+  source:
+    xvarm-join: TRACE

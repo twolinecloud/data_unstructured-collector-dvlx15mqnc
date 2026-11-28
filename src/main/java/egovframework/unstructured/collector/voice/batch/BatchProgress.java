@@ -5,6 +5,7 @@ import egovframework.unstructured.collector.common.model.VoiceTarget;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -53,6 +54,12 @@ public class BatchProgress {
     /** 구역별 건수 — 확보 중 · STT 대기(확보 끝, 빈 STT 워커를 기다림) · STT 처리 중. 순차면 쓰지 않는다. */
     private final Map<Zone, AtomicInteger> zones = new java.util.EnumMap<>(Zone.class);
 
+    /**
+     * 동기화 폴더 대조 — '접견 동기화 폴더 대조 2회 · 도착 12/14 · 다음 확인 5분 뒤'. 대조가 끝나도 마지막 줄을 남긴다
+     * (끝난 뒤 '도착 12/14 · 대조 끝' 이 요약이다). 브로커 방식이면 비어 있다.
+     */
+    private volatile String inbound;
+
     /** 생산자-소비자에서 한 건이 머무는 구역. */
     public enum Zone { ACQUIRE, QUEUE, STT }
 
@@ -91,7 +98,21 @@ public class BatchProgress {
         fail.set(0);
         skipped.set(0);
         this.cancelRequested = false;
+        this.inbound = null;
         this.running = true;
+    }
+
+    /**
+     * 동기화 폴더 대조 회차 — 대조기가 회차마다 부른다. 30분까지 기다리는 동안 화면이 멈춘 것처럼 보이지 않게 한다.
+     *
+     * @param next 다음 확인까지 — 더 보지 않으면 {@link Duration#ZERO}
+     */
+    public void inbound(String kindLabel, int round, int expected, int arrived, Duration next) {
+        if (!running) {
+            return;
+        }
+        this.inbound = egovframework.unstructured.collector.common.inbound.ArrivalReconciler
+                .describeRound(kindLabel, round, expected, arrived, next);
     }
 
     /** 이 건을 시작한다 — 화면에 "처리 중: mock_phone_003.wav" 로 뜬다. */
@@ -205,6 +226,7 @@ public class BatchProgress {
             m.put("processing", zones.get(Zone.STT).get());
         }
         m.put("canceled", cancelRequested);
+        m.put("inbound", inbound);
         m.put("elapsedMs", startedAt == 0 ? 0 : (running ? System.currentTimeMillis() : finishedAt) - startedAt);
         return m;
     }

@@ -106,6 +106,14 @@ public class SimulationDataService {
     /** DB 구간에만 트랜잭션을 건다 — 파일 쓰기·암호화 동안 커넥션을 잡지 않게(@Transactional 은 메서드 전체를 잡는다). */
     private final PlatformTransactionManager txManager;
 
+    /** 생성 알림 — 동기화 폴더 방식이면 보라미가 넣어 줄 파일을 흉내 낸다({@code SimInboundSync} · XVARM 제거 2-7). 시험이 직접 만들면 없다. */
+    private org.springframework.context.ApplicationEventPublisher events;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setEvents(org.springframework.context.ApplicationEventPublisher events) {
+        this.events = events;
+    }
+
     // ── 조회 ──────────────────────────────────────────────────────────────
 
     /** 현재 상태 — DB 종류, 테이블, SIM 행 수, 더미 파일 수. 실패해도 예외 대신 사유를 싣는다. */
@@ -259,6 +267,13 @@ public class SimulationDataService {
         trace.into(out);
         log.info("[Sim] 시뮬레이션 데이터 생성 — {} · 파일 {}개{} · SQL {}문장 · {}", rows, files.size(),
                 writeFiles ? "" : " (대용량 — 더미 파일 생략)", trace.total, tables.describe());
+        if (meetCount > 0) {
+            // 전화는 동기화 폴더와 무관하다(ESB 전화 연계) — 접견만 알린다
+            egovframework.unstructured.collector.mock.SimSeededEvent.publish(events,
+                    new egovframework.unstructured.collector.mock.SimSeededEvent("SIM_SEED",
+                            java.util.Set.of(egovframework.unstructured.collector.common.inbound.InboundKind.MEET), null, null,
+                            egovframework.unstructured.collector.mock.DummyTarget.SIMULATOR));
+        }
         return out;
     }
 

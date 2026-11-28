@@ -395,7 +395,7 @@ class UnstructuredBatchServiceTest {
     }
 
     @Test
-    @DisplayName("실행 — 음성만(기본) · include-image 면 음성 → 이미지 순차 · 이미지 실패가 음성 결과를 덮지 않음")
+    @DisplayName("실행 — 음성만(기본) · include-image 면 음성 → 이미지 순차(창 종류를 넘김) · 이미지 실패가 음성 결과를 덮지 않음")
     void executeOrder() {
         VoiceBatchResult vr = new VoiceBatchResult("20261002UNS001", true, "DAILY", 3, 3, 0, 0, 100L, Map.of(), List.of(),
                 List.of(), false);
@@ -408,14 +408,16 @@ class UnstructuredBatchServiceTest {
         String only = service(false).execute(plan, (id, c) -> { });
         assertThat(only).startsWith("음성 execId=20261002UNS001");
         verify(image, never()).run(any());
+        verify(image, never()).runForWindow(any(), any());
 
         var withImage = new UnstructuredBatchService.Plan(plan.window(), ResumeMode.FULL, null, false, "SCHEDULER", true);
-        when(image.run(any())).thenThrow(new IllegalStateException("이미지 수집이 이미 돌고 있습니다"));
+        when(image.runForWindow(any(), any())).thenThrow(new IllegalStateException("이미지 수집이 이미 돌고 있습니다"));
         String both = service(true).execute(withImage, (id, c) -> { });
         assertThat(both).contains("음성 execId=20261002UNS001").contains("이미지 실패");
         InOrder order = inOrder(voice, image);
         order.verify(voice).run(any(), isNull(), eq("SCHEDULER"), eq(false), eq(ResumeMode.FULL), isNull(), any(Workers.class), any());
-        order.verify(image).run(any());
+        // 동기화 폴더 방식에서 주기 창은 사진을 기다리지 않는다 — 창 종류(DAILY · PERIODIC · MANUAL)를 넘긴다
+        order.verify(image).runForWindow(any(), eq("DAILY"));
     }
 
     private static JsonNode detail(String execId, String jobId, String type, String from, String to) throws Exception {

@@ -8,6 +8,9 @@ import egovframework.unstructured.collector.common.broker.XvarmBrokerClient;
 import egovframework.unstructured.collector.common.config.VoiceDirState;
 import egovframework.unstructured.collector.common.config.VoiceProperties;
 import egovframework.unstructured.collector.common.decrypt.DecryptService;
+import egovframework.unstructured.collector.common.inbound.InboundConfig;
+import egovframework.unstructured.collector.common.inbound.InboundFolderStatus;
+import egovframework.unstructured.collector.common.inbound.SourceFileAcquirer;
 import egovframework.unstructured.collector.common.logging.LogCollectorClient;
 import egovframework.unstructured.collector.common.model.BatchWindow;
 import egovframework.unstructured.collector.common.model.VoiceKind;
@@ -62,6 +65,8 @@ public class VoiceBatchController {
     private final VoiceDirState dirs;
     private final BoramiSourceClient source;
     private final XvarmBrokerClient broker;
+    /** 파일 확보 방식 — 브로커(건마다 요청) · 동기화 폴더(배치 앞 대조). 상태 · 흐름 설명이 이것으로 갈린다(XVARM 제거 2-6) */
+    private final SourceFileAcquirer acquirer;
     private final egovframework.unstructured.collector.common.broker.RestXvarmBrokerClient restBroker;
     private final egovframework.unstructured.collector.common.sync.PhoneFileProvider phoneFileProvider;
     private final DecryptService decryptService;
@@ -429,6 +434,7 @@ public class VoiceBatchController {
         modes.put("decrypt", decryptService.mode());
         modes.put("stt", sttClient.mode());
         modes.put("xvarm", modeState.xvarm().name());
+        modes.put("acquire", acquirer.mode());
 
         Map<String, Object> logc = new LinkedHashMap<>();
         logc.put("enabled", logCollector.isEnabled());
@@ -476,6 +482,9 @@ public class VoiceBatchController {
         out.put("logCollector", logc);
         out.put("batch", batch);
         out.put("dirs", dirMap);
+        // 파일 확보 — 동기화 폴더 방식이면 두 폴더의 상태(이름은 싣지 않는다). 브로커 방식이면 모드만(XVARM 제거 2-6)
+        Map<String, Object> inbound = inboundStatus();
+        out.put("inbound", inbound);
         // 두 트랙의 단계·모드·실제 호출 대상을 서버가 직접 내려준다.
         //   화면에 하드코딩하면 설정을 바꿔도 그림이 그대로라 "무엇이 실제로 도는지"를
         //   화면만 보고는 알 수 없게 된다 — 실제로 그래서 전화 트랙이 브로커 스위치에
@@ -486,7 +495,7 @@ public class VoiceBatchController {
         out.put("endpoints", endpoints);
         out.put("tracks", tracks());
         // "이 조합으로는 반드시 실패한다" 를 배치 전에 알린다.
-        out.put("warnings", warnings());
+        out.put("warnings", warnings(inbound));
         // 장애 주입이 켜진 줄 모르고 시연하면 실패 건수를 버그로 오해한다 — 항상 노출한다.
         out.put("chaos", faultInjector.snapshot());
         // 단계별 장애(T4 STEP_TYPE_CD 단위) — 화면이 켜져 있는 단계를 알아야 경고를 띄운다
@@ -550,24 +559,36 @@ public class VoiceBatchController {
      * 화면은 이걸 그대로 그리기만 하면 된다.</p>
      */
     private Map<String, Object> tracks() {
+        // 동기화 폴더 방식이면 '브로커 → ESB 수신' 두 단계가 '동기화 폴더 대조' 하나가 된다 · XVARM 조인을 빼면 3단 조회(XVARM 제거 2-6)
+        boolean synced = acquirer.reconcilesBatch();
+        boolean xvarmJoin = props.source().xvarmJoin() == VoiceProperties.XvarmJoin.TRACE;
         Map<String, Object> meet = new LinkedHashMap<>();
         meet.put("label", "접견 (MEET)");
         meet.put("kind", "MEET");
-        meet.put("desc", "보라미 DB 4단 조인으로 키를 얻어 XVARM 브로커에 추출을 지시하고, ESB FILE2FILE 로 받는다");
-        meet.put("steps", List.of(
-                sourceStep("보라미 조회",
-                        "TB_IMSC_PTPR_DT → TB_RERD_TFIN_DS → TB_SMSM_CMFI_BS → XVARM.ASYSCONTENTELEMENT (4단 조인)", true),
-                brokerStep(),
-                step("ESB 수신", null, props.sync().namingPolicy().name(),
-                        dirs.receiveMeet(),
-                        "ESB FILE2FILE(P20) 이 동기화해 준 파일을 감시한다. 크기가 안정되어야 처리한다"),
-                step("복호화", "decrypt", decryptService.mode(),
-                        "R플레이어 로직 포팅",
-                        "CMMN_FILE_ENC_YN='Y' 인 건만. 키 미수령(계획서 Q8)"),
-                step("STT", "stt", sttClient.mode(),
-                        sttEndpoint(),
-                        "STT 텍스트 생성 후 T2 ANALYZE 마감. T4 에는 처리 상태만 남는다"),
-                transferStep()));
+        meet.put("desc", synced
+                ? "보라미 DB " + (xvarmJoin ? "4단 조인" : "3단 조회") + "으로 DOC_ID 를 얻고, 보라미가 동기화 폴더에 넣어 준 녹음을 "
+                        + "배치 앞에서 한 번에 대조해 받는다(XVARM 브로커를 부르지 않는다)"
+                : "보라미 DB 4단 조인으로 키를 얻어 XVARM 브로커에 추출을 지시하고, ESB FILE2FILE 로 받는다");
+        List<Map<String, Object>> meetSteps = new java.util.ArrayList<>();
+        meetSteps.add(sourceStep("보라미 조회", xvarmJoin
+                ? "TB_IMSC_PTPR_DT → TB_RERD_TFIN_DS → TB_SMSM_CMFI_BS → XVARM.ASYSCONTENTELEMENT (4단 조인)"
+                : "TB_IMSC_PTPR_DT → TB_RERD_TFIN_DS → TB_SMSM_CMFI_BS (3단 조회 · XVARM 조인 없음 — DOC_ID 로 찾는다)", xvarmJoin));
+        if (synced) {
+            meetSteps.add(inboundStep());
+        } else {
+            meetSteps.add(brokerStep());
+            meetSteps.add(step("ESB 수신", null, props.sync().namingPolicy().name(),
+                    dirs.receiveMeet(),
+                    "ESB FILE2FILE(P20) 이 동기화해 준 파일을 감시한다. 크기가 안정되어야 처리한다"));
+        }
+        meetSteps.add(step("복호화", "decrypt", decryptService.mode(),
+                "R플레이어 로직 포팅",
+                "CMMN_FILE_ENC_YN='Y' 인 건만. 키 미수령(계획서 Q8)"));
+        meetSteps.add(step("STT", "stt", sttClient.mode(),
+                sttEndpoint(),
+                "STT 텍스트 생성 후 T2 ANALYZE 마감. T4 에는 처리 상태만 남는다"));
+        meetSteps.add(transferStep());
+        meet.put("steps", meetSteps);
 
         Map<String, Object> phone = new LinkedHashMap<>();
         phone.put("label", "전화 (PHONE)");
@@ -708,10 +729,40 @@ public class VoiceBatchController {
         return base + "/api/v1/xvarm/extract";
     }
 
+    /**
+     * 동기화 폴더 상태(XVARM 제거 2-6 · 계획서 2.3.5) — 상태 API 의 브로커 칸을 대신한다(브로커 칸은 4단계에서 뺀다).
+     * 동기화 방식이면 접견 · 사진 두 폴더의 폴더 · 읽기 가능 · 파일 수 · 최근 날짜 폴더 · 가장 오래된 파일 나이. 파일 이름은 싣지 않는다.
+     * 브로커 방식이면 모드 · 규칙만 싣는다.
+     */
+    private Map<String, Object> inboundStatus() {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("mode", acquirer.mode());
+        m.put("used", acquirer.reconcilesBatch());
+        m.put("rules", InboundConfig.rulesLine(props.inbound()));
+        if (acquirer.reconcilesBatch()) {
+            java.time.Clock clock = java.time.Clock.system(InboundConfig.KST);
+            m.put("meet", InboundFolderStatus.describe(dirs.receiveMeet(), clock));
+            m.put("photo", InboundFolderStatus.describe(dirs.receivePhoto(), clock));
+        }
+        return m;
+    }
+
+    /** 동기화 폴더 대조 단계(SYNCED) — 브로커 · ESB 수신 두 단계를 대신한다. 스위치는 없다(설정 {@code voice.acquire.mode} 로만). */
+    private Map<String, Object> inboundStep() {
+        return step("동기화 폴더 대조", null, acquirer.mode(), dirs.receiveMeet(),
+                "배치 앞에서 받을 건 전부를 폴더와 한 번에 맞춘다(미도착은 예산 안에서 다시 봄 · 주기 배치는 한 번 · 이름이 둘 이상이면 '모호' 실패)"
+                        + " · 끝난 건 파일은 배치 끝에 지우고 실패 · 중단 건은 남긴다 — " + InboundConfig.rulesLine(props.inbound()));
+    }
+
     /** 이 조합으로는 배치가 반드시 실패한다는 것을 미리 알리는 경고들. */
-    private List<String> warnings() {
+    private List<String> warnings(Map<String, Object> inbound) {
         List<String> w = new java.util.ArrayList<>();
-        if (modeState.broker() == VoiceProperties.BrokerMode.REST
+        if (acquirer.reconcilesBatch() && inbound.get("meet") instanceof Map<?, ?> meet
+                && !Boolean.TRUE.equals(meet.get("readable"))) {
+            w.add("접견 트랙: 동기화 폴더를 읽을 수 없다(" + meet.get("reason") + ") — 접견 배치는 기다리지 않고 받을 건 전부 "
+                    + "'파일 확보' 실패로 남는다(전화는 돈다). 경로(voice.dirs.receive-meet) · 마운트를 확인하십시오.");
+        }
+        if (!acquirer.reconcilesBatch() && modeState.broker() == VoiceProperties.BrokerMode.REST
                 && blankToNull(modeState.brokerBaseUrl()) == null) {
             w.add("접견 트랙: 브로커가 REST 인데 주소가 비어 있다 — 접견 배치는 전건 실패한다. "
                     + "아래 [XVARM 브로커] 단계에서 주소 프리셋을 고르십시오(로컬 테스트는 로컬 PC).");

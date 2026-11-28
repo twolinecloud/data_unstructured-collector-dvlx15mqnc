@@ -26,7 +26,7 @@ public class OpenApiConfig {
                 .version(version)
                 .description("""
                         보라미의 **비정형 데이터**를 수집합니다 — 수용자 음성(접견·통화)을 골라 가져와 복호화하고
-                        **STT 텍스트로 만드는** 음성 파이프라인과, 수용자 사진을 XVARM 에서 받아 복호화·저장하고
+                        **STT 텍스트로 만드는** 음성 파이프라인과, 수용자 사진을 받아(동기화 폴더 · 또는 XVARM 브로커 — `voice.acquire.mode`) 저장하고
                         **Admin DB 에 경로를 매핑하는** 이미지 파이프라인(`/api/v1/image/**`)이 있습니다.
                         (2026-09-29 voice-collector 에서 이관 · 명칭 변경)
 
@@ -50,6 +50,7 @@ public class OpenApiConfig {
 
                         ### 시연 순서
                         1. `GET /api/v1/voice/status` — 5개 스위치(source·broker·phone·decrypt·stt)가 어느 모드인지 확인
+                           · 파일 확보 방식은 `modes.acquire` · 동기화 폴더 상태(폴더 · 파일 수 · 가장 오래된 나이 — 이름 없이)는 `inbound`
                         2. `GET /api/v1/mock/targets` — 이번에 처리될 대상 미리보기
                         3. `POST /api/v1/voice/batches/daily` — 배치 실행
                         4. 같은 배치를 한 번 더 실행 — `skippedCnt` 로 멱등 동작 확인
@@ -64,6 +65,11 @@ public class OpenApiConfig {
                         브로커 주소를 잘못 주면(`PUT /api/v1/mock/endpoints/broker?value=http://localhost:9999`)
                         접견 배치가 전건 실패로 T1·T4 에 남고, 주소를 되돌린 뒤 다시 실행하면 실패했던 건만
                         새 EXEC_ID 로 재처리됩니다(멱등 표식은 성공 건에만 남기 때문).
+                        동기화 폴더 방식(`voice.acquire.mode=SYNCED`)이면 동기화 폴더에서 파일을 빼 두고 돌리면 그 건이
+                        '동기화 폴더에 파일이 없다' 실패로 남고, 파일을 넣은 뒤 긴급 재처리(같은 EXEC_ID)를 하면 그 건만 다시 받습니다.
+                        끝난 건의 동기화 파일은 배치 끝에 지우고, 실패 · 중단 건의 파일은 남깁니다.
+                        시뮬레이션 · 더미 데이터는 보라미가 모르는 가상 행이라, 만들 때 **보라미 동기화 흉내**가 그 파일을 동기화 폴더에 넣어 줍니다
+                        (`POST /api/v1/mock/inbound-sync` — 다시 넣기 · 장애 흉내: 없음 · 크기 0 · 쓰는 중 이름 · 같은 이름 둘 · 늦은 도착).
 
                         > 시뮬레이터 화면: [/unstructured_collector_simulator.html](/unstructured_collector_simulator.html)
                         """)

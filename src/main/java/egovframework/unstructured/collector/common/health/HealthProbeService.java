@@ -5,6 +5,9 @@ import egovframework.unstructured.collector.common.config.VoiceDirState;
 import egovframework.unstructured.collector.common.config.VoiceModeState;
 import egovframework.unstructured.collector.common.config.VoiceProperties;
 import egovframework.unstructured.collector.common.config.DbKindDetector;
+import egovframework.unstructured.collector.common.inbound.InboundConfig;
+import egovframework.unstructured.collector.common.inbound.InboundFolderStatus;
+import egovframework.unstructured.collector.common.inbound.SourceFileAcquirer;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatusCode;
@@ -49,6 +52,8 @@ public class HealthProbeService {
     private final VoiceProperties props;
     private final VoiceDirState dirs;
     private final RestTemplate rest;
+    /** 파일 확보 방식 — 동기화 폴더 방식이면 브로커 배지 자리에 '동기화 폴더' 배지를 낸다(XVARM 제거 2-6) */
+    private final SourceFileAcquirer acquirer;
 
     private volatile Map<String, Object> cached;
     private volatile long cachedAt;
@@ -60,7 +65,7 @@ public class HealthProbeService {
                               egovframework.unstructured.collector.common.transfer.AgentConnectorClient connector,
                               egovframework.unstructured.collector.common.transfer.AgentConnectorProperties connectorProps,
                               VoiceModeState modeState, VoiceProperties props, VoiceDirState dirs,
-                              RestTemplate voiceRestTemplate) {
+                              RestTemplate voiceRestTemplate, SourceFileAcquirer acquirer) {
         this.db = db;
         this.restBroker = restBroker;
         this.broker = broker;
@@ -71,6 +76,7 @@ public class HealthProbeService {
         this.props = props;
         this.dirs = dirs;
         this.rest = voiceRestTemplate;
+        this.acquirer = acquirer;
     }
 
     /** 다섯 배지 한 장. {@code force} 면 캐시를 무시하고 지금 붙어 본다. */
@@ -124,8 +130,22 @@ public class HealthProbeService {
         return badge("esb", "ESB", r.ok ? State.UP : State.DOWN, "", base, r.detail);
     }
 
-    /** 브로커 — 붙는지에 더해 <b>출력 경로가 우리 수신 폴더와 같은지</b>까지 본다. */
+    /**
+     * 브로커 — 붙는지에 더해 <b>출력 경로가 우리 수신 폴더와 같은지</b>까지 본다.
+     *
+     * <p>동기화 폴더 방식이면 브로커를 부르지 않으므로 그 자리에 <b>동기화 폴더</b> 배지를 낸다 — 접견 · 사진 두 폴더를
+     * 모두 읽을 수 있으면 초록, 하나라도 못 읽으면 빨강(그 종류는 배치가 기다리지 않고 실패한다). 파일 이름은 싣지 않는다.</p>
+     */
     private Map<String, Object> probeBroker() {
+        if (acquirer.reconcilesBatch()) {
+            java.time.Clock clock = java.time.Clock.system(InboundConfig.KST);
+            Map<String, Object> meet = InboundFolderStatus.describe(dirs.receiveMeet(), clock);
+            Map<String, Object> photo = InboundFolderStatus.describe(dirs.receivePhoto(), clock);
+            boolean ok = Boolean.TRUE.equals(meet.get("readable")) && Boolean.TRUE.equals(photo.get("readable"));
+            return badge("inbound", "동기화 폴더", ok ? State.UP : State.DOWN, acquirer.mode(),
+                    dirs.receiveMeet() + " · " + dirs.receivePhoto(),
+                    "접견 " + InboundFolderStatus.line(meet) + " / 사진 " + InboundFolderStatus.line(photo));
+        }
         if (modeState.broker() == VoiceProperties.BrokerMode.MOCK) {
             return badge("broker", "브로커", State.OFF, "MOCK", "(내부 Mock)",
                     "Mock 브로커 — 외부 연결을 쓰지 않습니다");

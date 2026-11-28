@@ -461,8 +461,9 @@ public class UnstructuredBatchService {
         String sum = "음성 " + v.summary();
         if (p.includeImage()) {
             try {
-                ImageCollectService.ImageRunResult r = image.run(new ImageCollectService.ImageRunRequest(
-                        null, null, null, null, false, 0L, p.triggerBy(), false, false, null));
+                // 창 종류를 넘긴다 — 동기화 폴더 방식에서 주기 창은 사진을 기다리지 않고 한 번만 본다(WaitPolicy)
+                ImageCollectService.ImageRunResult r = image.runForWindow(new ImageCollectService.ImageRunRequest(
+                        null, null, null, null, false, 0L, p.triggerBy(), false, false, null), p.window().label());
                 sum += " · 이미지 execId=%s 대상%d 성공%d 실패%d 건너뜀%d".formatted(
                         r.execId(), r.total(), r.success(), r.fail(), r.skipped());
             } catch (RuntimeException e) {

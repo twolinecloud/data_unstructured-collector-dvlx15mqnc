@@ -1,7 +1,19 @@
 package egovframework.unstructured.collector.image.batch;
 
+import egovframework.unstructured.collector.common.config.VoiceDirState;
 import egovframework.unstructured.collector.common.config.VoiceProperties;
+import egovframework.unstructured.collector.common.inbound.ArrivalReconciler;
+import egovframework.unstructured.collector.common.inbound.InboundCleaner;
+import egovframework.unstructured.collector.common.inbound.InboundConfig;
+import egovframework.unstructured.collector.common.inbound.InboundFolderStatus;
+import egovframework.unstructured.collector.common.inbound.InboundKey;
+import egovframework.unstructured.collector.common.inbound.InboundKind;
+import egovframework.unstructured.collector.common.inbound.InboundMissLedger;
+import egovframework.unstructured.collector.common.inbound.PollingArrivalReconciler;
+import egovframework.unstructured.collector.common.inbound.Reconciled;
 import egovframework.unstructured.collector.common.inbound.SourceFileAcquirer;
+import egovframework.unstructured.collector.common.inbound.WaitBudget;
+import egovframework.unstructured.collector.common.inbound.WaitPolicy;
 import egovframework.unstructured.collector.common.logging.LogCollectorClient;
 import egovframework.unstructured.collector.common.model.StepType;
 import egovframework.unstructured.collector.common.util.InmatePidGenerator;
@@ -20,13 +32,18 @@ import org.springframework.stereotype.Service;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -41,8 +58,11 @@ import java.util.regex.Pattern;
  *
  * <ol>
  *   <li>최신 이미지 조회 · 문서ID(· XVARM 조인 {@code TRACE} 면 FILEKEY) — {@link ImageSourceService}(페이지 단위, 배치 앞에서 한 번)</li>
- *   <li>건마다(워커 N개) — 파일 확보({@link SourceFileAcquirer} · 지금은 브로커 {@code POST /api/v1/xvarm/extract} 로 수신 폴더에 받기)
- *       → 확인(복호화 기본 생략) → 저장 → 매핑</li>
+ *   <li>동기화 폴더 방식({@code SYNCED})이면 청크마다 받을 건만 폴더와 한 번에 맞춘다 — 대기 예산은 배치 하나가 같이 쓰고,
+ *       전에도 없던 건은 한 번만 본다({@link PhotoSync} · 계획서 2.2 ④)</li>
+ *   <li>건마다(워커 N개) — 파일 확보({@link SourceFileAcquirer} · 브로커 {@code POST /api/v1/xvarm/extract} 로 수신 폴더에 받기 ·
+ *       또는 대조 결과에서 동기화 파일 집기) → 확인(복호화 기본 생략) → 저장 → 매핑</li>
+ *   <li>배치 끝(동기화 방식) — 끝난 DOC_ID 의 동기화 파일 삭제 · 보관 기간 청소(계획서 2.3.3)</li>
  * </ol>
  *
  * <p><b>재실행해도 안전하다(멱등)</b> — 변경 없는 건은 다시 받지 않는다: 매핑 테이블의 순번·DOC_ID 가 같고 저장
@@ -107,6 +127,15 @@ public class ImageCollectService {
     private final InmatePidGenerator pidGenerator;
     /** 데이터 구분(C01) · 시험 작업 ID — 음성 설정을 그대로 쓴다(비정형 단일 진입점). */
     private final VoiceProperties voiceProps;
+    /** 작업 폴더 — 사진 미도착 장부({@value #MISS_LEDGER}) 자리. */
+    private final VoiceDirState dirs;
+
+    /** 사진 미도착 장부 — 작업 폴더 아래. DOC_ID 만 적는다(교정번호 없음). */
+    static final String MISS_LEDGER = "inbound/photo-missing.tsv";
+    /** 같은 사진이 이 일수 이상 연속으로 동기화 폴더에 없으면 경고 한 줄로 묶는다(계획서 2.3.4 끝). */
+    static final int REPEAT_MISS_DAYS = 3;
+    /** 미도착 장부를 남겨 두는 최소 일수 — 보관 기간이 더 길면 그만큼. */
+    private static final int LEDGER_KEEP_MIN_DAYS = 7;
 
     /** T1 작업명 — 컬렉터 {@code JobId} 열거형에 없는 작업이라 이름을 함께 보낸다. 긴급 재처리가 이 이름으로 이미지 배치를 알아본다. */
     public static final String JOB_NM = "수용자 이미지 수집";
@@ -146,7 +175,9 @@ public class ImageCollectService {
             /** 키 중복(PK) 오류로 실패한 건수 — 멱등 UPSERT 면 늘 0 이어야 한다 */
             int dupKeyFail,
             /** 매핑 방식 — ON CONFLICT(PostgreSQL) 또는 행 잠금 + INSERT/UPDATE(H2) */
-            String upsertMode
+            String upsertMode,
+            /** 동기화 폴더(SYNCED) — 대조 · 장부 · 정리 한 줄. 브로커 방식이면 null */
+            String inbound
     ) {}
 
     // 진행 — 화면이 폴링한다({@link #progress()})
@@ -160,9 +191,33 @@ public class ImageCollectService {
     private volatile int total;
     private volatile String execId;
     private volatile long startedAt;
+    /** 동기화 폴더 대조 진행 — '청크 2 · 사진 동기화 폴더 대조 1회 · 도착 1850/2000 · 다음 확인 5분 뒤'(기다리는 동안 화면이 멈춘 것처럼 보이지 않게). */
+    private volatile String inboundProgress;
 
     public boolean isRunning() {
         return running.get();
+    }
+
+    /**
+     * 사진 파일 확보 상태(XVARM 제거 2-6 · 상태 API 의 브로커 칸을 대신한다) — 동기화 방식이면 사진 동기화 폴더 상태와
+     * 미도착 장부 건수, 브로커 방식이면 모드만. 파일 이름 · DOC_ID 는 싣지 않는다.
+     */
+    public Map<String, Object> inboundStatus() {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("mode", acquirer.mode());
+        m.put("used", acquirer.reconcilesBatch());
+        if (acquirer.reconcilesBatch()) {
+            Clock clock = Clock.system(InboundConfig.KST);
+            m.put("photo", InboundFolderStatus.describe(dirs.receivePhoto(), clock));
+            Integer missing = null;
+            try {
+                missing = InboundMissLedger.load(Path.of(dirs.work()).resolve(MISS_LEDGER), clock).size();
+            } catch (RuntimeException e) {
+                log.warn("[Image] 미도착 장부를 읽지 못했다 — {}", e.getClass().getSimpleName());
+            }
+            m.put("missLedger", missing);
+        }
+        return m;
     }
 
     public Map<String, Object> progress() {
@@ -177,6 +232,7 @@ public class ImageCollectService {
         m.put("skipped", skipped.get());
         m.put("active", active.get());
         m.put("current", current);
+        m.put("inbound", inboundProgress);
         m.put("cancelRequested", cancelRequested);
         m.put("elapsedMs", startedAt == 0 ? 0 : System.currentTimeMillis() - startedAt);
         return m;
@@ -206,7 +262,17 @@ public class ImageCollectService {
      * @param onExecId {@code (execId, 로그 컬렉터 채번인가)}. null 이면 부르지 않는다
      */
     public ImageRunResult run(ImageRunRequest req, BiConsumer<String, Boolean> onExecId) {
-        return guarded(req, onExecId, null);
+        return guarded(req, onExecId, null, null);
+    }
+
+    /**
+     * 통합 배치(음성 뒤)에서 — 창 종류로 동기화 폴더 대기를 정한다({@link WaitPolicy}). 주기 창({@code PERIODIC})은 기다리지 않고
+     * 한 번만 본다(주기마다 30분씩 기다리지 않게 · 계획서 3.2 위험 9). 일배치 · 바로 실행은 예산 안에서 다시 본다.
+     *
+     * @param windowLabel 음성 배치 창 {@code BatchWindow.label()} — DAILY · PERIODIC · MANUAL
+     */
+    public ImageRunResult runForWindow(ImageRunRequest req, String windowLabel) {
+        return guarded(req, null, null, windowLabel);
     }
 
     /**
@@ -217,19 +283,19 @@ public class ImageCollectService {
      * @param failedRows 원배치 T4 의 실패 행({@code rec_file_id} · {@code inmate_pid} · {@code file_nm})
      */
     public ImageRunResult runReopened(ImageRunRequest req, String reopenedExecId, List<com.fasterxml.jackson.databind.JsonNode> failedRows) {
-        return guarded(req, null, new Reopen(reopenedExecId, failedRows == null ? List.of() : failedRows));
+        return guarded(req, null, new Reopen(reopenedExecId, failedRows == null ? List.of() : failedRows), null);
     }
 
     /** 다시 연 배치 — 실행 ID 와 원배치 T4 실패 행. */
     private record Reopen(String execId, List<com.fasterxml.jackson.databind.JsonNode> failedRows) {}
 
-    private ImageRunResult guarded(ImageRunRequest req, BiConsumer<String, Boolean> onExecId, Reopen reopen) {
+    private ImageRunResult guarded(ImageRunRequest req, BiConsumer<String, Boolean> onExecId, Reopen reopen, String windowLabel) {
         if (!running.compareAndSet(false, true)) {
             throw new IllegalStateException("수용자 이미지 수집이 이미 돌고 있습니다 — " + execId);
         }
         try {
             return runInternal(req == null ? new ImageRunRequest(null, null, null, null, null, null, null, null, null, null) : req,
-                    onExecId, reopen);
+                    onExecId, reopen, windowLabel);
         } finally {
             running.set(false);
             current = null;
@@ -237,7 +303,8 @@ public class ImageCollectService {
         }
     }
 
-    private ImageRunResult runInternal(ImageRunRequest req, BiConsumer<String, Boolean> onExecId, Reopen reopen) {
+    private ImageRunResult runInternal(ImageRunRequest req, BiConsumer<String, Boolean> onExecId, Reopen reopen,
+                                       String windowLabel) {
         long t0 = System.currentTimeMillis();
         // SIM(SIMIMG…)은 시뮬레이터 시험 전용이다(2026-10-02 결정) — 그 접두로 돌리면 늘 시험 실행(TST 이력)으로 남긴다
         boolean test = Boolean.TRUE.equals(req.testRun()) || isSimPrefix(req.corrNoPrefix());
@@ -277,7 +344,10 @@ public class ImageCollectService {
         skipped.set(0);
         active.set(0);
         total = 0;
+        inboundProgress = null;
         ImageMetrics m = new ImageMetrics();
+        // 동기화 폴더 — 기다리는 정도는 배치 종류로(재처리 = reopen-rounds 회 · 주기 창 = 한 번 · 그 밖 = 예산 안에서 다시)
+        PhotoSync sync = new PhotoSync(WaitPolicy.of(windowLabel, reopen != null));
         log.info("[Image] 시작 — execId={} · 워커 {} · 확보 {} · 조건 corrNos={} prefix={} limit={} force={}{}{}", execId, workers,
                 acquirer.mode() + (sim ? " — 받은 곳 " + brokerLabel : ""), req.corrNos() == null ? "전체" : req.corrNos().size() + "명", req.corrNoPrefix(), req.limit(), force,
                 virtualMs > 0 ? " · 가상 지연 " + virtualMs + "ms" : "",
@@ -350,6 +420,9 @@ public class ImageCollectService {
                     });
                 }
                 Map<String, InmatePhotoRepository.Mapped> mappedNow = known;
+                // 동기화 폴더 방식이면 이 청크의 받을 건을 폴더와 한 번에 맞춘다 — 대기 예산은 배치 하나가 같이 쓴다(계획서 2.3.1).
+                //   브로커 방식이면 대조하지 않는다(건마다 요청). 대조 중 중단이면 아래 워커가 남은 건을 '중단됨' 으로 남긴다
+                Reconciled chunkInbound = sync.reconcile(cursor.chunks(), chunk, mappedNow, force, m);
                 List<Future<ImageOutcome>> futures = new ArrayList<>(chunk.size());
                 for (ImageTarget t : chunk) {
                     futures.add(pool.submit(() -> {
@@ -360,7 +433,7 @@ public class ImageCollectService {
                         current = t.shortId();
                         try {
                             return count(processOne(t, mappedNow.get(t.corrNo()), force, virtualMs, m, sim, inject.get(t.corrNo()),
-                                    steps));
+                                    steps, chunkInbound));
                         } catch (Throwable e) {
                             // processOne 은 예외를 밖으로 던지지 않는다 — 그래도 새면 이 건만 실패로 두고 다음 건을 계속한다
                             log.error("[Image] 처리 중 예기치 못한 오류 — {} ({})", t.shortId(), e.toString(), e);
@@ -377,8 +450,9 @@ public class ImageCollectService {
                 }
                 targets.addAll(chunk);
                 outcomes.addAll(chunkOut);
-                log.info("[Image] 청크 {} — 조회 {}명(FILEKEY {}) · 성공 {} · 실패 {} · 건너뜀 {} | 누적 대상 {}명 · 성공 {} · 실패 {} · 건너뜀 {} · 커서 {}",
+                log.info("[Image] 청크 {} — 조회 {}명(FILEKEY {}){} · 성공 {} · 실패 {} · 건너뜀 {} | 누적 대상 {}명 · 성공 {} · 실패 {} · 건너뜀 {} · 커서 {}",
                         cursor.chunks(), chunk.size(), keyed,
+                        chunkInbound.used() ? " · 동기화 폴더[" + chunkInbound.summary() + "]" : "",
                         chunkOut.stream().filter(ImageOutcome::isSuccess).count(),
                         chunkOut.stream().filter(ImageOutcome::isFail).count(),
                         chunkOut.stream().filter(o -> "SKIPPED".equals(o.status())).count(),
@@ -411,6 +485,12 @@ public class ImageCollectService {
         // ── 처리 이력 — T2 마감(3단계 건수) · T4(처리한 사진 1장 = 1행) · T1 마감 ─────────────────────
         writeLogs(steps, targets, outcomes, canceled, queryError, t0, m, reopen);
 
+        // ── 동기화 폴더 정리(SYNCED) — 미도착 장부 · 며칠째 없는 건 묶기 · 끝난 DOC_ID 의 파일 삭제 · 보관 기간 청소 ─────
+        //   다른 수용자가 같은 사진(DOC_ID)을 쓸 수 있어, 이 실행이 그 DOC_ID 를 쓰는 건을 모두 봤을 때만 지운다(계획서 2.3.3)
+        boolean wholeScope = !canceled && queryError == null && (req.corrNos() == null || req.corrNos().isEmpty())
+                && req.limit() == null && (req.corrNoPrefix() == null || req.corrNoPrefix().isBlank() || isSimPrefix(req.corrNoPrefix()));
+        String inboundSummary = sync.finish(targets, outcomes, wholeScope);
+
         long elapsed = System.currentTimeMillis() - t0;
         log.info("[Image] 종료{} — execId={} · 대상 {} · 성공 {}(신규 {} · 갱신 {} · 옛 사진 {}) · 실패 {}{} · 건너뜀 {} · {}ms",
                 canceled ? "(중단됨)" : "", execId, outcomes.size(), ok, ins, upd, stl, ng,
@@ -420,7 +500,7 @@ public class ImageCollectService {
                 (int) ins, (int) upd, (int) stl, elapsed, canceled, m.snapshot(),
                 truncated ? List.copyOf(outcomes.subList(0, OUTCOME_LIMIT)) : outcomes, truncated,
                 store.outputRoot().toString().replace('\\', '/'), adminDb.table(AdminDb.PHOTO_TABLE), source.tables(),
-                brokerLabel, (int) inj, byStage, (int) dup, repo.upsertMode());
+                brokerLabel, (int) inj, byStage, (int) dup, repo.upsertMode(), inboundSummary);
     }
 
     /** SIM 사진 접두({@code SIMIMG…})로만 도는 실행인가. */
@@ -649,25 +729,14 @@ public class ImageCollectService {
      * @param injectAt 의도적 실패(주입) 단계 — 그 단계의 일을 한 뒤 실패시킨다(매핑은 커밋 전 롤백). 보통 null
      */
     private ImageOutcome processOne(ImageTarget t, InmatePhotoRepository.Mapped cur, boolean force, long virtualMs,
-                                    ImageMetrics m, boolean sim, ImageStage injectAt, StepLog steps) {
+                                    ImageMetrics m, boolean sim, ImageStage injectAt, StepLog steps, Reconciled inbound) {
         long t0 = System.currentTimeMillis();
-        if (t.docId() == null) {
-            m.error(ImageStage.FILEKEY);
-            return ImageOutcome.fail(t, ImageStage.FILEKEY,
-                    "공통파일기본(TB_SMSM_CMFI_BS)에 CMMN_FILE_ID=" + t.imageCmmnFileId() + " 가 없다", 0L);
-        }
-        // FILEKEY 는 브로커 방식만 필요하다(브로커가 FILEKEY 로 원본을 찾는다). 동기화 방식은 DOC_ID 로 찾는다.
-        if (acquirer.requiresFileKey() && (t.fileKey() == null || t.fileKey().isBlank())) {
-            m.error(ImageStage.FILEKEY);
-            return ImageOutcome.fail(t, ImageStage.FILEKEY, "XVARM(ASYSCONTENTELEMENT)에 ELEMENTID=" + t.docId() + " 가 없다", 0L);
-        }
-        if (cur != null && cur.imageSn() > t.imageSn()) {
-            return ImageOutcome.skipped(t, "더 최신 사진(순번 " + cur.imageSn() + ")이 이미 매핑돼 있다");
-        }
-        // 변경 판단 = (순번, DOC_ID) — FILEKEY 는 XVARM 을 걷어내면 없다. 같은 사진(DOC_ID)이 XVARM 안에서 자리만 옮긴 것은 변경이 아니다.
-        if (!force && cur != null && cur.imageSn() == t.imageSn() && Objects.equals(cur.docId(), t.docId())
-                && cur.photoPath() != null && Files.isRegularFile(Path.of(cur.photoPath()))) {
-            return ImageOutcome.skipped(t, "변경 없음 — 이미 매핑된 최신 사진");
+        ImageOutcome decided = decideBeforeAcquire(t, cur, force);
+        if (decided != null) {
+            if (decided.isFail()) {
+                m.error(ImageStage.FILEKEY);
+            }
+            return decided;
         }
 
         Path received = null;
@@ -675,19 +744,24 @@ public class ImageCollectService {
         // 표본 — 이번 실행에서 처음 수신까지 온 한 건만 단계별 실행 기록을 남긴다
         boolean sample = sampleTaken.compareAndSet(false, true);
         try {
-            // ── 파일 확보(지금은 브로커 수신) ──
+            // ── 파일 확보(브로커 수신 · 동기화 폴더) ──
             long s = ImageMetrics.start();
             if (scenarioFaults.failOnce(egovframework.unstructured.collector.mock.FailureScenario.COLLECT_FAIL, t.corrNo())) {
-                throw new IllegalStateException("XVARM 추출 실패 — 브로커가 이 건을 거부했습니다 [더미 시나리오 COLLECT_FAIL · 1회]");
+                // 동기화 방식이면 '찾지 못함' 으로 옮겨 쓴다(계획서 2.3.4 — 시뮬레이터 장애 시험 유지)
+                throw new IllegalStateException(acquirer.reconcilesBatch()
+                        ? "동기화 폴더에 파일이 없다 — " + t.docId() + ".* [더미 시나리오 COLLECT_FAIL · 1회]"
+                        : "XVARM 추출 실패 — 브로커가 이 건을 거부했습니다 [더미 시나리오 COLLECT_FAIL · 1회]");
             }
-            SourceFileAcquirer.PhotoRequest req =
-                    new SourceFileAcquirer.PhotoRequest(t.docId(), t.fileKey(), t.requestId(execId), t.receiveName(), sim);
-            received = acquirer.acquirePhoto(req,
+            SourceFileAcquirer.PhotoRequest req = new SourceFileAcquirer.PhotoRequest(t.docId(), t.fileKey(),
+                    t.requestId(execId), t.receiveName(), sim, photoKey(t));
+            received = acquirer.acquirePhoto(req, inbound,
                     () -> cancelRequested,
                     sample ? (title, kind, command, result) -> trace.add(ImageTrace.Step.RECEIVE, title, kind, command, result)
                             : null);
             if (sample) {
-                trace.add(ImageTrace.Step.RECEIVE, "수신 폴더 도착 확인 — 쓰기가 끝날 때까지(크기 안정) 기다린 뒤", "SHELL",
+                trace.add(ImageTrace.Step.RECEIVE, acquirer.ownsReceivedFile()
+                                ? "수신 폴더 도착 확인 — 쓰기가 끝날 때까지(크기 안정) 기다린 뒤"
+                                : "동기화 파일 확인 — 대조 때 크기 그대로(읽기만 · 원본은 이 건에서 지우지 않음)", "SHELL",
                         "ls -la " + slash(received), lsLine(received));
             }
             m.add(ImageStage.ACQUIRE, s);
@@ -799,8 +873,10 @@ public class ImageCollectService {
             log.warn("[Image] 처리 실패 [{}] — {} ({}) · 다음 건을 계속한다", step, t.shortId(), reason);
             return ImageOutcome.fail(t, step, reason, System.currentTimeMillis() - t0);
         } finally {
-            // 받은 원본(암호문)은 성공·실패를 가리지 않고 지운다 — 사진은 저장소에만 남는다
-            if (received != null) {
+            // 브로커가 만든 사본은 성공·실패를 가리지 않고 지운다 — 사진은 저장소에만 남는다.
+            //   동기화 폴더의 파일은 보라미 원본이라 여기서 지우지 않는다 — 실패 건은 다음 날 다시 집고,
+            //   성공 건은 배치 끝에 그 DOC_ID 를 쓰는 건이 모두 끝났을 때 정리한다(같은 사진을 여러 건이 쓴다 · 계획서 2.3.3)
+            if (received != null && acquirer.ownsReceivedFile()) {
                 try {
                     Files.deleteIfExists(received);
                 } catch (Exception ignored) {
@@ -808,6 +884,199 @@ public class ImageCollectService {
                 }
             }
         }
+    }
+
+    /**
+     * 받기 전에 정해지는 건 — 받을 수 없거나(실패) 받을 필요가 없다(건너뜀). null 이면 받을 건이다.
+     * {@link #processOne} 과 청크 대조의 '받을 건 고르기'(계획서 2.2 ③)가 같은 판단을 쓴다.
+     */
+    private ImageOutcome decideBeforeAcquire(ImageTarget t, InmatePhotoRepository.Mapped cur, boolean force) {
+        if (t.docId() == null) {
+            return ImageOutcome.fail(t, ImageStage.FILEKEY,
+                    "공통파일기본(TB_SMSM_CMFI_BS)에 CMMN_FILE_ID=" + t.imageCmmnFileId() + " 가 없다", 0L);
+        }
+        // FILEKEY 는 브로커 방식만 필요하다(브로커가 FILEKEY 로 원본을 찾는다). 동기화 방식은 DOC_ID 로 찾는다.
+        if (acquirer.requiresFileKey() && (t.fileKey() == null || t.fileKey().isBlank())) {
+            return ImageOutcome.fail(t, ImageStage.FILEKEY, "XVARM(ASYSCONTENTELEMENT)에 ELEMENTID=" + t.docId() + " 가 없다", 0L);
+        }
+        if (cur != null && cur.imageSn() > t.imageSn()) {
+            return ImageOutcome.skipped(t, "더 최신 사진(순번 " + cur.imageSn() + ")이 이미 매핑돼 있다");
+        }
+        // 변경 판단 = (순번, DOC_ID) — FILEKEY 는 XVARM 을 걷어내면 없다. 같은 사진(DOC_ID)이 XVARM 안에서 자리만 옮긴 것은 변경이 아니다.
+        if (!force && cur != null && cur.imageSn() == t.imageSn() && Objects.equals(cur.docId(), t.docId())
+                && cur.photoPath() != null && Files.isRegularFile(Path.of(cur.photoPath()))) {
+            return ImageOutcome.skipped(t, "변경 없음 — 이미 매핑된 최신 사진");
+        }
+        return null;
+    }
+
+    /** 동기화 폴더에서 찾을 키 — DOC_ID · 공통파일 FILE_NM(확장자 · ORIGINAL 규칙의 이름) · 교정번호#순번(같은 DOC_ID 를 두 건이 써도 갈린다). */
+    private static InboundKey photoKey(ImageTarget t) {
+        return InboundKey.photo(t.docId(), t.fileName(), t.corrNo() + "#" + t.imageSn());
+    }
+
+    /**
+     * 사진 동기화 폴더 — 한 실행 동안의 대조 상태(2-4 · 2-5 · 계획서 2.2 ④ ⑥ · 2.3.1). 브로커 방식이면 아무것도 하지 않는다.
+     *
+     * <ul>
+     *   <li>청크마다 <b>받을 건</b>만 폴더와 맞춘다 — 변경 없음 · 더 최신 사진 · 받을 수 없는 건({@link #decideBeforeAcquire})은 뺀다</li>
+     *   <li><b>대기 예산은 배치 하나가 같이 쓴다</b> — 첫 대조 때 열고, 뒤 청크는 남은 시간만 기다린다(전체 상한 = {@code budget-min})</li>
+     *   <li><b>(가)</b> 처음 없는 건은 예산 안에서 다시 보고, <b>(나)</b> 전에도 없던 건(미도착 장부)은 한 번만 보고 없으면 바로 실패한다</li>
+     *   <li>배치 끝 — 장부를 쓰고, 며칠째 없는 건을 경고 한 줄로 묶고, 끝난 DOC_ID 의 동기화 파일을 지우고 보관 기간 청소를 한다</li>
+     * </ul>
+     *
+     * <p>대조 · 장부는 배치 스레드에서만 다룬다(워커는 대조 결과를 읽기만 한다).</p>
+     */
+    private final class PhotoSync {
+        private final boolean on = acquirer.reconcilesBatch();
+        private final WaitPolicy policy;
+        /** 첫 대조 때 연다 — 청크마다 같은 것을 넘긴다. */
+        private WaitBudget budget;
+        /** 첫 대조 때 읽는다. */
+        private InboundMissLedger ledger;
+        /** 이번 실행에서 이름이 아예 없던 DOC_ID — 며칠째 없는 건 묶기에 쓴다. */
+        private final Set<String> missedNow = new LinkedHashSet<>();
+        private int reconciles;
+        private int expected;
+        private int arrived;
+        private int failed;
+        private int lookedOnce;
+        private Duration waited = Duration.ZERO;
+        private boolean unreadable;
+
+        PhotoSync(WaitPolicy policy) {
+            this.policy = policy;
+        }
+
+        /** 이 청크의 받을 건을 폴더와 맞춘다 — 받을 건이 없거나 브로커 방식이면 {@link Reconciled#notUsed()}. */
+        Reconciled reconcile(int chunkNo, List<ImageTarget> chunk, Map<String, InmatePhotoRepository.Mapped> known, boolean force,
+                             ImageMetrics m) {
+            if (!on) {
+                return Reconciled.notUsed();
+            }
+            InboundMissLedger l = ledger();
+            List<InboundKey> wait = new ArrayList<>();
+            List<InboundKey> once = new ArrayList<>();
+            for (ImageTarget t : chunk) {
+                if (decideBeforeAcquire(t, known.get(t.corrNo()), force) == null) {
+                    (l.contains(t.docId()) ? once : wait).add(photoKey(t));
+                }
+            }
+            if (wait.isEmpty() && once.isEmpty()) {
+                return Reconciled.notUsed();
+            }
+            if (budget == null) {
+                budget = acquirer.openBudget(policy);
+            }
+            long s = ImageMetrics.start();
+            Reconciled r;
+            try {
+                r = acquirer.prepare(InboundKind.PHOTO, wait, once, budget, () -> cancelRequested,
+                        (round, exp, arr, next) -> inboundProgress = "청크 " + chunkNo + " · "
+                                + ArrivalReconciler.describeRound(InboundKind.PHOTO.label(), round, exp, arr, next));
+            } catch (RuntimeException e) {
+                log.error("[Image] 사진 동기화 폴더 대조가 깨졌다(예기치 않음) — 이 청크는 건마다 한 번씩 본다 · {}", e.toString(), e);
+                return Reconciled.notUsed();
+            } finally {
+                m.add(ImageStage.INBOUND, s);
+            }
+            // 장부 — 이름이 아예 없던 건만 적는다. 같은 이름 둘 · 쓰기 안 끝남 · 폴더를 못 읽음 · 중단은 보라미가 안 넣은 것이 아니다
+            for (InboundKey k : r.arrived().keySet()) {
+                l.arrived(k.docId());
+            }
+            for (Map.Entry<InboundKey, String> f : r.failed().entrySet()) {
+                if (PollingArrivalReconciler.isMissing(f.getValue())) {
+                    l.missed(f.getKey().docId());
+                    missedNow.add(f.getKey().docId());
+                }
+            }
+            reconciles++;
+            expected += r.expectedCount();
+            arrived += r.arrived().size();
+            failed += r.failed().size();
+            lookedOnce += once.size();
+            waited = waited.plus(r.waited());
+            unreadable |= r.unreadable() != null;
+            log.info("[Image]   청크 {} 사진 동기화 폴더 대조({} · 기다릴 {} · 한 번만 볼 {}) — {}", chunkNo, policy, wait.size(),
+                    once.size(), r.summary());
+            return r;
+        }
+
+        private InboundMissLedger ledger() {
+            if (ledger == null) {
+                ledger = InboundMissLedger.load(Path.of(dirs.work()).resolve(MISS_LEDGER), Clock.system(InboundConfig.KST));
+            }
+            return ledger;
+        }
+
+        /**
+         * 배치 끝 — 장부를 쓰고, 며칠째 없는 건을 한 줄로 묶고, 끝난 DOC_ID 의 동기화 파일을 지운다(2-5).
+         *
+         * @param wholeScope 이 실행이 그 DOC_ID 를 쓰는 건을 모두 봤나 — 전체 실행(또는 SIM 접두)이고 중단 · 중간 조회 실패가 없을 때만.
+         *                   아니면 끝난 건을 지우지 않는다(다른 수용자가 같은 사진을 쓸 수 있다 · 보관 기간 청소가 치운다)
+         * @return 실행 결과 한 줄 — 브로커 방식이면 null
+         */
+        String finish(List<ImageTarget> targets, List<ImageOutcome> outcomes, boolean wholeScope) {
+            if (!on) {
+                return null;
+            }
+            String ledgerNote = "";
+            if (ledger != null) {
+                int pruned = ledger.prune(Math.max(LEDGER_KEEP_MIN_DAYS, voiceProps.inbound().retentionDays()));
+                List<InboundMissLedger.Entry> chronic = ledger.streaks(missedNow, REPEAT_MISS_DAYS);
+                if (!chronic.isEmpty()) {
+                    // T4 에는 건마다 남는다(정합성) — 같은 건이 매일 쌓이는 것을 로그 한 줄로 묶는다. DOC_ID 목록은 장부 파일에 있다
+                    log.warn("[Image] 동기화 폴더에 {}일 이상 연속으로 없는 사진 {}건(가장 긴 {}일) — 기다리지 않고 한 번만 본 뒤 실패로 남긴다 · "
+                                    + "보라미 동기화 범위(Q-f) 확인 · 목록 {}", REPEAT_MISS_DAYS, chronic.size(),
+                            chronic.stream().mapToInt(InboundMissLedger.Entry::days).max().orElse(0), slash(ledger.file()));
+                }
+                ledger.save();
+                ledgerNote = " · 미도착 장부 " + ledger.size() + "건" + (pruned > 0 ? "(오래된 " + pruned + "건 정리)" : "")
+                        + (chronic.isEmpty() ? "" : " · " + REPEAT_MISS_DAYS + "일 이상 연속 " + chronic.size() + "건");
+            }
+            List<InboundKey> done = wholeScope ? doneKeys(targets, outcomes) : List.of();
+            if (!wholeScope) {
+                log.info("[Image] 동기화 파일 — 일부 대상만 본 실행(수용자 지정 · 상한 · 중단 · 조회 실패)이라 끝난 건을 지우지 않는다"
+                        + " · 보관 기간 청소가 치운다");
+            }
+            InboundCleaner.Report cleaned = acquirer.cleanUp(InboundKind.PHOTO, done);
+            String head = reconciles == 0 ? "대조 안 함(받을 건 없음)"
+                    : "대조 " + reconciles + "회(청크) · 기대 " + expected + " · 도착 " + arrived + " · 못 받음 " + failed
+                    + (lookedOnce > 0 ? "(한 번만 본 " + lookedOnce + "건 포함)" : "") + " · " + WaitBudget.human(waited)
+                    + (unreadable ? " · 폴더를 읽지 못함" : "");
+            String line = head + ledgerNote + (wholeScope ? " · 끝난 사진 " + done.size() + "건" : " · 끝난 건 안 지움(일부만 본 실행)")
+                    + " · " + cleaned.summary();
+            log.info("[Image] 동기화 폴더({}) — {}", policy, line);
+            return line;
+        }
+    }
+
+    /**
+     * 지워도 되는 사진 — 이 실행에서 그 이름(DOC_ID 규칙이면 DOC_ID)을 쓰는 건이 모두 성공 · 변경 없음 · 더 최신 사진일 때만.
+     * 하나라도 실패 · 중단이면 남긴다 — 같은 사진을 여러 건이 쓴다(개발계 1,647행이 공통파일 8개 · 계획서 2.3.3).
+     */
+    private List<InboundKey> doneKeys(List<ImageTarget> targets, List<ImageOutcome> outcomes) {
+        VoiceProperties.InboundNaming naming = voiceProps.inbound().naming();
+        Map<String, Boolean> ok = new LinkedHashMap<>();
+        Map<String, InboundKey> keyOf = new HashMap<>();
+        for (int i = 0; i < outcomes.size() && i < targets.size(); i++) {
+            InboundKey k = photoKey(targets.get(i));
+            String name = k.searchable(naming) ? k.lookupName(naming) : null;
+            if (name == null) {
+                continue;
+            }
+            ImageOutcome o = outcomes.get(i);
+            boolean good = o.isSuccess() || ("SKIPPED".equals(o.status()) && !CANCELED.equals(o.errMsg()));
+            ok.merge(name, good, Boolean::logicalAnd);
+            keyOf.putIfAbsent(name, k);
+        }
+        List<InboundKey> out = new ArrayList<>();
+        ok.forEach((name, good) -> {
+            if (good) {
+                out.add(keyOf.get(name));
+            }
+        });
+        return out;
     }
 
     private void traceFailure(ImageStage step, String title, String reason) {

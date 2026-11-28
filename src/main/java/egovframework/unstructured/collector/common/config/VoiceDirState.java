@@ -107,8 +107,13 @@ public class VoiceDirState {
      */
     public Map<String, String> ensureDirs() {
         Map<String, String> out = new LinkedHashMap<>();
-        for (String[] l : LABELS) {
-            String d = snapshot().get(l[0]);
+        List<String[]> labels = new ArrayList<>(LABELS);
+        if (props.acquire().mode() == VoiceProperties.AcquireMode.SYNCED) {
+            // 사진 동기화 폴더 — SYNCED 에서만 쓴다(BROKER 는 사진도 접견 수신 폴더로 받는다)
+            labels.add(new String[] {"receivePhoto", "동기화 폴더 (사진)", "보라미가 사진을 넣는 곳"});
+        }
+        for (String[] l : labels) {
+            String d = "receivePhoto".equals(l[0]) ? receivePhoto() : snapshot().get(l[0]);
             try {
                 Path p = Path.of(d);
                 boolean existed = Files.isDirectory(p);

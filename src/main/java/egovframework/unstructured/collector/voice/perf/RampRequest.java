@@ -25,7 +25,7 @@ import java.util.Locale;
  * <p><b>조기 종료</b></p>
  * <ul>
  *   <li>최저 응답 시간(단계 총 소요)을 기록한 뒤 {@code patience} 번 연속 그보다 빨라지지 않으면 — 포화</li>
- *   <li>XVARM 확보 대기가 {@code acquireLimitSec} 초를 넘으면 — 단계 도중이라도 즉시</li>
+ *   <li>확보 시간(브로커 = XVARM 확보 대기 · 동기화 폴더 = 대조 끝난 폴더에서 집기)이 {@code acquireLimitSec} 초를 넘으면 — 단계 도중이라도 즉시</li>
  *   <li>STT 에러·타임아웃이 한 건이라도 나면 — 단계 도중이라도 즉시({@code stopOnSttError})</li>
  * </ul>
  */
@@ -44,7 +44,7 @@ public record RampRequest(
         @Schema(description = "증가 값 — ADD 면 1~32, MULTIPLY 면 2~4", example = "1") Integer stepValue,
         @Schema(description = "최대 워커 수 — 시작 이상 64 이하", example = "32") Integer maxWorkers,
         @Schema(description = "최저 응답 뒤 연속으로 개선이 없으면 멈출 횟수 — 1~10", example = "3") Integer patience,
-        @Schema(description = "XVARM 확보 대기 한도(초) — 넘으면 즉시 멈춤. 0 이면 보지 않는다", example = "60")
+        @Schema(description = "확보 시간 한도(초) — 브로커 = XVARM 확보 대기 · 동기화 폴더 = 폴더에서 집기. 넘으면 즉시 멈춤. 0 이면 보지 않는다", example = "60")
         Integer acquireLimitSec,
         @Schema(description = "STT 에러·타임아웃이 나면 즉시 멈출지", example = "true") Boolean stopOnSttError,
         @Schema(description = "실제 대기 모드 — 비우거나 false 면 고속 모드(가상 시간 합산)", example = "false") Boolean realSleep,

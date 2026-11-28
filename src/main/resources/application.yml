@@ -166,13 +166,13 @@ voice:
 
   # ── 접견 · 사진 원천 파일 확보 방식 (2026-11-28 XVARM 제거 1단계 · 회의 1126 D2·D3) ──────────
   #   BROKER(기본): 지금처럼 건마다 XVARM 브로커에 추출을 요청하고 수신 폴더를 기다린다(요청 전 잔재 삭제 포함)
-  #   SYNCED      : 보라미 배치가 동기화 폴더에 미리 넣어 준 파일을 대조해 읽기만 한다 — 2단계에서 연결한다.
-  #                 지금 SYNCED 를 고르면 기동이 멈춘다(바꿨다고 믿는 설정으로 조용히 BROKER 가 돌지 않게)
+  #   SYNCED      : 보라미 배치가 동기화 폴더에 미리 넣어 준 파일을 배치 앞에서 한 번에 대조하고 읽기만 한다(2단계).
+  #                 BROKER + xvarm-join=NONE · SYNCED + naming=MANIFEST 는 기동을 막는다
   #   전화는 이 설정과 무관하다(ESB 전화 연계 그대로).
   acquire:
     mode: ${VOICE_ACQUIRE_MODE:BROKER}         # BROKER | SYNCED
 
-  # ── 동기화 폴더 규칙 — SYNCED 에서만 쓴다(2단계). 값은 미리 둔 자리이고 지금은 기동 로그에만 보인다 ──
+  # ── 동기화 폴더 규칙 — SYNCED 에서만 쓴다(2단계). BROKER 에서는 기동 로그에만 보인다 ──
   #   naming        : 파일 이름 규칙 — DOC_ID({DOC_ID}.{확장자} · 기본) | ORIGINAL(원본 파일명) | MANIFEST(목록 파일) [보라미 확인 Q-a]
   #   date-subdir   : 날짜 폴더({YYYYMMDD}/) 아래에 넣어 주나 [Q-a] · lookback-days : 대조할 때 거슬러 볼 날짜 폴더 수
   #   ignore-patterns: 쓰는 중 · 숨김 파일 — 대조에서 뺀다

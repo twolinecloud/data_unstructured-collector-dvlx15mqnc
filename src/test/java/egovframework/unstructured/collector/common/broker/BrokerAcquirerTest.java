@@ -2,7 +2,10 @@ package egovframework.unstructured.collector.common.broker;
 
 import egovframework.unstructured.collector.common.config.VoiceDirState;
 import egovframework.unstructured.collector.common.config.VoiceModeState;
+import egovframework.unstructured.collector.common.inbound.InboundKind;
+import egovframework.unstructured.collector.common.inbound.Reconciled;
 import egovframework.unstructured.collector.common.inbound.SourceFileAcquirer;
+import egovframework.unstructured.collector.common.inbound.WaitPolicy;
 import egovframework.unstructured.collector.common.model.VoiceFile;
 import egovframework.unstructured.collector.common.model.VoiceKind;
 import egovframework.unstructured.collector.common.model.VoiceTarget;
@@ -81,7 +84,7 @@ class BrokerAcquirerTest {
         VoiceFile arrived = new VoiceFile(t, meetDir.resolve("R_IF001_BOR_KAI_1.DAT"), 10L, "wav", false);
         when(watcher.await(t, "R_IF001_BOR_KAI_1.DAT", canceled)).thenReturn(arrived);
 
-        VoiceFile f = acquirer.acquireMeet(t, "EXEC1", canceled);
+        VoiceFile f = acquirer.acquireMeet(t, "EXEC1", Reconciled.notUsed(), canceled);
 
         assertThat(f).isSameAs(arrived);
         InOrder order = inOrder(watcher, broker);
@@ -99,7 +102,7 @@ class BrokerAcquirerTest {
         when(broker.extract(t, "EXEC1")).thenReturn(
                 new XvarmBrokerClient.ExtractResult("REQ1", outside.toString(), 1L));
 
-        assertThatThrownBy(() -> acquirer.acquireMeet(t, "EXEC1", () -> false))
+        assertThatThrownBy(() -> acquirer.acquireMeet(t, "EXEC1", Reconciled.notUsed(), () -> false))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("수신 폴더 밖");
         verify(watcher, never()).await(any(), any(), any());
@@ -117,7 +120,7 @@ class BrokerAcquirerTest {
         List<String[]> trace = new ArrayList<>();
 
         Path got = acquirer.acquirePhoto(new SourceFileAcquirer.PhotoRequest("DOC12", "FK12", "RID12", name, true),
-                canceled, (title, kind, command, result) -> trace.add(new String[]{title, kind, command, result}));
+                Reconciled.notUsed(), canceled, (title, kind, command, result) -> trace.add(new String[]{title, kind, command, result}));
 
         assertThat(got).isEqualTo(meetDir.resolve(name));
         InOrder order = inOrder(watcher, mockBroker);
@@ -141,7 +144,7 @@ class BrokerAcquirerTest {
         when(watcher.awaitFile(meetDir, name, canceled)).thenReturn(meetDir.resolve(name));
 
         Path got = acquirer.acquirePhoto(new SourceFileAcquirer.PhotoRequest("DOC1", "FK1", "RID1", name, false),
-                canceled, null);
+                Reconciled.notUsed(), canceled, null);
 
         assertThat(got).isEqualTo(meetDir.resolve(name));
         verify(mockBroker, never()).extractFile(any());
@@ -149,10 +152,14 @@ class BrokerAcquirerTest {
     }
 
     @Test
-    @DisplayName("표시 — 확보 방식 BROKER(설정 브로커) · FILEKEY 필요 · SIM 이면 수집기 내장 Mock 이라고 밝힌다")
+    @DisplayName("표시 — 확보 방식 BROKER(설정 브로커) · FILEKEY 필요 · 배치 앞 대조 안 함 · 받은 사본은 우리가 지움 · SIM 이면 수집기 내장 Mock")
     void labels() {
         assertThat(acquirer.mode()).isEqualTo("BROKER(REST)");
         assertThat(acquirer.requiresFileKey()).isTrue();
+        assertThat(acquirer.reconcilesBatch()).isFalse();
+        assertThat(acquirer.ownsReceivedFile()).isTrue();
+        assertThat(acquirer.prepare(InboundKind.MEET, List.of(), List.of(), acquirer.openBudget(WaitPolicy.WAIT),
+                () -> false, null).used()).as("건마다 요청 — 대조하지 않는다").isFalse();
         assertThat(acquirer.photoSourceLabel(false)).isEqualTo("REST");
         assertThat(acquirer.photoSourceLabel(true)).startsWith("MOCK(SIM 검증").contains("REST");
 

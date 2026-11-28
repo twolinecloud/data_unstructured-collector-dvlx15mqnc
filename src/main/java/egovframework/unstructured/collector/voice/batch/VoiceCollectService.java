@@ -3,7 +3,11 @@ package egovframework.unstructured.collector.voice.batch;
 import egovframework.unstructured.collector.common.config.VoiceDirState;
 import egovframework.unstructured.collector.common.config.VoiceProperties;
 import egovframework.unstructured.collector.common.decrypt.DecryptService;
+import egovframework.unstructured.collector.common.inbound.InboundKey;
+import egovframework.unstructured.collector.common.inbound.InboundKind;
+import egovframework.unstructured.collector.common.inbound.Reconciled;
 import egovframework.unstructured.collector.common.inbound.SourceFileAcquirer;
+import egovframework.unstructured.collector.common.inbound.WaitPolicy;
 import egovframework.unstructured.collector.common.logging.LogCollectorClient;
 import egovframework.unstructured.collector.common.model.BatchWindow;
 import egovframework.unstructured.collector.common.model.FileProcOutcome;
@@ -82,7 +86,7 @@ public class VoiceCollectService {
     private final VoiceProperties props;
     private final VoiceDirState dirs;
     private final BoramiSourceClient source;
-    /** 접견 파일 확보 — 지금은 XVARM 브로커(BROKER). 보라미 동기화 폴더(SYNCED)로 갈아 끼울 자리다(XVARM 제거 1단계). */
+    /** 접견 파일 확보 — XVARM 브로커(BROKER · 건마다 요청) 또는 보라미 동기화 폴더(SYNCED · 배치 앞 대조). */
     private final SourceFileAcquirer acquirer;
     private final egovframework.unstructured.collector.common.sync.PhoneFileProvider phoneFileProvider;
     /** 전화 수신 대기 — 접견은 {@link #acquirer} 가 기다린다. */
@@ -326,6 +330,10 @@ public class VoiceCollectService {
         boolean canceled = false;
         long loopStartedAt = System.currentTimeMillis();
         try {
+            // 동기화 폴더 방식이면 받을 접견 전부를 폴더와 한 번에 맞춘다 — 확보 워커를 띄우기 전 1회(계획서 2.3.1).
+            //   미도착 · 같은 이름 둘 · 쓰기 안 끝남은 그 건의 확보에서 COLLECT 실패가 된다(대기열에 넣지 않는다).
+            //   대조 중에도 중단을 받는다 — 멈추면 아래 루프가 남은 건을 '중단됨' 으로 남긴다
+            ctx.meetInbound = reconcileMeet(found, ctx, resume, window, reopened != null);
             if (pipelined) {
                 log.info("[Batch]   생산자-소비자 — XVARM 확보 워커 {}개 → STT 처리 워커 {}개 (대상 {}건)",
                         w.acquire(), w.stt(), found.size());
@@ -742,6 +750,11 @@ public class VoiceCollectService {
         boolean sendStarted;
         /** 에이전트 커넥터 전송 런 — SEND 가 레코드를 쌓고 배치 끝에 보낸다. */
         AgentConnectorClient.Session transfer;
+        /**
+         * 접견 동기화 폴더 대조 결과 — 확보 워커를 띄우기 전에 한 번 채운다(이후 읽기만 · 워커 시작이 happens-before).
+         * 브로커 방식이면 {@link Reconciled#notUsed()}.
+         */
+        Reconciled meetInbound = Reconciled.notUsed();
         /** 전송 결과 — 키 → 수신증(받아들여짐) / 사유(실패 · 미전송). flush 가 채우고 결과를 고친다. */
         final Map<String, AgentConnectorClient.Receipt> delivered = new java.util.concurrent.ConcurrentHashMap<>();
         final Map<String, String> sendFailed = new java.util.concurrent.ConcurrentHashMap<>();
@@ -1183,11 +1196,15 @@ public class VoiceCollectService {
                     // 확보 대기는 끝나기 전에도 잰다 — 임계 성능 시험이 'XVARM 확보 대기 N초 초과' 로 멈춘다
                     long mAcq = meter.start(PerfStage.ACQUIRE);
                     try {
-                        st.acquired = acquire(target, ctx.execId);
+                        st.acquired = acquire(target, ctx);
                     } finally {
                         meter.add(PerfStage.ACQUIRE, mAcq);
                     }
-                    st.toClean.add(st.acquired.path());
+                    // 받은 사본만 건이 끝날 때 지운다(브로커 · 전화). 동기화 폴더의 접견 파일은 보라미 원본이라 여기서 지우지 않는다 —
+                    //   실패 · 중단 건은 남아야 재처리가 다시 읽고, 성공한 건은 배치 끝 정리가 지운다(계획서 2.3.3)
+                    if (target.kind() != VoiceKind.MEET || acquirer.ownsReceivedFile()) {
+                        st.toClean.add(st.acquired.path());
+                    }
                     st.fileSize = st.acquired.sizeBytes();
                 } else {
                     st.stt = reused;   // 보라미가 이미 가진 STT(계획서 Q1) — 오디오를 만질 필요가 없다
@@ -1464,22 +1481,90 @@ public class VoiceCollectService {
     }
 
     /**
+     * 접견 동기화 폴더 대조 — 배치 앞에서 한 번(계획서 2.3.1 '끼워 넣는 자리'). 브로커 방식은 하지 않는다.
+     *
+     * <p>받을 건 = 접견 중 이미 처리되지 않았고, 재처리 보존물(전사 · 복호화 오디오)이나 보라미 기존 STT 로 이어 가지 않는 건 —
+     * {@link #acquireStage} 의 이어서 하기 순서를 그대로 따른다. 기다리는 정도는 배치 종류로 정한다({@link WaitPolicy}:
+     * 일배치 · 바로 실행 = 예산 안에서 다시 봄 · 주기 = 한 번 · 재처리 = {@code reopen-rounds} 회).</p>
+     *
+     * <p>대조 자체가 예기치 않게 깨지면 배치를 멈추지 않는다 — 건마다 한 번씩 보는 쪽으로 물러난다(느려도 틀리지 않는다).</p>
+     */
+    private Reconciled reconcileMeet(List<VoiceTarget> found, RunContext ctx, ResumeMode resume, BatchWindow window,
+                                     boolean reopened) {
+        if (!acquirer.reconcilesBatch()) {
+            return Reconciled.notUsed();
+        }
+        long t0 = System.currentTimeMillis();
+        try {
+            java.util.function.Predicate<VoiceTarget> processed = idempotency.snapshot();
+            List<InboundKey> keys = new ArrayList<>();
+            for (VoiceTarget t : found) {
+                if (t.kind() == VoiceKind.MEET && !processed.test(t) && needsAcquire(t, ctx, resume)) {
+                    keys.add(InboundKey.meet(t));
+                }
+            }
+            if (keys.isEmpty()) {
+                log.info("[Batch]   접견 동기화 폴더 대조 — 받을 건 없음(이미 처리 · 보존물로 이어 감 · 접견 0건)");
+                return Reconciled.notUsed();
+            }
+            WaitPolicy policy = WaitPolicy.of(window.label(), reopened);
+            Reconciled r = acquirer.prepare(InboundKind.MEET, keys, List.of(), acquirer.openBudget(policy),
+                    progress::isCancelRequested, (round, expected, arrived, next) ->
+                            progress.inbound(InboundKind.MEET.label(), round, expected, arrived, next));
+            log.info("[Batch]   접견 동기화 폴더 대조({}) — {}", policy, r.summary());
+            return r;
+        } catch (RuntimeException e) {
+            log.error("[Batch] 접견 동기화 폴더 대조가 깨졌다(예기치 않음) — 건마다 한 번씩 본다 · {}", e.toString(), e);
+            return Reconciled.notUsed();
+        } finally {
+            ctx.addCollect(System.currentTimeMillis() - t0);
+        }
+    }
+
+    /**
+     * 이 접견 건이 파일을 받아야 하나 — {@link #acquireStage} 와 같은 순서로 본다(전사 보존물 → 복호화 오디오 보존물 → 보라미 기존 STT).
+     * 보라미 STT 는 읽어 보지 않고 있는지만 본다 — 읽다 실패하면 확보가 대조 목록에 없던 건으로 한 번 본다.
+     */
+    private boolean needsAcquire(VoiceTarget t, RunContext ctx, ResumeMode resume) {
+        ResumeMode r = resume;
+        if (r.fromTranscript()) {
+            if (sttTemp.find(t, ctx.fromExecId).isPresent()) {
+                return false;
+            }
+            r = ResumeMode.FROM_ANALYZE;
+        }
+        if (r == ResumeMode.FROM_ANALYZE && findPreservedAudio(t).isPresent()) {
+            return false;
+        }
+        if (t.hasSourceStt()) {
+            try {
+                return !Files.isRegularFile(Path.of(t.sourceSttPath()));
+            } catch (RuntimeException e) {
+                return true;
+            }
+        }
+        return true;
+    }
+
+    /**
      * 파일을 우리 스토리지까지 가져온다.
      *
-     * <p>경로가 둘로 갈린다 — 접견은 확보 방식({@link SourceFileAcquirer} · 지금은 XVARM 브로커에 추출을 <b>지시</b>)을 따르고,
-     * 전화는 별도 ESB 프로바이더가 떨궈 주는 것을 <b>기다린다</b>.
-     * 어느 쪽이든 마지막은 수신 디렉터리를 보는 것으로 같다.</p>
+     * <p>경로가 둘로 갈린다 — 접견은 확보 방식({@link SourceFileAcquirer} · 브로커에 추출을 <b>지시</b>하거나 배치 앞 대조 결과에서
+     * 동기화 파일을 <b>집는다</b>)을 따르고, 전화는 별도 ESB 프로바이더가 떨궈 주는 것을 <b>기다린다</b>.</p>
      */
-    private VoiceFile acquire(VoiceTarget target, String execId) {
+    private VoiceFile acquire(VoiceTarget target, RunContext ctx) {
         if (target.kind() == VoiceKind.MEET) {
-            // 더미 시나리오 COLLECT_FAIL — 원천에 요청하기 전에 끊는다. 개발계 브로커(DUMMY 어댑터)는 FILEKEY 가 없거나
+            // 더미 시나리오 COLLECT_FAIL — 원천에서 받기 전에 끊는다. 개발계 브로커(DUMMY 어댑터)는 FILEKEY 가 없거나
             //   읽히지 않아도 무음 WAV 를 만들어 주므로 메타 누락만으로는 실패하지 않는다. 표식 건만 · 한 번만 · 운영 제외.
+            //   동기화 방식이면 '찾지 못함' 으로 옮겨 쓴다(계획서 2.3.4 — 시뮬레이터 장애 시험 유지)
             if (scenarioFaults.failOnce(egovframework.unstructured.collector.mock.FailureScenario.COLLECT_FAIL,
                     target.idempotencyKey())) {
-                throw new IllegalStateException("XVARM 추출 요청 거부 — FILEKEY 를 확인할 수 없습니다 [더미 시나리오 COLLECT_FAIL · 1회]");
+                throw new IllegalStateException(acquirer.reconcilesBatch()
+                        ? "동기화 폴더에 파일이 없다 — " + target.docId() + ".* [더미 시나리오 COLLECT_FAIL · 1회]"
+                        : "XVARM 추출 요청 거부 — FILEKEY 를 확인할 수 없습니다 [더미 시나리오 COLLECT_FAIL · 1회]");
             }
             // 중단 요청은 대기 중에도 곧바로 먹는다 — 파일이 끝내 오지 않는 건에서 대기 제한(300초)까지 멈춰 있지 않게
-            return acquirer.acquireMeet(target, execId, progress::isCancelRequested);
+            return acquirer.acquireMeet(target, ctx.execId, ctx.meetInbound, progress::isCancelRequested);
         }
         // 전화 — 요청 → 대기(XVARM 과 무관 · 그대로). 요청 전에 그 이름에 남아 있는 것은 이번 요청의 산출물일 수 없다 — 먼저 치운다.
         watcher.clearStale(target);

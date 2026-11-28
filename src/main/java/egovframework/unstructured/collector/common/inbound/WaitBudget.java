@@ -51,7 +51,7 @@ public record WaitBudget(Instant deadline, Duration interval, int maxRounds) {
     }
 
     /** 사람이 읽는 시간 — 60초 넘으면 분(올림 없이), 아니면 초. */
-    static String human(Duration d) {
+    public static String human(Duration d) {
         long s = Math.max(0, d.toSeconds());
         return s >= 60 ? (s / 60) + "분" + (s % 60 == 0 ? "" : " " + (s % 60) + "초") : s + "초";
     }

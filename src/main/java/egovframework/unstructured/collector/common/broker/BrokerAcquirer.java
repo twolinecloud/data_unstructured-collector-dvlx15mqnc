@@ -2,7 +2,13 @@ package egovframework.unstructured.collector.common.broker;
 
 import egovframework.unstructured.collector.common.config.VoiceDirState;
 import egovframework.unstructured.collector.common.config.VoiceModeState;
+import egovframework.unstructured.collector.common.inbound.ArrivalReconciler;
+import egovframework.unstructured.collector.common.inbound.InboundKey;
+import egovframework.unstructured.collector.common.inbound.InboundKind;
+import egovframework.unstructured.collector.common.inbound.Reconciled;
 import egovframework.unstructured.collector.common.inbound.SourceFileAcquirer;
+import egovframework.unstructured.collector.common.inbound.WaitBudget;
+import egovframework.unstructured.collector.common.inbound.WaitPolicy;
 import egovframework.unstructured.collector.common.model.VoiceFile;
 import egovframework.unstructured.collector.common.model.VoiceKind;
 import egovframework.unstructured.collector.common.model.VoiceTarget;
@@ -10,6 +16,8 @@ import egovframework.unstructured.collector.common.sync.FileArrivalWatcher;
 import lombok.extern.log4j.Log4j2;
 
 import java.nio.file.Path;
+import java.time.Clock;
+import java.util.Collection;
 import java.util.function.BooleanSupplier;
 
 /**
@@ -60,8 +68,32 @@ public class BrokerAcquirer implements SourceFileAcquirer {
         return true;
     }
 
+    /** 건마다 요청한다 — 배치 앞 대조는 하지 않는다. */
     @Override
-    public VoiceFile acquireMeet(VoiceTarget target, String execId, BooleanSupplier canceled) {
+    public boolean reconcilesBatch() {
+        return false;
+    }
+
+    /** 브로커가 우리 요청으로 만든 사본이다 — 건이 끝나면 호출자가 지운다(지금 동작). */
+    @Override
+    public boolean ownsReceivedFile() {
+        return true;
+    }
+
+    /** 쓰지 않는다 — 대조하지 않으므로 기다릴 일도 없다. */
+    @Override
+    public WaitBudget openBudget(WaitPolicy policy) {
+        return WaitBudget.lookOnce(Clock.systemUTC());
+    }
+
+    @Override
+    public Reconciled prepare(InboundKind kind, Collection<InboundKey> waitKeys, Collection<InboundKey> onceKeys,
+                              WaitBudget budget, BooleanSupplier canceled, ArrivalReconciler.RoundListener listener) {
+        return Reconciled.notUsed();
+    }
+
+    @Override
+    public VoiceFile acquireMeet(VoiceTarget target, String execId, Reconciled reconciled, BooleanSupplier canceled) {
         // 요청 전에 그 이름에 남아 있는 것은 이번 요청의 산출물일 수 없다 — 먼저 치운다.
         watcher.clearStale(target);
         log.info("[Track:MEET] ② XVARM 추출 요청 — {} via 브로커 {} (execId={})", target.shortId(), broker.mode(), execId);
@@ -91,7 +123,7 @@ public class BrokerAcquirer implements SourceFileAcquirer {
     }
 
     @Override
-    public Path acquirePhoto(PhotoRequest req, BooleanSupplier canceled, TraceSink trace) {
+    public Path acquirePhoto(PhotoRequest req, Reconciled reconciled, BooleanSupplier canceled, TraceSink trace) {
         XvarmBrokerClient via = req.sim() ? mockBroker : broker;
         Path dir = dirs.receiveDir(VoiceKind.MEET);   // 브로커 출력 폴더 = 접견 수신 폴더
         watcher.clearStale(dir, req.receiveName());

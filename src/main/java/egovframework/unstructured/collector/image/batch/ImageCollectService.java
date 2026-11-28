@@ -1,6 +1,8 @@
 package egovframework.unstructured.collector.image.batch;
 
 import egovframework.unstructured.collector.common.config.VoiceProperties;
+import egovframework.unstructured.collector.common.inbound.InboundKey;
+import egovframework.unstructured.collector.common.inbound.Reconciled;
 import egovframework.unstructured.collector.common.inbound.SourceFileAcquirer;
 import egovframework.unstructured.collector.common.logging.LogCollectorClient;
 import egovframework.unstructured.collector.common.model.StepType;
@@ -675,19 +677,25 @@ public class ImageCollectService {
         // 표본 — 이번 실행에서 처음 수신까지 온 한 건만 단계별 실행 기록을 남긴다
         boolean sample = sampleTaken.compareAndSet(false, true);
         try {
-            // ── 파일 확보(지금은 브로커 수신) ──
+            // ── 파일 확보(브로커 수신 · 동기화 폴더) ──
             long s = ImageMetrics.start();
             if (scenarioFaults.failOnce(egovframework.unstructured.collector.mock.FailureScenario.COLLECT_FAIL, t.corrNo())) {
-                throw new IllegalStateException("XVARM 추출 실패 — 브로커가 이 건을 거부했습니다 [더미 시나리오 COLLECT_FAIL · 1회]");
+                // 동기화 방식이면 '찾지 못함' 으로 옮겨 쓴다(계획서 2.3.4 — 시뮬레이터 장애 시험 유지)
+                throw new IllegalStateException(acquirer.reconcilesBatch()
+                        ? "동기화 폴더에 파일이 없다 — " + t.docId() + ".* [더미 시나리오 COLLECT_FAIL · 1회]"
+                        : "XVARM 추출 실패 — 브로커가 이 건을 거부했습니다 [더미 시나리오 COLLECT_FAIL · 1회]");
             }
-            SourceFileAcquirer.PhotoRequest req =
-                    new SourceFileAcquirer.PhotoRequest(t.docId(), t.fileKey(), t.requestId(execId), t.receiveName(), sim);
-            received = acquirer.acquirePhoto(req,
+            SourceFileAcquirer.PhotoRequest req = new SourceFileAcquirer.PhotoRequest(t.docId(), t.fileKey(),
+                    t.requestId(execId), t.receiveName(), sim,
+                    InboundKey.photo(t.docId(), t.fileName(), t.corrNo() + "#" + t.imageSn()));
+            received = acquirer.acquirePhoto(req, Reconciled.notUsed(),
                     () -> cancelRequested,
                     sample ? (title, kind, command, result) -> trace.add(ImageTrace.Step.RECEIVE, title, kind, command, result)
                             : null);
             if (sample) {
-                trace.add(ImageTrace.Step.RECEIVE, "수신 폴더 도착 확인 — 쓰기가 끝날 때까지(크기 안정) 기다린 뒤", "SHELL",
+                trace.add(ImageTrace.Step.RECEIVE, acquirer.ownsReceivedFile()
+                                ? "수신 폴더 도착 확인 — 쓰기가 끝날 때까지(크기 안정) 기다린 뒤"
+                                : "동기화 파일 확인 — 대조 때 크기 그대로(읽기만 · 원본은 이 건에서 지우지 않음)", "SHELL",
                         "ls -la " + slash(received), lsLine(received));
             }
             m.add(ImageStage.ACQUIRE, s);
@@ -799,8 +807,10 @@ public class ImageCollectService {
             log.warn("[Image] 처리 실패 [{}] — {} ({}) · 다음 건을 계속한다", step, t.shortId(), reason);
             return ImageOutcome.fail(t, step, reason, System.currentTimeMillis() - t0);
         } finally {
-            // 받은 원본(암호문)은 성공·실패를 가리지 않고 지운다 — 사진은 저장소에만 남는다
-            if (received != null) {
+            // 브로커가 만든 사본은 성공·실패를 가리지 않고 지운다 — 사진은 저장소에만 남는다.
+            //   동기화 폴더의 파일은 보라미 원본이라 여기서 지우지 않는다 — 실패 건은 다음 날 다시 집고,
+            //   성공 건은 배치 끝에 그 DOC_ID 를 쓰는 건이 모두 끝났을 때 정리한다(같은 사진을 여러 건이 쓴다 · 계획서 2.3.3)
+            if (received != null && acquirer.ownsReceivedFile()) {
                 try {
                     Files.deleteIfExists(received);
                 } catch (Exception ignored) {

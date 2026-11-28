@@ -2,6 +2,7 @@ package egovframework.unstructured.collector.common.inbound;
 
 import egovframework.unstructured.collector.common.config.VoiceProperties;
 import egovframework.unstructured.collector.common.config.VoiceProperties.AcquireMode;
+import egovframework.unstructured.collector.common.config.VoiceProperties.InboundNaming;
 import egovframework.unstructured.collector.common.config.VoiceProperties.XvarmJoin;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -16,21 +17,39 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * 파일 확보 방식 설정(2026-11-28 XVARM 제거 1단계) — 기본값이 <b>지금 동작 그대로</b>(BROKER · XVARM 조인 TRACE)인지,
- * 고를 수 없는 조합에서 기동이 멈추는지 본다.
+ * 파일 확보 방식 설정(2026-11-28 XVARM 제거 1 · 2단계) — 기본값이 <b>지금 동작 그대로</b>(BROKER · XVARM 조인 TRACE)인지,
+ * 고를 수 없는 조합에서 기동이 멈추는지, SYNCED 를 고르면 동기화 폴더 확보기가 서는지 본다.
  */
 class InboundConfigTest {
 
     @Test
-    @DisplayName("BROKER + TRACE(기본) 만 통과 — SYNCED 는 2단계 전이라 막고, BROKER 에 XVARM 조인을 빼면 막는다")
-    void onlyBrokerWithTraceStarts() {
-        assertThatCode(() -> InboundConfig.check(AcquireMode.BROKER, XvarmJoin.TRACE)).doesNotThrowAnyException();
-        assertThatThrownBy(() -> InboundConfig.check(AcquireMode.SYNCED, XvarmJoin.TRACE))
-                .isInstanceOf(IllegalStateException.class).hasMessageContaining("SYNCED").hasMessageContaining("2단계");
-        assertThatThrownBy(() -> InboundConfig.check(AcquireMode.SYNCED, XvarmJoin.NONE))
-                .isInstanceOf(IllegalStateException.class).hasMessageContaining("SYNCED");
-        assertThatThrownBy(() -> InboundConfig.check(AcquireMode.BROKER, XvarmJoin.NONE))
+    @DisplayName("막는 조합 — BROKER 에 XVARM 조인 없음 · SYNCED 에 MANIFEST(형식 미정). SYNCED 는 조인과 무관하게 돈다")
+    void blockedCombinations() {
+        assertThatCode(() -> InboundConfig.check(AcquireMode.BROKER, XvarmJoin.TRACE, InboundNaming.DOC_ID)).doesNotThrowAnyException();
+        assertThatCode(() -> InboundConfig.check(AcquireMode.SYNCED, XvarmJoin.NONE, InboundNaming.DOC_ID)).doesNotThrowAnyException();
+        assertThatCode(() -> InboundConfig.check(AcquireMode.SYNCED, XvarmJoin.TRACE, InboundNaming.ORIGINAL)).doesNotThrowAnyException();
+        assertThatCode(() -> InboundConfig.check(AcquireMode.BROKER, XvarmJoin.TRACE, InboundNaming.MANIFEST))
+                .as("브로커 방식은 동기화 이름 규칙을 쓰지 않는다").doesNotThrowAnyException();
+        assertThatThrownBy(() -> InboundConfig.check(AcquireMode.BROKER, XvarmJoin.NONE, InboundNaming.DOC_ID))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("xvarm-join=TRACE");
+        assertThatThrownBy(() -> InboundConfig.check(AcquireMode.SYNCED, XvarmJoin.NONE, InboundNaming.MANIFEST))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("MANIFEST").hasMessageContaining("Q-a");
+    }
+
+    @Test
+    @DisplayName("SYNCED 빈 — 동기화 폴더 확보기 · FILEKEY 불필요 · 배치 앞 대조 · 원본은 우리 것이 아님")
+    void syncedAcquirerFlags() {
+        VoiceProperties p = new Binder(new MapConfigurationPropertySource(Map.of("voice.acquire.mode", "SYNCED")))
+                .bindOrCreate("voice", VoiceProperties.class);
+        egovframework.unstructured.collector.common.config.VoiceDirState dirs =
+                org.mockito.Mockito.mock(egovframework.unstructured.collector.common.config.VoiceDirState.class);
+
+        SyncedFolderAcquirer a = InboundConfig.synced(p, dirs, java.time.Clock.system(InboundConfig.KST));
+
+        assertThat(a.mode()).isEqualTo("SYNCED(DOC_ID)");
+        assertThat(a.requiresFileKey()).isFalse();
+        assertThat(a.reconcilesBatch()).isTrue();
+        assertThat(a.ownsReceivedFile()).isFalse();
     }
 
     @Test

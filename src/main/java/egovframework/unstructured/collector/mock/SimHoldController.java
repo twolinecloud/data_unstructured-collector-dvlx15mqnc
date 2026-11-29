@@ -18,12 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
 
-/**
- * 장시간 배치 점유 시뮬레이션 — dev · local 전용.
- *
- * <p>같은 기능을 두 경로로 연다. {@code /internal/sim/hold-running} 은 클러스터 안(포트포워드)용이고, 공개 주소에서는
- * nginx 가 {@code /internal/} 을 403 으로 막으므로 시뮬레이터 화면은 {@code /api/v1/mock/sim/hold-running} 을 부른다.
- */
+/** 장시간 배치 점유 시뮬레이션 — dev · local 전용. */
 @Log4j2
 @Tag(name = "9-3. 장시간 배치 점유 시뮬레이션 (dev·local)",
         description = "실행 잠금을 정해진 시간 동안 잡아 [바로 실행] · [긴급 재처리] 의 '이미 실행 중' 거절을 재현")

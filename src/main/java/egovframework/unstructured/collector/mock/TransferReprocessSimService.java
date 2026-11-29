@@ -25,18 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * <b>전송 재처리 시나리오</b> — 에이전트 커넥터 시뮬레이터 '긴급 재처리(PPP 전송)' 탭을 비정형 수집기에 그대로 옮겼다(2026-10-05).
- *
- * <ul>
- *   <li><b>시나리오 1 · 전 청크 실패</b> — 수집 · STT 까지는 성공했으나 에이전트 커넥터가 1번 청크부터 503(수신 서버 장애) → 한 청크도
- *       받아들여지지 않아 배치 <b>FAIL</b>. 전사 보존물({@code stt_temp})이 남아 재처리는 수집 · STT 를 건너뛰고 <b>처음부터 다시</b> 보낸다.</li>
- *   <li><b>시나리오 2 · 부분 전송 실패</b> — 3번째 청크에서 503 → 앞 2청크는 받아들여져 배치 <b>PARTIAL</b>. 재처리는
- *       <b>원배치 런을 이어 받아 3번 청크부터</b> 보내고 마지막 청크로 마감한다(이어달리기).</li>
- * </ul>
- * <p>① 오류 상황 재현(더미 생성 → 장애 · 청크 2건 → 실행) → ② 에이전트 커넥터 정상화 → ③ 긴급 재처리(admin 과 같은 경로 — 단계 SEND).
- * 용도(SIM/REAL)를 고른다 — SIM 은 시험 실행(TST), REAL(대시보드)은 DMY 더미로 실제 배치(UNS) — 로그 컬렉터 이력 · 대시보드에 남는다.</p>
- */
+/** 전송 재처리 시나리오 — 에이전트 커넥터 시뮬레이터 '긴급 재처리(PPP 전송)' 탭을 비정형 수집기에 그대로 옮겼다(2026-10-05). */
 @Log4j2
 @Service
 @Profile({"dev", "local"})
@@ -85,14 +74,7 @@ public class TransferReprocessSimService {
         this.progress = progress;
     }
 
-    /**
-     * ① 오류 상황 재현 — 더미(접견 · 전화)를 만들고, 에이전트 커넥터 장애를 걸고, 청크를 작게(기본 2건) 해서 배치를 돌린다.
-     *
-     * @param target       SIMULATOR(SIM · 시험 실행 TST) · DASHBOARD(DMY · 실제 배치 UNS)
-     * @param perType      유형별 건수(접견 · 전화 각각) — 기본 3 → 6건
-     * @param chunkRecords 청크 레코드 수 — 기본 2 → 3청크
-     * @param targetDate   대상일 — 비우면 어제
-     */
+    /** ① 오류 상황 재현 — 더미(접견 · 전화)를 만들고, 에이전트 커넥터 장애를 걸고, 청크를 작게(기본 2건) 해서 배치를 돌린다. */
     public Map<String, Object> arm(Scenario scenario, DummyTarget target, Integer perType, Integer chunkRecords,
                                    LocalDate targetDate) {
         requireIdle();
@@ -111,7 +93,6 @@ public class TransferReprocessSimService {
         connector.overrideMode(AgentConnectorProperties.Mode.MOCK);
         boolean testRun = tg == DummyTarget.SIMULATOR;
         // 구간 = 방금 만든 더미의 발생 시각 범위 — 같은 날의 다른 데이터(남은 SIM · DMY · 실제 행)가 섞이지 않게 좁힌다.
-        //   재처리는 원배치 T1 의 구간을 그대로 쓰므로 같은 건만 다시 돈다.
         BatchWindow window = windowOf(gen, date);
         List<VoiceKind> kinds = List.of(VoiceKind.MEET, VoiceKind.PHONE);
         log.info("[TransferSim] 전송 재처리 재현 — {} · {} · 대상일 {} · 유형별 {}건 · 청크 {}건 · 장애 {}", sc, tg, date, n, chunk, sc.fault);
@@ -140,10 +121,7 @@ public class TransferReprocessSimService {
         return m;
     }
 
-    /**
-     * ③ 긴급 재처리 — admin 과 같은 경로({@code /internal/batch/reprocess} · 단계 SEND)로 원배치를 다시 돈다. 끝날 때까지 기다린다.
-     * 로그 컬렉터가 없으면(원배치 구간을 못 읽음) 재현 때 기억한 구간으로 같은 규칙(FROM_SEND · 원배치 ID)을 직접 돈다.
-     */
+    /** ③ 긴급 재처리 — admin 과 같은 경로({@code /internal/batch/reprocess} · 단계 SEND)로 원배치를 다시 돈다. */
     public Map<String, Object> reprocess(String originExecId, String stepTypeCd, long waitMs) {
         requireIdle();
         if (originExecId == null || originExecId.isBlank()) {

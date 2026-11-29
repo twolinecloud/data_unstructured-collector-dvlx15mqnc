@@ -7,25 +7,7 @@ import egovframework.unstructured.collector.common.model.SttResult;
 
 import java.util.Locale;
 
-/**
- * WF9 텍스트 전용 입력 문서 — 본 배치가 커넥터 비식별을 마친 전사({@link SttResult})로 만든다(2026-11-27).
- *
- * <p><b>왜</b>: 예전에는 복호화한 음성을 제논 전처리({@code audio/process})로 보내 전사 · 운율 · 음향 분석을 받고, 그 결과를
- * 커넥터로 한 번 더 가렸다. 그 길은 <b>원본 음성이 외부망으로 나간다</b>. 이제는 본 배치가 이미 만든 전사 · 구간을 쓰고,
- * 그 전사는 본 배치의 DEIDENT 단계(커넥터 {@code /api/v1/pipeline/deident/voice})에서 이미 가렸다 — 이중 비식별 없이 가린 글만 나간다.</p>
- *
- * <p>모양은 대시보드 AI API 연동 가이드 v4 6 · 7장(접견 · 전화 분석)을 따른다. 가이드 2쪽 호출 예시도 이 꼴(텍스트 + 운율 · 음향 미수행)이고,
- * 2026-11-27 실호출(가상 토큰 대화 · HTTP 200 · 422 없음)로 받아짐을 확인했다.</p>
- * <ul>
- *   <li>{@code segments[{segment_id, speaker, start_ms, end_ms, text}]} — STT 구간 그대로. 시각은 초 → 밀리초(반올림)</li>
- *   <li>{@code speaker} 는 {@code UNKNOWN} — 우리 STT 는 화자를 가르지 않는다. 가이드대로 미확인을 수용자 · 상대로 바꾸지 않는다</li>
- *   <li>운율 · 음향 사건은 분석하지 않았다 — {@code prosody_events}/{@code audio_events} = [] · 상태 = {@code not_run}(가이드 7쪽)</li>
- *   <li>구간이 없거나(엔진이 안 줌 · 보라미 STT 재사용) 가린 구간 글이 모두 비었으면(줄 맞춤 실패) 가린 전문을 구간 하나로 싣는다</li>
- *   <li>{@code analyze-max-sec}(D9) — 그 시각 이후에 시작하는 구간은 싣지 않는다(앞부분만 분석)</li>
- * </ul>
- *
- * <p>녹음 ID · 교정번호는 싣지 않는다 — 기록 ID 는 스풀이 만든 무작위 대체 ID({@link Wf9Job#contactId()})다.</p>
- */
+/** WF9 텍스트 전용 입력 문서 — 본 배치가 커넥터 비식별을 마친 전사({@link SttResult})로 만든다(2026-11-27). */
 final class Wf9TextDocument {
 
     static final String SPEAKER = "UNKNOWN";
@@ -36,7 +18,11 @@ final class Wf9TextDocument {
      * @param segments 실은 구간 수
      * @param cutSec   D9 로 앞부분만 실었으면 그 길이(초), 아니면 null
      */
-    record Built(ObjectNode document, int segments, Double cutSec) {}
+    record Built(
+            ObjectNode document,  // 가이드 v4 6장 모양의 문서
+            int segments,         // 실은 구간 수
+            Double cutSec         // D9 로 앞부분만 실었으면 그 길이(초), 아니면 null
+    ) {}
 
     private Wf9TextDocument() {
     }

@@ -47,24 +47,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
-/**
- * 더미 데이터 — <b>용도(SIMULATOR / DASHBOARD) · 유형(전화 · 접견 · 이미지) · 대상일 · 건수 · 장애 시나리오</b>를 받아
- * 보라미 원천 행 + 더미 원본 파일을 만들고, 용도별로 지운다.
- *
- * <p><b>기존 시뮬레이션과의 관계</b> — {@code SimulationDataService.seed()} · {@code seedPerf()} · 6번 탭 이미지 시딩은 그대로 둔다.
- * 이것은 그 옆에 <b>추가(append)</b>하는 생성기다. SIMULATOR 용도는 기존과 같은 {@code SIM} 접두 · {@code simadm} 이라 기존
- * [시뮬레이션 데이터 초기화] 가 함께 지운다. DASHBOARD 용도는 {@code DMY} 접두 · {@code dmyadm} 로 따로 두고 따로 지운다.</p>
- *
- * <p><b>정형 오염 방지</b>(작업 지시 1-2) — DASHBOARD 는 실제 수용자를 쓰지 않고 실존하지 않는 {@code DMY…} 교정번호만 쓴다.
- * 수용자기본({@code TB_IRIM_PRBS_BS}) · 신상({@code TB_IRIM_PEIN_BS})에는 <b>어떤 경우에도 쓰지 않는다</b> — 그래야 정형 수집기의
- * JSON 조립 · 특이수용자 원장 · 학습셋 · 대시보드에서 고아로 빠진다. 쓰는 테이블은 응답의 {@code sqlTables} 에 그대로 나온다.</p>
- *
- * <p><b>장애 시나리오</b> — 표식(CF·AF·SF)을 키에 박고, 실제 경로가 그 단계에서 <b>한 번만</b> 실패한다({@link ScenarioFaults}).
- * 유형마다 건수가 같고 순서가 [CF… → AF… → SF… → 정상…] 이라 시나리오마다 {@code CRT_DT} 구간이 겹치지 않는다 — 응답의
- * {@code windows} 로 시나리오 하나만 골라 그 기대 모드로 재처리할 수 있다.</p>
- *
- * <p>dev/local 프로필에서만 빈이 생긴다(운영 미생성). DB 는 한 트랜잭션, 파일은 커밋 뒤에 쓴다(커넥션을 잡고 암호화하지 않는다).</p>
- */
+/** 더미 데이터 — 용도(SIMULATOR / DASHBOARD) · 유형(전화 · 접견 · 이미지) · 대상일 · 건수 · 장애 시나리오를 받아 보라미 원천 행 + 더미 원본 파일을 만들고, 용도별로 지운다. */
 @Log4j2
 @Service
 @Profile({"dev", "local"})
@@ -133,12 +116,7 @@ public class DummyDataService {
                     + "장애 건수(failures)는 유형마다 그대로 들어가므로 가장 적은 유형의 건수를 넘을 수 없다",
                     example = "{\"PHONE\":5,\"MEET\":5,\"IMAGE\":3}") Map<DummyDataType, Integer> counts) {}
 
-    /**
-     * 검증을 마친 생성 계획. 건수는 유형별({@code counts}) — 장애 건수는 유형마다 같다.
-     *
-     * <p>시각 칸({@link Slots})은 <b>가장 많은 유형의 건수</b>로 나눈다. 건의 순서가 [장애… → 정상…] 이고 장애 건수가
-     * 유형마다 같으므로 장애 구간(windows)은 유형을 가로질러 그대로 같고, 적은 유형은 정상 구간에서 일찍 끝날 뿐이다.</p>
-     */
+    /** 검증을 마친 생성 계획. 건수는 유형별({@code counts}) — 장애 건수는 유형마다 같다. */
     private record Plan(DummyTarget target, List<DummyDataType> types, LocalDate date, Map<DummyDataType, Integer> counts,
                         Map<FailureScenario, Integer> failures, boolean append) {
 
@@ -186,22 +164,12 @@ public class DummyDataService {
     //  생성
     // ══════════════════════════════════════════════════════════════════════
 
-    /**
-     * 만든다 — 기본은 추가(append). 같은 날짜로 여러 번 불러도 순번을 이어 받아 키가 겹치지 않는다.
-     *
-     * @throws IllegalArgumentException     요청 값이 잘못됐다(400)
-     * @throws DashboardDisabledException   DASHBOARD 인데 {@code unstructured.mock.dashboard.enabled=false}(403)
-     */
+    /** 만든다 — 기본은 추가(append). */
     public synchronized Map<String, Object> generate(GenerateRequest req) {
         return generate(req, null, null);
     }
 
-    /**
-     * 지정 구간 안에 만든다 — CRT_DT 를 {@code [winFrom, winTo)} 에 고르게 나눈다(개발계 E2E: '어제 · 오전 · 방금' 처럼 좁은 구간을 그 구간만 도는
-     * 배치로 집게 한다). 대상일은 {@code winFrom} 의 날짜다. 둘 다 null 이면 대상일 하루 전체(기존 동작).
-     *
-     * @throws IllegalArgumentException 구간이 비었거나 · 날짜를 넘거나 · 미래
-     */
+    /** 지정 구간 안에 만든다 — CRT_DT 를 {@code [winFrom, winTo)} 에 고르게 나눈다(개발계 E2E: '어제 · 오전 · 방금' 처럼 좁은 구간을 그 구간만 도는 배치로 집게 한다). */
     public synchronized Map<String, Object> generate(GenerateRequest req, LocalDateTime winFrom, LocalDateTime winTo) {
         if (winFrom != null || winTo != null) {
             if (winFrom == null || winTo == null || !winFrom.isBefore(winTo)) {
@@ -466,10 +434,7 @@ public class DummyDataService {
         return out;
     }
 
-    /**
-     * 이미지 — 수용자마다 사진 2장(순번 1 · 2)과 사진 아닌 이미지 1장(구분 '2', 순번 3). 파이프라인은 순번 2 를 골라야 한다
-     * (6번 탭 시딩과 같은 모양). 최신 사진(순번 2)만 원본 파일을 둔다.
-     */
+    /** 이미지 — 수용자마다 사진 2장(순번 1 · 2)과 사진 아닌 이미지 1장(구분 '2', 순번 3). */
     private Map<String, Object> image(Plan p, List<FailureScenario> order, Slots slots, MediaDecryptor enc, SqlLog sql,
                                       List<FileJob> jobs) {
         DummyTarget t = p.target();
@@ -478,7 +443,6 @@ public class DummyDataService {
         checkSeq(seq0, order.size());
         Path dir = imageSim.originalDir();
         // 사진 평문 정책(image.decrypt=SKIP · 기본) — 음성(접견·전화)이 암호화돼도 사진은 평문 · 메타 'N' · 이름 .jpg.
-        //   예전 동작(ENC_YN)에 복호화 REAL 일 때만 음성과 같은 키로 암호화한다
         MediaDecryptor ienc = store.photosEncrypted() ? enc : null;
         String encYn = ienc != null ? props.source().flag().encrypted() : "N";
         List<Object[]> images = new ArrayList<>();
@@ -537,11 +501,7 @@ public class DummyDataService {
                 + "  CRT_DT, CRT_USR_ID, MDFCN_DT, MDFCN_USR_ID) VALUES (?,?,?,?,?,?,?,?,?,?)", rows);
     }
 
-    /**
-     * 다음 순번 — 같은 용도 · 유형 · 대상일의 키(와 가상 교정번호) 중 가장 큰 순번 + 1. 추가(append)해도 키가 겹치지 않는다.
-     *
-     * @param corrHead 음성 가상 교정번호 앞부분 — 키를 지운 뒤 수용자만 남은 경우까지 피한다. 이미지는 키가 곧 교정번호라 null
-     */
+    /** 다음 순번 — 같은 용도 · 유형 · 대상일의 키(와 가상 교정번호) 중 가장 큰 순번 + 1. 추가(append)해도 키가 겹치지 않는다. */
     private int nextSeq(SqlLog sql, String table, String keyCol, String keyHead, String corrHead) {
         int max = 0;
         String q = "SELECT " + keyCol + " FROM " + table + " WHERE " + keyCol + " LIKE ?";
@@ -616,10 +576,7 @@ public class DummyDataService {
         }
     }
 
-    /**
-     * 시나리오마다 CRT_DT 구간 — [from, to). 장애 건수 · 순서가 유형마다 같아 유형을 가로질러 같은 구간이다.
-     * 정상 구간의 끝은 가장 많은 유형 기준이다(적은 유형은 그 안에서 일찍 끝난다).
-     */
+    /** 시나리오마다 CRT_DT 구간 — [from, to). */
     private static Map<String, Object> windows(Plan p, Slots slots) {
         Map<String, Object> w = new LinkedHashMap<>();
         int idx = 0;
@@ -642,10 +599,7 @@ public class DummyDataService {
         return w;
     }
 
-    /**
-     * 대상일 안의 시각 칸 — 건수만큼 고르게 나눈 칸마다 한 건. 같은 날짜로 추가하면 순번으로 칸 안에서 조금씩 비켜 놓는다.
-     * 대상일이 오늘이면 지금-1분까지만 쓴다(미래 시각을 만들지 않는다).
-     */
+    /** 대상일 안의 시각 칸 — 건수만큼 고르게 나눈 칸마다 한 건. */
     record Slots(LocalDateTime start, long span, long slot) {
 
         static Slots of(LocalDate d, int count, LocalDateTime now) {
@@ -729,11 +683,7 @@ public class DummyDataService {
         return out;
     }
 
-    /**
-     * 대시보드 더미 — 대상일별 건수(키에 박힌 날짜 · 생성자 dmyadm). 일 단위 자동 생성이 보존 기간 정리를 확인할 때 쓴다.
-     *
-     * @return 대상일(yyyy-MM-dd, from ~ to 양끝 포함) → 접견 · 전화 행 수 · 이미지 수용자 수. 세지 못하면 -1
-     */
+    /** 대시보드 더미 — 대상일별 건수(키에 박힌 날짜 · 생성자 dmyadm). */
     public Map<String, Map<String, Integer>> dashboardDays(LocalDate from, LocalDate to) {
         return days(DummyTarget.DASHBOARD, from, to);
     }
@@ -768,11 +718,7 @@ public class DummyDataService {
     //  초기화
     // ══════════════════════════════════════════════════════════════════════
 
-    /**
-     * 대시보드 더미를 전부 지운다 — <b>DMY 접두 + 생성자 dmyadm</b> 조건을 같이 건다(실데이터 오삭제 방지).
-     *
-     * <p>로그 컬렉터 수행 이력(T1~T5)은 지우지 않는다 — 다른 서비스 소유다. 시뮬레이터 데이터(SIM)는 건드리지 않는다.</p>
-     */
+    /** 대시보드 더미를 전부 지운다 — DMY 접두 + 생성자 dmyadm 조건을 같이 건다(실데이터 오삭제 방지). */
     public Map<String, Object> cleanDashboard() {
         return deleteDashboard(null);
     }
@@ -787,8 +733,7 @@ public class DummyDataService {
     private synchronized Map<String, Object> deleteDashboard(LocalDate before) {
         DummyTarget t = DummyTarget.DASHBOARD;
         SqlLog sql = new SqlLog();
-        // 개발계 MOCK_DEV — 공통파일·XVARM 테이블이 아직 없으면 만든다. PostgreSQL 은 트랜잭션 안의 한 문장이 실패하면
-        //   나머지가 전부 거절되므로, 없는 테이블에 DELETE 를 보내지 않게 먼저 맞춘다
+        // 개발계 MOCK_DEV — 공통파일·XVARM 테이블이 아직 없으면 만든다.
         String ensured = voiceSim.ensureXvarmMockTables();
         Map<String, Object> rows = new LinkedHashMap<>();
         LocalDateTime cut = before == null ? null : before.atStartOfDay();
@@ -881,10 +826,7 @@ public class DummyDataService {
         return out;
     }
 
-    /**
-     * 지울 대시보드 더미의 동기화 폴더 파일 키 — 접견(녹취 → 공통파일 {@code TBLT_VTR_FILE_ID}) · 사진(사진기본 → 공통파일
-     * {@code IMAGE_CMMN_FILE_ID}). 지우기 조건은 {@link #deleteDashboard} 와 같다(생성자 · 대상일).
-     */
+    /** 지울 대시보드 더미의 동기화 폴더 파일 키 — 접견(녹취 → 공통파일 {@code TBLT_VTR_FILE_ID}) · 사진(사진기본 → 공통파일 {@code IMAGE_CMMN_FILE_ID}). */
     private List<InboundKey> placedKeys(String px, String ipx, Object[] args, boolean dated) {
         List<InboundKey> keys = new ArrayList<>();
         try {
@@ -1034,10 +976,7 @@ public class DummyDataService {
         return s == null ? cur.getClass().getSimpleName() : s.replaceAll("\\s+", " ").trim();
     }
 
-    /**
-     * 실행한 SQL — 화면 표시와 <b>어느 테이블을 건드렸는지</b>의 근거. 같은 (동사, 테이블)은 대표 1건만 값까지 채워 싣는다
-     * (표시 전용 — 실행은 끝까지 바인딩이다). 건드린 테이블 목록({@code sqlTables})은 빠짐없이 싣는다.
-     */
+    /** 실행한 SQL — 화면 표시와 어느 테이블을 건드렸는지의 근거. */
     static final class SqlLog {
 
         private static final Pattern TABLE = Pattern.compile("(?i)\\b(?:INSERT\\s+INTO|DELETE\\s+FROM|FROM|UPDATE|JOIN)\\s+([A-Za-z0-9_.\"]+)");

@@ -30,16 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 
-/**
- * 음성 STT 시뮬레이션(11번 탭) 뒷단 — 제논(GenOS) 음성 API 실호출 · 사전 검증 · 경계 샘플. dev · local 전용.
- *
- * <p><b>REST 모드는 외부망(genos.genon.ai)으로 파일을 보낸다.</b> 실제 수용자 음성을 올리지 않는다 — 생성 샘플이나
- * 합성 낭독으로 시험한다. 원래 파일 이름은 제논으로 보내지 않는다({@code audio.wav} 처럼 내용 기준 이름만).</p>
- *
- * <p>상태 코드 — 400 사전 검증 위반(보내지 않음) · 요청 오류 / 404 샘플 없음 / 409 설정(키 없음) / 422 제논이 거절 /
- * 502 제논 인증 · 서버 · 연결 오류 / 503 동시 한도 · 차례 대기 초과 / 504 응답 타임아웃.
- * 413(업로드 한도 25MB 초과)은 핸들러 앞에서 나므로 {@code UploadLimitAdvice} 가 낸다.</p>
- */
+/** 음성 STT 시뮬레이션(11번 탭) 뒷단 — 제논(GenOS) 음성 API 실호출 · 사전 검증 · 경계 샘플. */
 @Log4j2
 @Tag(name = "9-5. 음성 STT 시뮬레이션 — 제논 (dev·local)",
         description = "제논 음성 API 실호출(MOCK·REST) · 사전 검증(포맷·20MB·600초) · 경계 샘플 생성")

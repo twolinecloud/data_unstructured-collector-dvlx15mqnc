@@ -22,19 +22,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
-/**
- * <b>송신측 전송 런 장부</b> — 런({@code X-Run-Id})마다 어디까지 보냈는가(마지막으로 받아 준 순번 · 레코드 수 · 마감 여부).
- *
- * <p>왜 필요한가 — 전송 재처리가 <b>이어달리기</b>를 하려면(에이전트 커넥터 '3번 청크부터 이어서 전송') 원배치 런이
- * 몇 번 순번까지 받아들여졌는지 알아야 한다. 재처리는 원배치를 같은 실행 ID 로 다시 열어 돌고(2026-10-16 전엔 새 실행 ID 로도 돌았다) 전송은 원배치 런({@code X-Run-Id} = 원 실행 ID)을
- * 이어 받아 다음 순번부터 보내고 마지막 청크로 마감한다 — 수신단 장부에서 그 런이 빈 순번 없이 닫힌다.</p>
- *
- * <p>PV 파일 {@code {ROOT}/transfer/transfer_runs.json} 에도 남긴다(키 표식 소진 기록과 같은 방식) — 실패와 재처리 사이에 파드가
- * 다시 떠도(개발계는 dev 머지마다 재배포) 이어달리기가 끊기지 않게. 파일을 읽거나 쓰지 못해도 전송은 멈추지 않는다.</p>
- *
- * <p>2026-10-06 — 전송 목적지가 '제논 직접' 에서 '에이전트 커넥터 bypass' 로 돌아오며 파일도 {@code zenon/} 에서 {@code transfer/} 로 옮겼다.
- * 새 파일이 없으면 옛 파일({@link #LEGACY_FILE})을 한 번 읽어 이어 쓴다 — 그 사이 못 끝낸 런의 이어달리기가 끊기지 않게.</p>
- */
+/** 송신측 전송 런 장부 — 런({@code X-Run-Id})마다 어디까지 보냈는가(마지막으로 받아 준 순번 · 레코드 수 · 마감 여부). */
 @Log4j2
 @Component
 public class TransferRuns {

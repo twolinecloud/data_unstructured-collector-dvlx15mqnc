@@ -39,39 +39,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.stream.Collectors;
 
-/**
- * <b>수용자 이미지 수집 검증</b>(시뮬레이터 6번 탭) — SIM 사진으로 실제 이미지 파이프라인을 돌려 처리량·단계별 시간·
- * 정합성을 재고, <b>재실행(멱등성)</b>을 검증한다.
- *
- * <p><b>두 가지 실행</b></p>
- * <ul>
- *   <li><b>NEW — 초기화 후 신규 실행</b>: 남은 SIM 을 지우고 N명분을 새로 만든 뒤 처리한다</li>
- *   <li><b>RERUN — 기존 데이터로 재실행</b>: 남아 있는 SIM 을 그대로 다시 처리한다. 범위 ALL 은 전건을 다시 받아
- *       UPSERT(이미 매핑된 건은 갱신 · 안 된 건은 신규), MISSING 은 운영 배치처럼 변경 없는 건을 건너뛰고 실패·누락분만</li>
- * </ul>
- *
- * <p><b>의도적 실패(주입)</b> — 실패율(%)만큼의 건을 <b>정확한 건수로</b> 골라 정한 단계(수신·복호화·저장·매핑, 또는 고르게
- * 섞기)에서 실패시킨다. 매핑 단계는 UPSERT 뒤 커밋 전에 실패시켜 롤백과 커넥션 반납을 실제로 거친다.
- * 예: 신규 실행 실패율 10% → 90% 성공 · 10% 실패, 이어서 재실행(ALL · 0%) → 실패했던 10% 는 신규 INSERT,
- * 성공했던 90% 는 키 중복 없이 UPSERT(갱신) → 최종 100% 매핑.</p>
- *
- * <ol>
- *   <li><b>준비</b> — NEW 는 SIM 생성(측정에 넣지 않는다), RERUN 은 남은 SIM 확인 · 재실행 전 매핑 스냅샷</li>
- *   <li><b>측정</b> — 이미지 파이프라인({@link ImageCollectService})을 워커 N개 · 건당 가상 지연으로 돌린다.
- *       원천·Admin 풀의 풀별 최고 연결 · 대기 · 최대 대기 시간을 함께 잰다</li>
- *   <li><b>검증</b> — 스냅샷과 주입 목록으로 계산한 <b>기대값</b>(신규·UPSERT·건너뜀·실패·최종 매핑)과 실제를 대조하고,
- *       주입 건이 매핑에 반영되지 않았는지(롤백) · 최신 순번 · 원문 해시 · PK 중복 오류 0 · 커넥션 풀 반납을 본다</li>
- * </ol>
- *
- * <p><b>SIM 데이터는 남긴다</b> — 재실행을 위해서다. 지우는 것은 [SIM 데이터 정리]({@link #cleanSim()})와 다음 신규 실행이다.
- * 남아 있어도 실제 수집 배치는 SIM 행을 집어가지 않는다.</p>
- *
- * <p><b>브로커</b>: SIM 원본(암호화된 더미 사진)은 수집기 저장소에만 있어, 받기는 설정 브로커가 아니라 수집기 내장
- * Mock 브로커로 한다 — 개발계 브로커는 별도 파드 · DUMMY 어댑터라 FILEKEY 와 무관한 가짜 음성을 자기 파드에 만든다.
- * 리포트의 {@code env.broker} 에 그렇게 적힌다. 실제 수집({@code POST /api/v1/image/batches})은 설정 브로커를 쓴다.</p>
- *
- * <p>음성 성능 시험·배치와 겹쳐 돌지 않는다 — 풀 최고치 측정이 섞인다.</p>
- */
+/** 수용자 이미지 수집 검증(시뮬레이터 6번 탭) — SIM 사진으로 실제 이미지 파이프라인을 돌려 처리량·단계별 시간· 정합성을 재고, 재실행(멱등성)을 검증한다. */
 @Log4j2
 @Service
 @RequiredArgsConstructor
@@ -256,10 +224,7 @@ public class ImagePerfService {
         return start(raw, null);
     }
 
-    /**
-     * 용도를 고른다 — {@code DASHBOARD}(대시보드용 REAL)면 DMYIMG 더미로 <b>실제 배치</b>(test=false · EXEC_ID UNS)를 돈다(2026-10-05).
-     * 신규 실행은 DMY 더미를 지우고 새로 만든다(최대 300명). 실제 배치라 의도적 실패 주입은 쓰지 않는다 — 장애는 키 표식 더미(CF·AF·SF)로.
-     */
+    /** 용도를 고른다 — {@code DASHBOARD}(대시보드용 REAL)면 DMYIMG 더미로 실제 배치(test=false · EXEC_ID UNS)를 돈다(2026-10-05). */
     public synchronized Map<String, Object> start(ImagePerfRequest raw, egovframework.unstructured.collector.mock.DummyTarget target) {
         ImagePerfRequest req = (raw == null ? new ImagePerfRequest(null, null, null, null, null, null, null) : raw).withDefaults();
         req.validate();
@@ -511,16 +476,7 @@ public class ImagePerfService {
         return out;
     }
 
-    /**
-     * 기대값 — 실행 전 스냅샷(이미 매핑된 SIM)과 주입 목록으로 계산한다. 수집기가 다시 떠도(메모리를 잃어도) 맞다.
-     *
-     * <ul>
-     *   <li>신규 INSERT = 대상 중 매핑이 없던 건 − 주입</li>
-     *   <li>UPSERT(갱신) = 대상 중 매핑이 있던 건 − 주입 (재실행 ALL)</li>
-     *   <li>건너뜀 = 대상이 아닌 건 (재실행 MISSING — 변경 없음)</li>
-     *   <li>최종 매핑 = 실행 전 매핑 ∪ (대상 − 주입) — 주입 건은 롤백돼 새로 반영되지 않는다</li>
-     * </ul>
-     */
+    /** 기대값 — 실행 전 스냅샷(이미 매핑된 SIM)과 주입 목록으로 계산한다. */
     private record Expect(ImagePerfRequest req, List<String> seeded, Set<String> before, List<String> candidates,
                           Map<String, ImageStage> injected) {
 

@@ -52,32 +52,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/**
- * 성능 시험 — <b>실제 Java 파이프라인</b>을 N건으로 돌려 처리량·시간·자원을 잰다. STT 만 MOCK(가상 지연)이다.
- *
- * <p>두 가지를 돈다. 둘은 같은 엔진(준비 → 측정 → 검증 → 정리)을 쓰고, 한 번에 하나만 돈다.</p>
- * <ul>
- *   <li><b>기본 부하 검증</b>(4번 탭) — 정한 워커(파일 확보 · STT 처리)로 한 회차</li>
- *   <li><b>임계 성능 시험</b>(5번 탭) — 한쪽 워커를 단계마다 늘려 같은 건수를 처리하며 포화 지점을 찾는다.
- *       최저 응답 뒤 연속으로 개선이 없거나, 확보 시간(브로커 = XVARM 확보 대기 · 동기화 = 폴더에서 집기 — {@link #acquireLabel})이
- *       한도를 넘거나, STT 에러가 나면 멈춘다</li>
- * </ul>
- *
- * <p><b>한 회차(한 단계)의 순서</b></p>
- * <ol>
- *   <li><b>준비</b> — 로컬 산출물(멱등 표식·수신 파일·보존물)을 비우고, 원천 DB 에 SIM 데이터를 <b>어제 하루</b>에
- *       만든다(접견·전화 건수, 전화 중 기 STT 비율). 준비 시간은 측정에 넣지 않는다</li>
- *   <li><b>측정</b> — {@code [어제 00:00, 오늘 00:00)} 를 수동 배치({@code TEST_BATCH} · {@code MANUAL} ·
- *       실행 주체 {@code PERF})로 워커 N개가 처리한다. 단계별 시간·힙·원천 풀 최고 연결 수를 함께 잰다</li>
- *   <li><b>검증</b> — 로그 컬렉터에서 되읽어 T2 에 RUNNING 이 남지 않았는지, 단계 행이 겹치지 않았는지,
- *       T4 행 수가 처리 건수와 같은지 본다</li>
- *   <li><b>정리</b> — 공용 DB 의 SIM 행과 원본 더미 파일을 <b>지운다</b>. 로그(TST)와 STT 출력은 남겨
- *       [상세 검증]으로 볼 수 있게 한다(다음 회차 준비 때 출력 폴더는 지운다)</li>
- * </ol>
- *
- * <p>결과는 {@code {ROOT}/perf/history.jsonl}(기본 부하) · {@code ramp-history.jsonl}(임계) 에 <b>마지막 실행 한 건만</b>
- * 덮어쓴다(2026-10-01 — 누적하면 PV 가 끝없이 커진다). PV 라 파드를 다시 띄워도 남고, 여러 사람이 같은 결과를 본다.</p>
- */
+/** 성능 시험 — 실제 Java 파이프라인을 N건으로 돌려 처리량·시간·자원을 잰다. */
 @Log4j2
 @Service
 @RequiredArgsConstructor
@@ -229,21 +204,12 @@ public class PerfRunService {
 
     // ── 시작 · 중단 · 상태 ──────────────────────────────────────────────────
 
-    /**
-     * 기본 부하 검증 한 회차를 시작한다 — 비동기. 바로 돌아오고, 진행은 {@link #current()} 로 본다.
-     *
-     * @throws IllegalArgumentException 조건이 범위를 벗어났다(400)
-     * @throws IllegalStateException    이미 성능 시험이나 배치가 돌고 있다(409)
-     */
+    /** 기본 부하 검증 한 회차를 시작한다 — 비동기. */
     public synchronized Map<String, Object> start(PerfRequest raw) {
         return start(raw, null);
     }
 
-    /**
-     * 위와 같되 용도를 고른다 — {@code DASHBOARD}(대시보드용 REAL)면 DMY 더미를 만들어 <b>실제 배치</b>(test=false · EXEC_ID UNS)로
-     * 돈다(2026-10-05 — 시뮬레이터의 exec_id 를 만드는 모든 시나리오에 SIM/REAL 선택). DMY 원천 행은 준비 때 새로 만들고 끝나면 지운다
-     * (로그 컬렉터 이력은 남아 대시보드에 나온다). 기 STT 비율은 SIM 에서만 쓴다.
-     */
+    /** 성능 시험 시작 — 용도(SIMULATOR / DASHBOARD)를 고른다. DASHBOARD 면 DMY 더미를 만들어 실제 배치로 돈다. */
     public synchronized Map<String, Object> start(PerfRequest raw, egovframework.unstructured.collector.mock.DummyTarget target) {
         requireTarget(target);
         PerfRequest req = (raw == null ? new PerfRequest(null, null, null, null, null, null, null, null, null, null, null, null) : raw)
@@ -543,23 +509,12 @@ public class PerfRunService {
         return stages.stream().filter(x -> s.name().equals(x.get("key"))).findFirst().map(x -> x.get("avgMs")).orElse(0d);
     }
 
-    /**
-     * 확보 단계(ACQUIRE) 지표의 이름 — 같은 지표라도 뜻이 방식마다 다르다(XVARM 제거 2-6).
-     * <ul>
-     *   <li>브로커: 건마다 XVARM 추출 요청 → 수신 폴더 도착까지 기다린 시간</li>
-     *   <li>동기화 폴더: 배치 앞 대조가 끝난 폴더에서 집는 시간(크기 한 번 더 확인) — 도착을 기다린 시간은 배치 앞 대조에 들어가고
-     *       이 지표에는 없다</li>
-     * </ul>
-     */
+    /** 확보 단계(ACQUIRE) 지표의 이름 — 같은 지표라도 뜻이 방식마다 다르다(XVARM 제거 2-6). */
     private String acquireLabel() {
         return acquirer.reconcilesBatch() ? "동기화 폴더 확보" : "XVARM 확보 대기";
     }
 
-    /**
-     * 조기 종료 조건 — 단계 도중에 반 초마다, 끝난 뒤에 한 번 더 본다.
-     *
-     * @return 걸렸으면 사유, 아니면 null
-     */
+    /** 조기 종료 조건 — 단계 도중에 반 초마다, 끝난 뒤에 한 번 더 본다. */
     private String breach(RampRequest req) {
         if (req.acquireLimitSec() > 0) {
             double worst = Math.max(meter.oldestInFlightMs(PerfStage.ACQUIRE), meter.maxMs(PerfStage.ACQUIRE));
@@ -636,10 +591,7 @@ public class PerfRunService {
         return new Prepared(seed, cleared, oldOutputs, System.currentTimeMillis() - p0);
     }
 
-    /**
-     * 대시보드용 데이터 — DMY 더미(접견 · 전화)를 <b>어제</b> 하루에 만든다(먼저 그 용도의 데이터를 지운다 — SIM 시험이 SIM 을 지우고
-     * 만드는 것과 같다). 측정 창이 {@code [어제 00:00, 오늘 00:00)} 이라 그대로 집힌다.
-     */
+    /** 대시보드용 데이터 — DMY 더미(접견 · 전화)를 어제 하루에 만든다(먼저 그 용도의 데이터를 지운다 — SIM 시험이 SIM 을 지우고 만드는 것과 같다). */
     private Map<String, Object> seedDashboard(int meet, int phone) {
         egovframework.unstructured.collector.mock.DummyDataService gen = dummy.getObject();
         List<egovframework.unstructured.collector.mock.DummyDataType> types = new java.util.ArrayList<>();
@@ -674,11 +626,7 @@ public class PerfRunService {
         return seed;
     }
 
-    /**
-     * 측정 — 워커 구성 {@code workers} 로 어제 하루 창을 처리하며 힙·원천 풀·단계 시간을 잰다.
-     *
-     * @param guard 임계 시험이면 조기 종료 조건, 기본 부하면 null
-     */
+    /** 측정 — 워커 구성 {@code workers} 로 어제 하루 창을 처리하며 힙·원천 풀·단계 시간을 잰다. */
     private Measured measure(Load load, Workers workers, RampRequest guard, Run run) {
         latency.apply(load.mode(), load.meetMs(), load.phoneMs(), load.jitterPercent(),
                 load.timeoutMs() == null ? 0L : load.timeoutMs(), !load.realSleep());
@@ -718,23 +666,7 @@ public class PerfRunService {
                 !load.realSleep(), workers, meter.virtualSttMs(), meter.pipeline());
     }
 
-    /**
-     * 배치 한 번의 처리량·결과·자원 — 기본 부하 결과와 임계 시험 표가 같이 쓴다.
-     *
-     * <p><b>고속 모드</b>면 STT 를 기다리지 않았으므로 건별로 적어 둔 처리 시간을 되살린다.</p>
-     * <ul>
-     *   <li><b>생산자-소비자</b>(확보·STT 워커를 나눠 돈 경우) — 확보는 실제로 돌았고 그 끝난 시각이 건마다 있다.
-     *       그 시각에 건이 대기열에 들어왔다고 보고 STT 워커 {@code S} 개가 (실제 처리 시간 + 가상 시간)만큼 일한다고
-     *       다시 짠다({@link #pipelineMs}). 확보와 STT 가 겹치므로 둘을 더하지 않는다 — 확보가 느리면 확보 구간이,
-     *       STT 가 느리면 STT 가 총 소요를 정한다</li>
-     *   <li><b>순차</b> — 건마다 확보 → STT 가 이어지므로 실제 소요 + 가상 시간의 합이다</li>
-     *   <li>가상 STT 시간({@code virtualSttSec})은 참고치 — 건별 처리 시간을
-     *       STT 워커에 나눠 준 뒤 가장 늦게 끝나는 워커의 시각({@link #distribute})</li>
-     *   <li>TPS = 처리 건수(성공 + 실패) ÷ 총 소요</li>
-     *   <li>평균 처리 시간 · STT 단계 평균에도 가상 시간을 넣는다 — 안 넣으면 STT 가 0ms 로 보인다.
-     *       건당 처리 시간에 대기열에서 기다린 시간은 넣지 않는다</li>
-     * </ul>
-     */
+    /** 배치 한 번의 처리량·결과·자원 — 기본 부하 결과와 임계 시험 표가 같이 쓴다. */
     private static Map<String, Object> batchMetrics(Measured d) {
         VoiceBatchResult r = d.result();
         List<FileProcOutcome> done = r.outcomes().stream().filter(o -> o.status() != ProcStatus.SKIPPED).toList();
@@ -790,13 +722,7 @@ public class PerfRunService {
         return m;
     }
 
-    /**
-     * 생산자-소비자를 가상 시간으로 다시 짠다 — 마지막 건이 끝나는 시각(루프 시작 기준 ms).
-     *
-     * <p>건은 확보가 끝난 시각({@code readyMs})에 대기열에 들어오고, 가장 먼저 비는 STT 워커가 받아
-     * (실제 처리 시간 + 가상 시간)만큼 일한다. 확보에서 끝난 건(실패·건너뜀)은 STT 워커를 쓰지 않지만,
-     * 확보 워커가 마지막 건을 끝낸 시각({@code acquireSpanMs})보다 일찍 끝날 수는 없다.</p>
-     */
+    /** 생산자-소비자를 가상 시간으로 다시 짠다 — 마지막 건이 끝나는 시각(루프 시작 기준 ms). */
     static long pipelineMs(List<PerfStageMeter.PipelineItem> items, int sttWorkers, long acquireSpanMs) {
         java.util.PriorityQueue<Long> free = new java.util.PriorityQueue<>();
         for (int i = 0; i < Math.max(1, sttWorkers); i++) {
@@ -814,10 +740,7 @@ public class PerfRunService {
         return end;
     }
 
-    /**
-     * 건별 처리 시간을 워커 {@code workers} 개에 차례로 나눠 줄 때 마지막 워커가 끝나는 시각(ms).
-     * 한 건은 가장 먼저 비는 워커가 받는다 — 배치 워커 풀과 같은 방식이다.
-     */
+    /** 건별 처리 시간을 워커 {@code workers} 개에 차례로 나눠 줄 때 마지막 워커가 끝나는 시각(ms). */
     static long distribute(List<Long> durationsMs, int workers) {
         if (durationsMs.isEmpty()) {
             return 0L;
@@ -832,10 +755,7 @@ public class PerfRunService {
         return free.stream().mapToLong(Long::longValue).max().orElse(0L);
     }
 
-    /**
-     * 고속 모드 — 그 단계의 평균·최대에 기다리지 않은 처리 시간을 더해 싣는다.
-     * STT 는 실제로 0ms 라 가상 시간이 곧 처리 시간이다.
-     */
+    /** 고속 모드 — 그 단계의 평균·최대에 기다리지 않은 처리 시간을 더해 싣는다. */
     private static List<Map<String, Object>> withVirtual(List<Map<String, Object>> stages, PerfStage stage, List<Long> virtual) {
         if (virtual.isEmpty()) {
             return stages;
@@ -925,15 +845,7 @@ public class PerfRunService {
         return e != null && (e.startsWith("SttTimeoutException") || e.contains("timed out"));
     }
 
-    /**
-     * 끝난 배치를 로그 컬렉터에서 되읽어 맞춰 본다.
-     *
-     * <ul>
-     *   <li>T2 에 {@code RUNNING} 이 남지 않았는가 — 타임아웃·동시 처리 뒤에도 단계가 닫혔는지</li>
-     *   <li>T2 단계 행이 겹치지 않았는가 — 동시 처리에서 두 워커가 같은 단계를 두 번 열지 않았는지</li>
-     *   <li>T4 행 수 = 처리 건수(성공+실패), T1 성공 수 = T4 SUCCESS 수</li>
-     * </ul>
-     */
+    /** 끝난 배치를 로그 컬렉터에서 되읽어 맞춰 본다. */
     private Map<String, Object> checks(VoiceBatchResult r) {
         Map<String, Object> c = new LinkedHashMap<>();
         Map<String, Object> db;
@@ -969,8 +881,7 @@ public class PerfRunService {
         Map<?, ?> byStatus = t4.get("byStatus") instanceof Map<?, ?> b ? b : Map.of();
         long t4Success = num(byStatus.get("SUCCESS"));
         long t1Success = num(t1 == null ? null : t1.get("successCnt"));
-        // 전송 — 성공한 건마다 수신증 하나(전송 실패 건은 없다). T5(비식별·전송 로그)는 3단계 복원(2026-10-01)으로 남지 않는다.
-        //   수신증은 수집기 메모리에 최근 keep-receipts 개만 있어, 성공이 그보다 많으면 건수 대조를 건너뛴다
+        // 전송 — 성공한 건마다 수신증 하나(전송 실패 건은 없다).
         long transferSent = connector.receipts(r.execId()).size();
         boolean transferComparable = r.successCnt() <= connector.keepLimit();
 
@@ -1039,10 +950,7 @@ public class PerfRunService {
         return Path.of(dirs.baseDir(), "perf", name);
     }
 
-    /**
-     * 마지막 실행 결과만 남긴다 — 덮어쓰기(TRUNCATE_EXISTING). 누적하면 PV({@code {ROOT}/perf/})가 끝없이 커진다(2026-10-01).
-     * 화면의 ③ 실행 이력에는 마지막 한 회차만 보인다.
-     */
+    /** 마지막 실행 결과만 남긴다 — 덮어쓰기(TRUNCATE_EXISTING). */
     private synchronized void appendHistory(String name, Map<String, Object> result) {
         Path f = historyFile(name);
         try {

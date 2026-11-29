@@ -20,15 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 
-/**
- * 음성(STT) 비식별 시뮬레이션(11번 탭) 뒷단 — 가상 음원 생성 → 제논 STT(600초 넘으면 분할) → 커넥터 비식별 → (REAL) 이력 적재.
- * dev · local 전용.
- *
- * <p>실행은 백그라운드다 — {@code POST /runs} 는 접수(202)만 하고, 화면은 {@code GET /runs/{runId}} 를 1초마다 불러 단계를 그린다.
- * 한 번에 하나만 돈다(이미 돌고 있으면 409).</p>
- *
- * <p>상태 코드 — 202 접수 / 400 값 오류 / 404 없는 실행 / 409 이미 실행 중.</p>
- */
+/** 음성(STT) 비식별 시뮬레이션(11번 탭) 뒷단 — 가상 음원 생성 → 제논 STT(600초 넘으면 분할) → 커넥터 비식별 → (REAL) 이력 적재. */
 @Log4j2
 @Tag(name = "9-6. 음성 STT·비식별 시뮬레이션 (dev·local)",
         description = "가상 접견·통화 음원 → 제논 STT 분할 전사 → 커넥터 비식별(/api/v1/deid/run) → REAL 이면 T1~T4")

@@ -40,25 +40,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
-/**
- * 음성 STT · 비식별 검증 파이프라인(시뮬레이터 11번 탭 · 일 단위 자동 생성) — dev · local 전용.
- *
- * <pre>
- *  ① 음원 생성(COLLECT)  합성 낭독 22초(16kHz · 모노 · PCM 16bit)를 이어 붙여 20초 ~ 30분 WAV
- *  ② STT(ANALYZE)       제논 /audio/transcribe — 600초를 넘으면 조각내 차례로 부르고(GenonSttClient#transcribeLong)
- *  ③ 병합                조각 전사를 순서대로 잇는다(구간 시각은 원래 음원 기준) · 선택하면 가상 개인정보 문장을 끝에 덧붙인다
- *  ④ 비식별(DEIDENT)     에이전트 커넥터 /api/v1/deid/run(persist=false) — 토큰 · 별표로 가린 글
- *  ⑤ 적재(STORE · REAL)  가린 글만 {ROOT}/mock/stt_deid/results/{execId}/ 에 JSON 으로 — 원문 전사는 쓰지 않는다
- * </pre>
- *
- * <p><b>SIM</b> — 결과를 메모리(최근 {@code keep-runs}건)와 화면에만 둔다. 로그 컬렉터를 부르지 않는다(대시보드 무변화).
- * <b>REAL</b> — 실제 배치처럼 T1(작업 {@code VOICE_STT_DEID} · 비정형 · 대상 구간 없음 → 워터마크에 안 섞임) · T2(COLLECT ·
- * ANALYZE · DEIDENT · STORE) · T4(건마다)를 남긴다. 대시보드 '처리 건수' 는 STORE 통과 건수다(SEND 가 없을 때의 규칙).
- * 전송(SEND)은 하지 않는다 — 이 파이프라인은 클라우드로 아무것도 보내지 않는다.</p>
- *
- * <p>한 번에 하나씩 돈다(단일 작업 스레드 · 제논 동시 1건). 화면 실행은 돌고 있으면 거절하고(409), 일 단위 실행은 줄을 선다.
- * 단계는 단계 단위로 돈다(모든 건 생성 → 모든 건 STT → …) — T2 단계 시각 · 건수가 실제와 맞게.</p>
- */
+/** 음성 STT · 비식별 검증 파이프라인(시뮬레이터 11번 탭 · 일 단위 자동 생성) — dev · local 전용. */
 @Log4j2
 @Service
 @Profile({"dev", "local"})
@@ -113,10 +95,7 @@ public class SttDeidSimService {
     /** 화면 실행 길이 상한(초). */
     static final int MAX_SECONDS = 3600;
 
-    /**
-     * 가상 개인정보 문장 — 합성 낭독에는 개인정보가 없어 실제 전사만으로는 가릴 것이 없다. 이름 · 번호는 예시용으로 지어낸 것이다
-     * (커넥터 API 문서 예시와 같은 값). 전사 끝에 줄을 바꿔 덧붙이고, 화면은 이 줄을 STT 결과와 구분해 보여 준다.
-     */
+    /** 가상 개인정보 문장 — 합성 낭독에는 개인정보가 없어 실제 전사만으로는 가릴 것이 없다. */
     static final List<String> SEED_LINES = List.of(
             "보호자 김철수 씨 연락처는 010-1234-5678 입니다.",
             "영치금은 이영희 이름으로 110-222-333444 계좌에 넣어 주세요.");
@@ -182,17 +161,7 @@ public class SttDeidSimService {
     //  접수
     // ══════════════════════════════════════════════════════════════════════
 
-    /**
-     * 화면 [음성 전사 및 비식별 실행] — 한 건. 돌고 있거나 줄 선 실행이 있으면 거절한다.
-     *
-     * @param preset  S20 · M5 · M10 · M20 · M30
-     * @param seconds 길이를 직접 줄 때(1~3600초) — 주면 프리셋 길이 대신 쓴다
-     * @param kind    MEET(접견) · PHONE(전화)
-     * @param mode    SIM(기본 · 기록 안 함) · REAL(T1~T4)
-     * @param seedPii 가상 개인정보 문장 덧붙이기 — null 이면 설정값
-     * @throws IllegalArgumentException 값이 틀림
-     * @throws IllegalStateException    이미 돌고 있음(409)
-     */
+    /** 화면 [음성 전사 및 비식별 실행] — 한 건. */
     public Map<String, Object> submit(String preset, Integer seconds, String kind, String mode, Boolean seedPii) {
         Preset p = parse(Preset.class, preset == null || preset.isBlank() ? "S20" : preset, "preset");
         Kind k = parse(Kind.class, kind == null || kind.isBlank() ? "MEET" : kind, "kind");
@@ -213,13 +182,7 @@ public class SttDeidSimService {
         return detail(run);
     }
 
-    /**
-     * 일 단위 — 접견 · 전화 3~5건(20~300초 무작위). 앞 실행이 있으면 줄을 선다.
-     *
-     * @param mode      REAL(새벽 스케줄 · 대시보드용 즉시 실행) · SIM(시뮬레이터용 즉시 실행)
-     * @param triggerBy SCHEDULER(→ T1 SCHEDULED) · 그 밖(→ MANUAL)
-     * @return 접수 요약(건수 · 길이) — 꺼져 있으면 {@code skipped}
-     */
+    /** 일 단위 — 접견 · 전화 3~5건(20~300초 무작위). */
     public Map<String, Object> submitDaily(Mode mode, String triggerBy) {
         SttDeidProperties.Daily d = props.daily();
         Map<String, Object> out = new LinkedHashMap<>();

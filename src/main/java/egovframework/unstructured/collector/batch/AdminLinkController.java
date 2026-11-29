@@ -28,17 +28,7 @@ import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/**
- * admin 연동 — 관리자 화면(admin-api)이 비정형 수집기를 부르는 <b>단일 진입점</b>(UNSTRUCTURED).
- * 설정 반영 · 바로 실행 · 긴급 재처리 · 클라우드 전송({@code /internal/batch/cloud-send} · 단건 2026-10-19).
- *
- * <p>경로·본문은 admin-api 의 호출 규약을 그대로 따른다(admin-api {@code DataCollectorApi} · {@code ReprocessApi}).
- * 처리 방식(비동기 202 · 실행 중 409 · 원배치 구간 기준 재처리)은 data-collector 를 따른다 — data-collector 에는
- * {@code /internal/batch/run} · {@code /internal/batch/reprocess} 가 없어 본문은 admin 규약이 기준이다.</p>
- *
- * <p>클러스터 안에서만 부른다. admin-fe nginx 가 수집기를 공개 주소로 프록시하므로({@code /voice/} · 예정 {@code /unstruct/})
- * 그쪽에서 {@code /internal/} 을 막아야 한다(패치 초안 {@code ref/admin-fe_unstruct_nginx_패치초안.md}).</p>
- */
+/** admin 연동 — 관리자 화면(admin-api)이 비정형 수집기를 부르는 단일 진입점(UNSTRUCTURED). */
 @Log4j2
 @Tag(name = "0. 비정형 배치(admin 연동)",
         description = "관리자 화면의 비정형(UNSTRUCTURED) 설정 저장 · 바로 실행 · 긴급 재처리 · 클라우드 전송을 받는다 — 스케줄 · 실행 · 재처리 · 전송이 한 실행기 · 한 잠금")
@@ -53,13 +43,7 @@ public class AdminLinkController {
     private final UnstructuredBatchProperties props;
     private final CloudSendService cloudSend;
 
-    /**
-     * 바로 실행 본문 — admin-api {@code BatchRunRequest(dataTypeCd, targetToDtm)}.
-     *
-     * <p>{@code targetToDtm} 은 <b>배열 {@code [yyyy, MM, dd, HH, mm(, ss)]}</b> 과 <b>ISO 문자열</b>(공백 구분 포함)을 다 받는다
-     * ({@link FlexibleLocalDateTimeDeserializer}). admin-api 가 {@code RestClient.builder()} 를 직접 써서
-     * 시각이 {@code [2026,10,2,10,0]} 으로 나가 400 이 나던 문제(인수인계 1002155708 9.3)를 수집기 쪽에서 받아 준다.</p>
-     */
+    /** 바로 실행 본문 — admin-api {@code BatchRunRequest(dataTypeCd, targetToDtm)}. */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record BatchRunReq(
             @Schema(example = "UNSTRUCTURED") String dataTypeCd,
@@ -259,10 +243,7 @@ public class AdminLinkController {
         }
     }
 
-    /**
-     * 본문을 읽지 못함(JSON 문법 · 시각 형식) — 400. 역직렬화기가 적어 주는 이유(필드명 · 받는 형식)는 서버 로그에만 남기고,
-     * 화면용 {@code message} 에는 짧은 안내만 — 시각 필드면 종료 시간 안내, 아니면 일반 형식 안내.
-     */
+    /** 본문을 읽지 못함(JSON 문법 · 시각 형식) — 400. */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<Map<String, Object>> unreadable(HttpMessageNotReadableException e) {
         Throwable c = e.getMostSpecificCause();

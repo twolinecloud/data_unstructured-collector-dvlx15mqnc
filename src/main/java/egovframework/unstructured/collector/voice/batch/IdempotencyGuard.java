@@ -10,21 +10,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/**
- * 같은 파일을 두 번 처리하지 않게 막는다.
- *
- * <p><b>왜 필요한가</b>: 주기배치가 10분마다 돌면서 "20분 전 것까지" 훑기로 되어 있어
- * (2026-09-11 회의 {@code [00:19:01]}) <b>연속 실행의 시간창이 겹친다</b>.
- * 막지 않으면 같은 음성을 두 번 STT 에 태우고, T4 도 두 줄이 되어 정합성 대사가 깨진다.</p>
- *
- * <p><b>방식</b>: 처리 완료 표식을 작업 디렉터리에 빈 파일로 남긴다. PV 에 쓰이므로
- * 파드가 재시작돼도 살아남는다. DB 를 새로 두지 않는 이유는 R&amp;R 때문이다 —
- * 이 서비스는 자체 상태 테이블을 만들지 않기로 했다.</p>
- *
- * <p><b>한계</b>: 레플리카를 2 이상으로 늘리면 같은 PV 를 공유해야 하고, 동시에 같은 대상을
- * 집는 경쟁이 생긴다. 그래서 초기 구성은 {@code replicas: 1} 이다. 수평 확장을 하려면
- * 컬렉터의 T4 조회로 판정하도록 바꿔야 한다(계획서 Q4 — 조회 필터 지원 여부에 달렸다).</p>
- */
+/** 멱등 가드 — 처리 완료 표식을 PV 에 빈 파일로 남겨 같은 파일을 두 번 처리하지 않게 한다(replicas 1 전제). */
 @Log4j2
 @Component
 @RequiredArgsConstructor
@@ -39,12 +25,7 @@ public class IdempotencyGuard {
         return Files.exists(markerOf(target));
     }
 
-    /**
-     * 처리 완료 표식 전체를 <b>한 번에</b> 읽어 둔다 — 넓은 창을 훑을 때 쓴다.
-     *
-     * <p>{@link #isProcessed} 는 건마다 파일을 stat 한다. 수신 폴더가 NFS 인 배포 환경에서 수천 건을
-     * 그렇게 물으면 그것만으로 수십 초가 간다. 폴더를 한 번 읽어(READDIR) 이름 집합으로 대조한다.</p>
-     */
+    /** 처리 완료 표식 전체를 한 번에 읽어 둔다 — 넓은 창을 훑을 때 쓴다. */
     public java.util.function.Predicate<VoiceTarget> snapshot() {
         java.util.Set<String> names = new java.util.HashSet<>();
         Path dir = markerDir();
@@ -106,12 +87,7 @@ public class IdempotencyGuard {
         }
     }
 
-    /**
-     * 이름이 조건에 맞는 표식만 지운다 — 용도별 초기화(시뮬레이터 / 대시보드 더미)가 서로의 표식을 건드리지 않게.
-     *
-     * @param name 표식 파일명({@code meet-DMY-MEET-…} 처럼 {@code 종류-키}) 조건
-     * @return 지운 건수
-     */
+    /** 이름이 조건에 맞는 표식만 지운다 — 용도별 초기화(시뮬레이터 / 대시보드 더미)가 서로의 표식을 건드리지 않게. */
     public int clearMatching(java.util.function.Predicate<String> name) {
         Path dir = markerDir();
         if (!Files.isDirectory(dir)) {

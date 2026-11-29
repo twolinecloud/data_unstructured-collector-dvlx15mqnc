@@ -21,24 +21,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
-/**
- * WF9 작업자 — <b>하나</b>. 음성 배치가 돌지 않을 때만 스풀을 오래된 것부터 비운다(배치가 쓰는 커넥터 · 로그 컬렉터에 양보).
- *
- * <ul>
- *   <li>전용 스레드에서 돈다 — 공용 스케줄러(배치 트리거가 쓰는 스레드)를 붙잡지 않는다</li>
- *   <li>건마다 배치가 시작했는지 다시 본다</li>
- *   <li>성공 → 스풀 삭제(가린 문서 포함) · 다시 해도 같은 실패(400 · 422 · 입력 규격 위반) → 바로 포기 ·
- *       그 밖의 실패 → {@code retry-base-sec} 부터 두 배씩 기다려 {@code max-retries} 번까지 · 넣은 지 {@code max-age-hours} 가
- *       지나면 포기. 포기하면 사본을 지우고 ERROR 로그</li>
- *   <li>끝까지 갈 수 없는 설정이면(로그 컬렉터 미연동 · AuthKey 없음) 돌지 않는다 — 재시도를 태우지 않고,
- *       기한이 지난 사본만 지운다</li>
- *   <li><b>전송 확인 문(2026-11-27)</b> — {@code after-send} 면 그 배치(T1)의 클라우드 전송(T2 SEND 마지막 행)이 SUCCESS 일 때만 부른다.
- *       수동 전송: STT → 비식별 → (대기) → (전송) → WF9 → T1 폐기 완료. 자동 전송: 배치 안에서 SEND 가 끝나므로 배치가 끝나면 바로 이어진다.
- *       WAIT · RUNNING · FAIL · PARTIAL · CANCELED · 못 읽음은 기다린다(시도 횟수 · 하루 상한을 쓰지 않는다) · 기다림은
- *       {@code send-wait-max-hours} 까지. 확인되면 job.json 에 적고, 그때부터 {@code max-age-hours} 를 센다.
- *       전송 전에 WF9 가 돌면 정상 응답 뒤 폐기 완료가 적혀 <b>아직 안 보낸 배치가 전송 대기 · 클라우드 전송 목록에서 빠진다</b></li>
- * </ul>
- */
+/** WF9 작업자 — 하나. 음성 배치가 돌지 않을 때만 스풀을 오래된 것부터 비운다(배치가 쓰는 커넥터 · 로그 컬렉터에 양보). */
 @Log4j2
 @Component
 public class RiskWf9Worker {
@@ -56,7 +39,14 @@ public class RiskWf9Worker {
      *
      * @param waitingSend 그 배치의 클라우드 전송이 끝나지 않아 기다린 작업 수
      */
-    public record Report(int succeeded, int retried, int gaveUp, boolean yielded, String blocked, int waitingSend) {}
+    public record Report(
+            int succeeded,
+            int retried,
+            int gaveUp,
+            boolean yielded,
+            String blocked,
+            int waitingSend   // 그 배치의 클라우드 전송이 끝나지 않아 기다린 작업 수
+    ) {}
 
     private final RiskWf9Properties props;
     private final Wf9Spool spool;

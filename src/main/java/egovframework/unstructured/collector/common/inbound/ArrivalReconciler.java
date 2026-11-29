@@ -4,10 +4,7 @@ import java.time.Duration;
 import java.util.Collection;
 import java.util.function.BooleanSupplier;
 
-/**
- * 배치 단위 대조 — 회의 D3 '건수 대조'(계획서 2.3.2). 폴더를 한 번 읽어 기대 목록 전체를 맞추고, 미도착이 있으면 간격마다 다시 본다.
- * 예산을 넘기면 그 건만 실패로 돌려준다. 건마다 폴링하지 않는다.
- */
+/** 배치 단위 대조 — 회의 D3 '건수 대조'(계획서 2.3.2). */
 public interface ArrivalReconciler {
 
     /**
@@ -25,11 +22,7 @@ public interface ArrivalReconciler {
         return reconcile(kind, waitKeys, onceKeys, budget, canceled, null);
     }
 
-    /**
-     * 화면 진행 한 줄 — '{종류} 동기화 폴더 대조 N회 · 도착 M/N · 다음 확인 5분 뒤'(접견 배치 진행 · 사진 배치 진행이 같은 문구를 쓴다).
-     *
-     * @param next 다음 확인까지 — 더 보지 않으면 {@link Duration#ZERO}
-     */
+    /** 화면 진행 한 줄 — '{종류} 동기화 폴더 대조 N회 · 도착 M/N · 다음 확인 5분 뒤'(접견 배치 진행 · 사진 배치 진행이 같은 문구를 쓴다). */
     static String describeRound(String kindLabel, int round, int expected, int arrived, Duration next) {
         return kindLabel + " 동기화 폴더 대조 " + round + "회 · 도착 " + arrived + "/" + expected
                 + (next == null || next.isZero() ? " · 대조 끝" : " · 다음 확인 " + WaitBudget.human(next) + " 뒤");

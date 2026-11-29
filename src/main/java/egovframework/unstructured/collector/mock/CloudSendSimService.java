@@ -31,30 +31,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.BiPredicate;
 
-/**
- * <b>개발계 클라우드 전송 시뮬레이션</b> — 관리 화면 '파이프라인 운영 &gt; 클라우드 전송 제어' 대기 목록의 다섯 상태
- * (대기 · 실패 · 부분 성공 · 전송중 · 취소)를 <b>상태마다 정한 개수만큼</b> 만든다(2026-10-17). 연속 전송(클라우드 전송 체인 —
- * 누른 배치 이전의 미완료 배치를 오래된 순으로)을 볼 바탕이다.
- *
- * <p>목록은 배치의 T2 SEND 상태를 그대로 읽는다(admin-api {@code cloudSendMapper}). 배치마다 접견 더미(DMY) 원본을 좁은 구간(10분)에
- * 만들고 그 구간만 <b>실제 배치</b>로 돌린다 — T1 · T4 · T5 와 커넥터 보류 장부가 진짜로 생겨야 [클라우드 전송]이 실제로 보낸다.</p>
- *
- * <table>
- *   <tr><th>상태</th><th>만드는 법</th><th>전송 방식 수동(개발계)에서</th></tr>
- *   <tr><td>대기 WAIT</td><td>실제 흐름 — 정상 2건</td><td>커넥터가 수동 확인으로 보류 → SEND WAIT</td></tr>
- *   <tr><td>실패 FAIL</td><td>실제 흐름 — 2건 모두 전송 실패 표식</td><td>커넥터에 닿기 전 실패 → SEND FAIL · 장부 없음</td></tr>
- *   <tr><td>부분 성공 PARTIAL</td><td>재현 — 3건 중 1건 전송 실패 표식(2건 보류) 뒤 전송 단계를 PARTIAL 로</td><td rowspan="3">
- *       비정형은 이 셋이 저절로 남지 않는다(수동 모드는 보류가 이긴다 · 전송중은 순간 · 음성 전송은 중지할 수 없다). 그래서 커넥터 관리자
- *       트리거와 <b>같은 순서</b>(로그 컬렉터 조건부 시작 {@code steps/send/claim} → {@code PATCH steps/{id}} 마감)로 전송 단계만 바꾼다.
- *       보류 장부는 그대로라 [클라우드 전송]이 실제로 보낸다(전송중은 지금 보내는 중으로 보여 건너뛴다)</td></tr>
- *   <tr><td>전송중 RUNNING</td><td>재현 — 정상 2건 보류 뒤 전송 시작만</td></tr>
- *   <tr><td>취소 CANCELED</td><td>재현 — 정상 2건 보류 뒤 시작 → 중지로 마감</td></tr>
- * </table>
- *
- * <p>실행 순서는 상태를 돌아가며(전송중 → 취소 → 부분 성공 → 실패 → 대기 → 전송중 …) 섞는다 — 체인이 여러 상태를 번갈아 만나고, 목록 맨 위
- * (가장 최근)는 대기가 된다. 정리(기본)는 이전 시뮬레이션 묶음을 지운다 — 전송중은 대기로 되돌리고, 장부에 남은 건 먼저 보내 마감한 뒤
- * 로그 컬렉터 정리 API(비정형 · 실행 중 아님 · T4 전부 더미 키)로 지운다.</p>
- */
+/** 개발계 클라우드 전송 시뮬레이션 — 관리 화면 '파이프라인 운영 &gt; 클라우드 전송 제어' 대기 목록의 다섯 상태 (대기 · 실패 · 부분 성공 · 전송중 · 취소)를 상태마다 정한 개수만큼 만든다(2026-10-17). */
 @Log4j2
 @Service
 @RequiredArgsConstructor
@@ -240,10 +217,7 @@ public class CloudSendSimService {
 
     // ── 상태 만들기 ─────────────────────────────────────────────────────────
 
-    /**
-     * 실제 배치 위에 요청 상태를 만든다. 문제가 있으면 그 사유(만들지 않음), 됐으면 null.
-     * 재현 상태는 커넥터 관리자 트리거와 같은 순서 — 조건부 시작(claim · WAIT → RUNNING · 종료 비움) 뒤 마감(누적이 아니라 마감으로 들어간다).
-     */
+    /** 실제 배치 위에 요청 상태를 만든다. */
     String shape(State st, String execId, Step base) {
         if (execId == null) {
             return "배치 실행 ID 없음(로그 컬렉터 미연동)";
@@ -384,12 +358,7 @@ public class CloudSendSimService {
         return out;
     }
 
-    /**
-     * 구간 n개(오래된 것부터) — 마지막이 지금-1분에 끝나는 10분, 앞으로 2분 간격. 처리 안 된 다른 건이 있으면 15분씩 앞으로 비키고,
-     * 자정을 걸치면 그날 0시로 끊는다(더미 생성은 하루 안 · 미래 불가).
-     *
-     * @param busy (시작, 끝) 구간에 아직 처리 안 된 건이 있는가
-     */
+    /** 구간 n개(오래된 것부터) — 마지막이 지금-1분에 끝나는 10분, 앞으로 2분 간격. */
     static List<LocalDateTime[]> windows(int n, LocalDateTime now, BiPredicate<LocalDateTime, LocalDateTime> busy) {
         List<LocalDateTime[]> out = new ArrayList<>();
         LocalDateTime cursor = now.withSecond(0).withNano(0).minusMinutes(1);

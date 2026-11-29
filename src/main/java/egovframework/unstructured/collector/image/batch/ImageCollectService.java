@@ -53,48 +53,13 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
 import java.util.regex.Pattern;
 
-/**
- * <b>수용자 이미지 수집</b> — 보라미 조회 → 파일 확보(지금은 브로커 수신) → 이미지 확인(복호화는 기본 생략 · {@code image.decrypt}) → 저장 → Admin DB 매핑.
- *
- * <ol>
- *   <li>최신 이미지 조회 · 문서ID(· XVARM 조인 {@code TRACE} 면 FILEKEY) — {@link ImageSourceService}(페이지 단위, 배치 앞에서 한 번)</li>
- *   <li>동기화 폴더 방식({@code SYNCED})이면 청크마다 받을 건만 폴더와 한 번에 맞춘다 — 대기 예산은 배치 하나가 같이 쓰고,
- *       전에도 없던 건은 한 번만 본다({@link PhotoSync} · 계획서 2.2 ④)</li>
- *   <li>건마다(워커 N개) — 파일 확보({@link SourceFileAcquirer} · 브로커 {@code POST /api/v1/xvarm/extract} 로 수신 폴더에 받기 ·
- *       또는 대조 결과에서 동기화 파일 집기) → 확인(복호화 기본 생략) → 저장 → 매핑</li>
- *   <li>배치 끝(동기화 방식) — 끝난 DOC_ID 의 동기화 파일 삭제 · 보관 기간 청소(계획서 2.3.3)</li>
- * </ol>
- *
- * <p><b>재실행해도 안전하다(멱등)</b> — 변경 없는 건은 다시 받지 않는다: 매핑 테이블의 순번·DOC_ID 가 같고 저장
- * 파일이 있으면 '건너뜀'({@code force} 로 다시 받게 할 수 있다). 다시 받는 건은 저장 파일을 원자적으로 덮어쓰고
- * 매핑을 UPSERT 한다 — 키 중복 오류 없이 있으면 갱신 · 없으면 넣기. 더 최신 사진이 이미 매핑된 수용자는 덮지 않는다.</p>
- *
- * <p><b>건마다 격리한다</b> — 한 건의 수신·복호화·저장·매핑 오류(Error 포함)는 그 건만 '실패'로 남기고 로그를 쓴 뒤
- * 다음 건을 계속한다. 워커 스레드도, 배치 전체도 멈추지 않는다.</p>
- *
- * <p><b>커넥션을 잡고 기다리지 않는다</b>: 조회는 문장마다 원천 커넥션을 빌렸다 곧 돌려주고, 파일 수신·복호화·저장은
- * 트랜잭션 밖이다. 매핑만 Admin DB 에서 짧은 트랜잭션 하나다({@link InmatePhotoRepository#upsert}).</p>
- *
- * <p>한 번에 하나만 돈다.</p>
- *
- * <p><b>처리 이력 — 로그 컬렉터 T1 · T2 · T4</b>(2026-10-02, 음성과 같은 표). 실행마다 T1 을 하나 연다 — 작업
- * {@code image.job-id}(기본 {@code IMAGE_COLLECT}, 작업명 '수용자 이미지 수집') · 데이터 구분 UNSTRUCTURED(채번 UNS) ·
- * 시험 실행이면 {@code TEST_BATCH}(채번 TST). 수집 구간이 없는 배치라 T1 구간은 비운다 — 음성 [바로 실행] 워터마크에 끼지 않는다.
- * T2 는 비정형 3단계({@link StepType}) — COLLECT(조회 · FILEKEY · 브로커 수신)는 시작에, ANALYZE(복호화 · 이미지 확인)와
- * SEND(저장 · Admin DB 매핑)는 처음 닿을 때 연다. T4 는 처리한 사진 1장 = 1행(건너뛴 건은 남기지 않는다 — 음성과 같다).
- * 로그 컬렉터가 꺼져 있으면 실행 ID 는 음성과 같은 자리의 로컬 {@code yyyyMMdd + UNS|TST + HHmmssSSS} 이고 아무것도 보내지 않는다.</p>
- */
+/** 수용자 이미지 수집 — 보라미 조회 → 파일 확보(지금은 브로커 수신) → 이미지 확인(복호화는 기본 생략 · {@code image.decrypt}) → 저장 → Admin DB 매핑. */
 @Log4j2
 @Service
 @RequiredArgsConstructor
 public class ImageCollectService {
 
-    /**
-     * 실행 ID 시각 — 밀리초까지. 초 단위면 연달아 돈 두 배치(신규 실행 → 곧바로 재실행)가 같은 ID 가 되어
-     * 매핑의 {@code last_batch_exec_id} 로 "이번 실행이 쓴 행"을 가릴 수 없고, 브로커 요청 키도 겹친다.
-     * 로컬 ID 는 음성과 같은 모양 {@code yyyyMMdd + UNS|TST + HHmmssSSS} = 20자(컬럼 30자) — 9~11번째 자리가 작업코드라
-     * 시험 이력 정리(TST)가 같은 규칙으로 걸러진다. (2026-10-02 전에는 {@code IMG-yyyyMMdd-HHmmssSSS[-TST]})
-     */
+    /** 실행 ID 시각 — 밀리초까지. */
     private static final DateTimeFormatter EXEC_DATE = DateTimeFormatter.ofPattern("yyyyMMdd");
     private static final DateTimeFormatter EXEC_TIME = DateTimeFormatter.ofPattern("HHmmssSSS");
     private static final String CANCELED = "중단됨 — 사용자가 배치를 멈췄습니다";
@@ -105,10 +70,7 @@ public class ImageCollectService {
             "duplicate key|DuplicateKey|primary key violation|unique constraint|Unique index", Pattern.CASE_INSENSITIVE);
 
     private final ImageSourceService source;
-    /**
-     * 사진 파일 확보 — 지금은 XVARM 브로커(BROKER · SIM 검증이면 수집기 내장 Mock). 보라미 동기화 폴더(SYNCED)로 갈아 끼울
-     * 자리다(XVARM 제거 1단계). 요청 전 잔재 삭제도 그 안에서만 한다.
-     */
+    /** 사진 파일 확보 — 지금은 XVARM 브로커(BROKER · SIM 검증이면 수집기 내장 Mock). */
     private final SourceFileAcquirer acquirer;
     private final ImageFileStore store;
     private final InmatePhotoRepository repo;
@@ -116,10 +78,7 @@ public class ImageCollectService {
     private final AdminDb adminDb;
     /** 단계별 실행 기록(6번 탭) — 조회 첫 페이지 · 첫 건(표본)의 실제 SQL · cURL · 파일 명령과 결과. */
     private final ImageTrace trace;
-    /**
-     * 더미 키 표식 장애 — 교정번호에 표식(CF·AF·SF)을 단 건을 그 단계에서 한 번만 실패시킨다(수신 · 복호화 · 매핑).
-     * 의도적 실패(주입)와 달리 실제 수집 API 로도 동작한다 — 대시보드 더미가 실제 배치에서 실패해야 하기 때문이다. 운영 제외.
-     */
+    /** 더미 키 표식 장애 — 교정번호에 표식(CF·AF·SF)을 단 건을 그 단계에서 한 번만 실패시킨다(수신 · 복호화 · 매핑). */
     private final egovframework.unstructured.collector.mock.ScenarioFaults scenarioFaults;
     /** 처리 이력 T1 · T2 · T4 — 음성과 같은 로그 컬렉터 API. */
     private final LogCollectorClient logCollector;
@@ -198,10 +157,7 @@ public class ImageCollectService {
         return running.get();
     }
 
-    /**
-     * 사진 파일 확보 상태(XVARM 제거 2-6 · 상태 API 의 브로커 칸을 대신한다) — 동기화 방식이면 사진 동기화 폴더 상태와
-     * 미도착 장부 건수, 브로커 방식이면 모드만. 파일 이름 · DOC_ID 는 싣지 않는다.
-     */
+    /** 사진 파일 확보 상태(XVARM 제거 2-6 · 상태 API 의 브로커 칸을 대신한다) — 동기화 방식이면 사진 동기화 폴더 상태와 미도착 장부 건수, 브로커 방식이면 모드만. */
     public Map<String, Object> inboundStatus() {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("mode", acquirer.mode());
@@ -247,41 +203,22 @@ public class ImageCollectService {
         return true;
     }
 
-    /**
-     * 한 번 돈다 — 동기. 끝날 때까지 돌아오지 않는다.
-     *
-     * @throws IllegalStateException 이미 돌고 있다
-     */
+    /** 한 번 돈다 — 동기. 끝날 때까지 돌아오지 않는다. */
     public ImageRunResult run(ImageRunRequest req) {
         return run(req, null);
     }
 
-    /**
-     * 위와 같되 실행 ID 를 받자마자 알린다 — admin 연동(긴급 재처리)이 접수 응답에 실제 execId 를 싣는 데 쓴다.
-     *
-     * @param onExecId {@code (execId, 로그 컬렉터 채번인가)}. null 이면 부르지 않는다
-     */
+    /** 이미지 수집 실행 — 실행 ID 를 받자마자 알린다(admin 긴급 재처리가 접수 응답에 실제 execId 를 싣는 데 쓴다). */
     public ImageRunResult run(ImageRunRequest req, BiConsumer<String, Boolean> onExecId) {
         return guarded(req, onExecId, null, null);
     }
 
-    /**
-     * 통합 배치(음성 뒤)에서 — 창 종류로 동기화 폴더 대기를 정한다({@link WaitPolicy}). 주기 창({@code PERIODIC})은 기다리지 않고
-     * 한 번만 본다(주기마다 30분씩 기다리지 않게 · 계획서 3.2 위험 9). 일배치 · 바로 실행은 예산 안에서 다시 본다.
-     *
-     * @param windowLabel 음성 배치 창 {@code BatchWindow.label()} — DAILY · PERIODIC · MANUAL
-     */
+    /** 통합 배치(음성 뒤)에서 — 창 종류로 동기화 폴더 대기를 정한다({@link WaitPolicy}). */
     public ImageRunResult runForWindow(ImageRunRequest req, String windowLabel) {
         return guarded(req, null, null, windowLabel);
     }
 
-    /**
-     * 긴급 재처리 체인 — 로그 컬렉터가 <b>같은 EXEC_ID 로 다시 연</b> 이미지 배치로 돈다. 이미지는 날짜 구간이 없어 지금 시점 전체
-     * 수용자의 최신 사진을 다시 보고, 원배치에서 실패였던 수용자가 이제 최신 사진으로 매핑돼 있으면(이번에 처리됐든 다른 실행이
-     * 처리했든) 그 T4 행을 성공으로 덮어쓴다(V19). T1 은 T4 최종 상태로 마감한다.
-     *
-     * @param failedRows 원배치 T4 의 실패 행({@code rec_file_id} · {@code inmate_pid} · {@code file_nm})
-     */
+    /** 긴급 재처리 체인 — 로그 컬렉터가 같은 EXEC_ID 로 다시 연 이미지 배치로 돈다. */
     public ImageRunResult runReopened(ImageRunRequest req, String reopenedExecId, List<com.fasterxml.jackson.databind.JsonNode> failedRows) {
         return guarded(req, null, new Reopen(reopenedExecId, failedRows == null ? List.of() : failedRows), null);
     }
@@ -315,8 +252,7 @@ public class ImageCollectService {
         // SIM 검증이면 수집기 안의 흉내로 받는다(브로커 방식 = 내장 Mock 브로커) — 설정 브로커(개발계 REST·DUMMY)는 SIM 원본을 읽을 수 없다
         boolean sim = Boolean.TRUE.equals(req.simBroker());
         String brokerLabel = acquirer.photoSourceLabel(sim);
-        // 의도적 실패(주입) — 명시적 시험 실행(6번 탭)에서만. 실제 수집 API 로는 켤 수 없다
-        //   (SIM 접두는 이력만 시험(TST)으로 남길 뿐 주입을 허용하지 않는다)
+        // 의도적 실패(주입) — 명시적 시험 실행(6번 탭)에서만.
         Map<String, ImageStage> inject = Boolean.TRUE.equals(req.testRun()) && req.injectFailures() != null
                 ? Map.copyOf(req.injectFailures()) : Map.of();
 
@@ -421,7 +357,6 @@ public class ImageCollectService {
                 }
                 Map<String, InmatePhotoRepository.Mapped> mappedNow = known;
                 // 동기화 폴더 방식이면 이 청크의 받을 건을 폴더와 한 번에 맞춘다 — 대기 예산은 배치 하나가 같이 쓴다(계획서 2.3.1).
-                //   브로커 방식이면 대조하지 않는다(건마다 요청). 대조 중 중단이면 아래 워커가 남은 건을 '중단됨' 으로 남긴다
                 Reconciled chunkInbound = sync.reconcile(cursor.chunks(), chunk, mappedNow, force, m);
                 List<Future<ImageOutcome>> futures = new ArrayList<>(chunk.size());
                 for (ImageTarget t : chunk) {
@@ -513,13 +448,7 @@ public class ImageCollectService {
         return triggerBy != null && triggerBy.toUpperCase(java.util.Locale.ROOT).startsWith("SCHEDULE") ? "SCHEDULED" : "MANUAL";
     }
 
-    /**
-     * 처리 이력을 남긴다 — T2 3단계 마감 · T4 · T1 마감. 로그 컬렉터가 꺼져 있으면 아무것도 보내지 않는다.
-     *
-     * <p>건수 규칙은 음성과 같다: 건너뛴 건(변경 없음 · 더 최신 사진 · 중단)은 T2 · T4 에 넣지 않는다. 각 단계의 in 은 앞 단계의 out,
-     * err 는 그 단계에서 실패한 건, SEND 의 out 이 성공 건수다. T1 대상 = 조회한 사진 수(건너뜀 포함), 성공 · 실패 = T4 와 같다
-     * (정합성 T1.SUCCESS_CNT == Σ T4 SUCCESS).</p>
-     */
+    /** 처리 이력을 남긴다 — T2 3단계 마감 · T4 · T1 마감. */
     private void writeLogs(StepLog steps, List<ImageTarget> targets, List<ImageOutcome> outcomes, boolean canceled,
                            String queryError, long t0,
                            ImageMetrics m, Reopen reopen) {
@@ -558,7 +487,6 @@ public class ImageCollectService {
             sts = ok > 0 ? "PARTIAL" : "FAIL";
         }
         // T1 대상 건수 — 이미 최신 사진이 매핑돼 건너뛴 건('변경 없음' · '더 최신 사진')은 대상이 아니다(성공률이 깎이지 않게).
-        //   중단으로 건너뛴 건은 대상에 남긴다. 음성(VoiceCollectService)과 같은 규칙이다.
         long upToDate = outcomes.stream()
                 .filter(o -> "SKIPPED".equals(o.status()) && !CANCELED.equals(o.errMsg())).count();
         long target = outcomes.size() - upToDate;
@@ -577,11 +505,7 @@ public class ImageCollectService {
                 target, ok, ng, ng == 0 && queryError == null ? null : topErr);
     }
 
-    /**
-     * 다시 연 배치 — 원배치에서 실패였던 수용자가 지금 최신 사진으로 매핑돼 있으면(이번에 성공 · '변경 없음' · '더 최신 사진') 그 T4 행을
-     * 성공으로 덮어쓸 행. 이번 실행이 같은 (수용자 · 파일)을 이미 적었으면 넣지 않는다. 이번에도 실패했거나 원천에서 사라진 수용자는
-     * 그대로 실패로 남는다(해결된 만큼만 닫힌다).
-     */
+    /** 다시 연 배치 — 원배치에서 실패였던 수용자가 지금 최신 사진으로 매핑돼 있으면(이번에 성공 · '변경 없음' · '더 최신 사진') 그 T4 행을 성공으로 덮어쓸 행. */
     private List<LogCollectorClient.FileProcReq> resolvedRows(Reopen reopen, List<ImageOutcome> outcomes,
                                                              List<LogCollectorClient.FileProcReq> written) {
         java.util.Set<String> resolved = new java.util.HashSet<>();
@@ -615,15 +539,7 @@ public class ImageCollectService {
         return o.failedAt() == null ? StepType.COLLECT : o.failedAt().stepType();
     }
 
-    /**
-     * T4 한 행 — 사진 1장.
-     *
-     * <ul>
-     *   <li>REC_FILE_ID — 이미지 공통파일ID({@code IMAGE_CMMN_FILE_ID}, 사진 원본 키). 없으면 문서ID, 그것도 없으면 가명ID#순번</li>
-     *   <li>FILE_PATH · FILE_NM — 성공이면 <b>저장한</b> 사진의 폴더 · 이름, 실패면 원본 파일명(저장하지 못했다)</li>
-     *   <li>STEP_TYPE_CD — 성공 SEND · 실패면 실패한 단계(로그 컬렉터에 컬럼이 생기면 적재 — 그 전까지 ERR_STACK 의 {@code [단계]})</li>
-     * </ul>
-     */
+    /** T4 한 행 — 사진 1장. */
     private LogCollectorClient.FileProcReq fileProcOf(ImageTarget t, ImageOutcome o) {
         String pid = pidGenerator.of(o.corrNo());
         String rec = t != null && t.imageCmmnFileId() != null && !t.imageCmmnFileId().isBlank() ? t.imageCmmnFileId()
@@ -657,10 +573,7 @@ public class ImageCollectService {
                 .orElse(null);
     }
 
-    /**
-     * 이번 실행의 T2 — COLLECT 는 시작에, ANALYZE · SEND 는 처음 닿을 때 연다(워커 여럿이 동시에 닿아도 한 번).
-     * 컬렉터가 꺼져 있으면 단계 ID 가 null 이고 마감도 보내지 않는다.
-     */
+    /** 이번 실행의 T2 — COLLECT 는 시작에, ANALYZE · SEND 는 처음 닿을 때 연다(워커 여럿이 동시에 닿아도 한 번). */
     private final class StepLog {
         private final String execId;
         private final Map<StepType, String> ids = new java.util.EnumMap<>(StepType.class);
@@ -723,11 +636,7 @@ public class ImageCollectService {
         return o;
     }
 
-    /**
-     * 한 건 — 받기 → (가상 지연) → 이미지 확인(복호화는 기본 생략) → 저장 → 매핑. 예외(Error 포함)를 밖으로 던지지 않는다.
-     *
-     * @param injectAt 의도적 실패(주입) 단계 — 그 단계의 일을 한 뒤 실패시킨다(매핑은 커밋 전 롤백). 보통 null
-     */
+    /** 한 건 — 받기 → (가상 지연) → 이미지 확인(복호화는 기본 생략) → 저장 → 매핑. */
     private ImageOutcome processOne(ImageTarget t, InmatePhotoRepository.Mapped cur, boolean force, long virtualMs,
                                     ImageMetrics m, boolean sim, ImageStage injectAt, StepLog steps, Reconciled inbound) {
         long t0 = System.currentTimeMillis();
@@ -874,8 +783,6 @@ public class ImageCollectService {
             return ImageOutcome.fail(t, step, reason, System.currentTimeMillis() - t0);
         } finally {
             // 브로커가 만든 사본은 성공·실패를 가리지 않고 지운다 — 사진은 저장소에만 남는다.
-            //   동기화 폴더의 파일은 보라미 원본이라 여기서 지우지 않는다 — 실패 건은 다음 날 다시 집고,
-            //   성공 건은 배치 끝에 그 DOC_ID 를 쓰는 건이 모두 끝났을 때 정리한다(같은 사진을 여러 건이 쓴다 · 계획서 2.3.3)
             if (received != null && acquirer.ownsReceivedFile()) {
                 try {
                     Files.deleteIfExists(received);
@@ -886,10 +793,7 @@ public class ImageCollectService {
         }
     }
 
-    /**
-     * 받기 전에 정해지는 건 — 받을 수 없거나(실패) 받을 필요가 없다(건너뜀). null 이면 받을 건이다.
-     * {@link #processOne} 과 청크 대조의 '받을 건 고르기'(계획서 2.2 ③)가 같은 판단을 쓴다.
-     */
+    /** 받기 전에 정해지는 건 — 받을 수 없거나(실패) 받을 필요가 없다(건너뜀). */
     private ImageOutcome decideBeforeAcquire(ImageTarget t, InmatePhotoRepository.Mapped cur, boolean force) {
         if (t.docId() == null) {
             return ImageOutcome.fail(t, ImageStage.FILEKEY,
@@ -915,18 +819,7 @@ public class ImageCollectService {
         return InboundKey.photo(t.docId(), t.fileName(), t.corrNo() + "#" + t.imageSn());
     }
 
-    /**
-     * 사진 동기화 폴더 — 한 실행 동안의 대조 상태(2-4 · 2-5 · 계획서 2.2 ④ ⑥ · 2.3.1). 브로커 방식이면 아무것도 하지 않는다.
-     *
-     * <ul>
-     *   <li>청크마다 <b>받을 건</b>만 폴더와 맞춘다 — 변경 없음 · 더 최신 사진 · 받을 수 없는 건({@link #decideBeforeAcquire})은 뺀다</li>
-     *   <li><b>대기 예산은 배치 하나가 같이 쓴다</b> — 첫 대조 때 열고, 뒤 청크는 남은 시간만 기다린다(전체 상한 = {@code budget-min})</li>
-     *   <li><b>(가)</b> 처음 없는 건은 예산 안에서 다시 보고, <b>(나)</b> 전에도 없던 건(미도착 장부)은 한 번만 보고 없으면 바로 실패한다</li>
-     *   <li>배치 끝 — 장부를 쓰고, 며칠째 없는 건을 경고 한 줄로 묶고, 끝난 DOC_ID 의 동기화 파일을 지우고 보관 기간 청소를 한다</li>
-     * </ul>
-     *
-     * <p>대조 · 장부는 배치 스레드에서만 다룬다(워커는 대조 결과를 읽기만 한다).</p>
-     */
+    /** 사진 동기화 폴더 — 한 실행 동안의 대조 상태(2-4 · 2-5 · 계획서 2.2 ④ ⑥ · 2.3.1). */
     private final class PhotoSync {
         private final boolean on = acquirer.reconcilesBatch();
         private final WaitPolicy policy;
@@ -1009,13 +902,7 @@ public class ImageCollectService {
             return ledger;
         }
 
-        /**
-         * 배치 끝 — 장부를 쓰고, 며칠째 없는 건을 한 줄로 묶고, 끝난 DOC_ID 의 동기화 파일을 지운다(2-5).
-         *
-         * @param wholeScope 이 실행이 그 DOC_ID 를 쓰는 건을 모두 봤나 — 전체 실행(또는 SIM 접두)이고 중단 · 중간 조회 실패가 없을 때만.
-         *                   아니면 끝난 건을 지우지 않는다(다른 수용자가 같은 사진을 쓸 수 있다 · 보관 기간 청소가 치운다)
-         * @return 실행 결과 한 줄 — 브로커 방식이면 null
-         */
+        /** 배치 끝 — 장부를 쓰고, 며칠째 없는 건을 한 줄로 묶고, 끝난 DOC_ID 의 동기화 파일을 지운다(2-5). */
         String finish(List<ImageTarget> targets, List<ImageOutcome> outcomes, boolean wholeScope) {
             if (!on) {
                 return null;
@@ -1051,10 +938,7 @@ public class ImageCollectService {
         }
     }
 
-    /**
-     * 지워도 되는 사진 — 이 실행에서 그 이름(DOC_ID 규칙이면 DOC_ID)을 쓰는 건이 모두 성공 · 변경 없음 · 더 최신 사진일 때만.
-     * 하나라도 실패 · 중단이면 남긴다 — 같은 사진을 여러 건이 쓴다(개발계 1,647행이 공통파일 8개 · 계획서 2.3.3).
-     */
+    /** 지워도 되는 사진 — 이 실행에서 그 이름(DOC_ID 규칙이면 DOC_ID)을 쓰는 건이 모두 성공 · 변경 없음 · 더 최신 사진일 때만. */
     private List<InboundKey> doneKeys(List<ImageTarget> targets, List<ImageOutcome> outcomes) {
         VoiceProperties.InboundNaming naming = voiceProps.inbound().naming();
         Map<String, Boolean> ok = new LinkedHashMap<>();

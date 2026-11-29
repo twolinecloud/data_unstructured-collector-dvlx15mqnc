@@ -12,32 +12,20 @@ import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.Map;
 
-/**
- * WF9 작업 한 건 — ① 가린 문서 읽기 → ② 입력 규격 검사 → ③ 제논 WF9(Code Serving) → ④ 파싱 · 행 변환 → ⑤ 로그 컬렉터 통째 교체.
- *
- * <p><b>2026-11-27 텍스트 전용 전환</b> — 예전 ① 제논 음성 전처리({@code audio/process} · 원본 음성 multipart)와
- * ② 커넥터 {@code /api/v1/deid/speech-results}(토큰화 + 토큰→원문 사전)를 걷어냈다. 원본 음성이 외부망으로 나가지 않는다.
- * 문서는 배치가 전사 비식별 직후 스풀에 넣은 것({@link Wf9TextDocument})이고, 그 글은 본 배치 DEIDENT 단계에서
- * <b>비식별(마스킹)만</b> 했다 — 토큰화하지 않으므로 되돌릴 사전이 없고, WF9 결과의 '내용'(SIGNAL_CN)도 가린 그대로 적재한다.</p>
- *
- * <p>가린 문서 · WF9 답은 <b>이 호출의 메모리에만</b> 있다(로그에 남기지 않는다). 가린 문서는 스풀에 있다가 성공 · 포기 때 지운다.</p>
- *
- * <p><b>T1 폐기 상태</b> — ③ 의 제논 엔드포인트는 받은 것을 저장하지 않는다(비저장). 그래서 폐기 신호(콜백)가 오지 않으므로
- * 제논 실호출(REST)이 정상 응답을 줄 때마다 바로 그 배치(T1 · {@link Wf9Job#execId()})의 {@code PURGE_STS_CD} 를
- * 폐기 완료({@link LogCollectorClient#PURGE_SUCCESS})로, {@code PURGE_DTM} 을 응답 시각으로 적는다(PL 합의 2026-11-20 ·
- * 11-23 에 걷어냈다가 11-26 설계서 복원으로 되살림). 배치 상태 · T2~T5 는 그대로다. MOCK 은 제논에 보낸 것이 없어 적지 않는다.
- * 못 적어도 작업은 계속한다(경고만).</p>
- */
+/** WF9 작업 한 건 — ① 가린 문서 읽기 → ② 입력 규격 검사 → ③ 제논 WF9(Code Serving) → ④ 파싱 · 행 변환 → ⑤ 로그 컬렉터 통째 교체. */
 @Log4j2
 @Component
 public class RiskWf9Pipeline {
 
-    /**
-     * 한 건의 결과 — 집계만.
-     *
-     * @param purgeMarked T1 폐기 완료를 적었는지(제논 실호출 정상 응답 뒤 · 로그 컬렉터가 받았을 때). MOCK 이면 false
-     */
-    public record Outcome(int findings, int reviews, int inserted, int skipped, long elapsedMs, boolean purgeMarked) {}
+    /** 한 건의 결과 — 집계만. */
+    public record Outcome(
+            int findings,
+            int reviews,
+            int inserted,
+            int skipped,
+            long elapsedMs,
+            boolean purgeMarked   // T1 폐기 완료를 적었는지(제논 실호출 정상 응답 뒤 · 로그 컬렉터가 받았을 때)
+    ) {}
 
     private final GenonPortalClient portal;
     private final LogCollectorClient logCollector;
@@ -95,8 +83,7 @@ public class RiskWf9Pipeline {
         boolean purged = props.portalMode() == RiskWf9Properties.PortalMode.REST
                 && markPurged(job, "WF9");   // 가린 문서도 제논에 남지 않는다 — 폐기 일시를 이 응답 시각으로
 
-        // ④ {findings, reviews} → 행. 비식별(마스킹)만 했으므로 되돌릴 사전이 없다 — 내용은 받은 그대로(가린 채)
-        //    위험 분류는 받은 값 그대로 — 코드표로는 로그 컬렉터가 맞춘다
+        // ④ {findings, reviews} → 행.
         Wf9Signals.Parsed parsed = Wf9Signals.parse(om, answer);
         Wf9Signals.Rows rows = Wf9Signals.toRows(parsed, Map.of(), props.contentFields(), props.riskClassFields());
         if (rows.offSpec() > 0) {
@@ -120,10 +107,7 @@ public class RiskWf9Pipeline {
                 System.currentTimeMillis() - t0, purged);
     }
 
-    /**
-     * T1 폐기 완료 — 제논 비저장 엔드포인트가 정상 응답한 직후(폐기 신호를 기다리지 않는다 · PL 합의 2026-11-20).
-     * 폐기 일시는 KST 초까지. 못 적으면 경고만 — 결과 적재를 막지 않는다(다음 작업 · 재시도가 다시 적는다).
-     */
+    /** T1 폐기 완료 — 제논 비저장 엔드포인트가 정상 응답한 직후(폐기 신호를 기다리지 않는다 · PL 합의 2026-11-20). */
     private boolean markPurged(Wf9Job job, String what) {
         boolean ok = logCollector.updatePurge(job.execId(), LogCollectorClient.PURGE_SUCCESS,
                 LocalDateTime.now(Wf9Job.KST).withNano(0));

@@ -20,18 +20,7 @@ import org.springframework.web.client.RestTemplate;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * NPU STT 연동 — <b>운영 경로</b>.
- *
- * <p><b>API 사양이 아직 없다</b>(계획서 Q9). 업로드는 흔한 형태(multipart)를 가정했고,
- * 응답은 <b>Whisper 표준 JSON</b>({@code text} · {@code language} · {@code duration} ·
- * {@code segments[]})으로 읽는다 — 대부분의 오픈소스·상용 STT 가 그 스키마를 따르거나 변환을
- * 제공하므로, 실제 사양이 나와도 이 클래스의 {@link #parse} 만 고치면 된다.</p>
- *
- * <p><b>스트리밍으로 보낸다</b> — {@link FileSystemResource} 를 쓰면 RestTemplate 이 파일을
- * 통째로 메모리에 올리지 않는다. 접견 파일이 건당 5MB 수준이고 배치당 1,300건이라
- * 메모리에 올리기 시작하면 파드가 버티지 못한다.</p>
- */
+/** NPU STT 연동 — 운영 경로. */
 
 @Component
 @RequiredArgsConstructor
@@ -67,16 +56,7 @@ public class NpuSttClient implements SttClient {
         return parse(body, file.path().getFileName().toString());
     }
 
-    /**
-     * Whisper 표준 JSON 을 읽는다 — {@code text} · {@code language} · {@code duration} · {@code segments[]}.
-     *
-     * <p><b>없으면 없는 대로 받는다.</b> 구간을 주지 않는 엔진도 있고, 사양이 확정되기 전이라
-     * 필드 이름이 다를 수 있다. 하나라도 빠졌다고 건을 실패시키면 전사 자체는 멀쩡한데
-     * 배치가 깨진다 — 전문({@code text})만 있으면 처리한다.</p>
-     *
-     * <p>길이는 {@code duration}(실수, Whisper 표준)을 먼저 보고, 없으면 예전 가정이던
-     * {@code durationSec}(정수)로 떨어진다. 어느 쪽이 오든 받기 위한 폴백이다.</p>
-     */
+    /** Whisper 표준 JSON 을 읽는다 — {@code text} · {@code language} · {@code duration} · {@code segments[]}. */
     static SttResult parse(JsonNode body, String fileName) {
         String text = body.path("text").asText("");
         String language = body.hasNonNull("language") ? body.path("language").asText(null) : null;

@@ -8,12 +8,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 
-/**
- * 시뮬레이션용 <b>더미 수용자 사진</b>(JPEG) — 실제로 열리는 이미지다.
- *
- * <p>복호화가 맞았는지를 "이미지로 읽히는가" 로 확인하려면 더미도 진짜 이미지여야 한다. 글자는 그리지 않는다 —
- * 글꼴이 없는 컨테이너(slim JDK)에서 그리기가 실패할 수 있다. {@code seed} 로 색을 바꿔 파일마다 내용이 다르게 한다.</p>
- */
+/** 시뮬레이션용 더미 수용자 사진(JPEG) — 실제로 열리는 이미지다. */
 public final class SampleImage {
 
     public static final int WIDTH = 120;

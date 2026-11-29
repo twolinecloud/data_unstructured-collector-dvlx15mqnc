@@ -11,20 +11,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.LongAdder;
 
-/**
- * 건별 단계 시간 — <b>성능 시험이 도는 동안에만</b> 센다.
- *
- * <p>배치 코드에 넣는 것은 두 줄뿐이다 — {@code long m = meter.start();} 와 {@code meter.add(단계, m);}.
- * 꺼져 있으면 {@link #start()} 가 0 을 돌려주고 {@link #add} 는 아무것도 하지 않는다. 운영 배치에서는
- * 시계를 읽지도 않는다.</p>
- *
- * <p>평균 외에 <b>최댓값·에러 수·진행 중인 대기</b>를 둔다 — 임계 성능 시험(램프업)의 조기 종료가
- * "XVARM 확보 대기가 N초를 넘었다" · "STT 에러가 났다" 를 <b>단계가 끝나기 전에</b> 알아야 하기 때문이다.
- * 대기 중인 건은 아직 끝나지 않아 합계에 없으므로 {@link #start(PerfStage)} 로 따로 적어 둔다.</p>
- *
- * <p>워커가 여럿이어도 된다 — {@link LongAdder}·{@link ConcurrentHashMap} 으로 센다. 한 번에 한 성능 시험만
- * 돌므로(배치도 한 번에 하나) 전역 하나로 충분하다.</p>
- */
+/** 건별 단계 시간 — 성능 시험이 도는 동안에만 센다. */
 @Component
 public class PerfStageMeter {
 
@@ -48,14 +35,12 @@ public class PerfStageMeter {
     /** 지금 이 STT 워커가 처리 중인 건에 적힌 가상 시간 — {@link #beginItem()} ~ {@link #endItem()}. */
     private final ThreadLocal<long[]> itemVirtual = new ThreadLocal<>();
 
-    /**
-     * STT 워커가 처리한 한 건.
-     *
-     * @param readyMs   확보가 끝나 대기열에 들어간 시각(루프 시작 기준)
-     * @param serviceMs STT 워커가 실제로 쓴 시간(복호화 ~ 저장)
-     * @param virtualMs 고속 모드로 기다리지 않은 시간(STT)
-     */
-    public record PipelineItem(long readyMs, long serviceMs, long virtualMs) {}
+    /** STT 워커가 처리한 한 건. */
+    public record PipelineItem(
+            long readyMs,    // 확보가 끝나 대기열에 들어간 시각(루프 시작 기준)
+            long serviceMs,  // STT 워커가 실제로 쓴 시간(복호화 ~ 저장)
+            long virtualMs   // 고속 모드로 기다리지 않은 시간(STT)
+    ) {}
 
     /** 생산자-소비자 한 번의 기록 — 고속 모드 리포트가 이것으로 총 소요를 다시 짠다. */
     public record Pipeline(List<PipelineItem> items, long acquireSpanMs, long loopMs) {}

@@ -30,24 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * <b>비식별 실패 배치 만들기</b> — 어드민 배치 상세의 '실패 상태만 보기'(기본 체크)를 비정형 비식별화 단계에서 확인하려고 만든다(2026-11-05).
- *
- * <p>개발계 비정형 배치는 비식별 단계에서 실패하는 일이 없어, 상세 모달의 비식별화 목록이 늘 '실패 내역이 없습니다.' 였다.
- * 3번 탭 단계 장애 스위치(DEIDENT)로도 만들 수 있지만 그건 전역이라 켜 둔 동안 스케줄 배치까지 떨어진다. 여기서는
- * <b>더미 키에 비식별 표식(DF)을 박아</b> 그 건만 한 번 실패시킨다 — {@link E2eDummyService} 와 같은 방식(접견 DMY 원본을 10분 구간에 만들고
- * 그 구간만 실제 배치 · EXEC_ID UNS 로 돈다).</p>
- *
- * <ul>
- *   <li>결과: T1 PARTIAL(일부 실패) 또는 FAIL(전부 실패) · T2 DEIDENT 부분 성공/실패 · T4 표식 건 {@code PROC_STS_CD=FAIL · STEP_TYPE_CD=DEIDENT}.
- *       어드민 목록은 T4 를 T5 비식별 결과로 덮어 보여주는데 실패 건은 T5 가 없어 T4 의 FAIL 이 그대로 뜬다</li>
- *   <li>표식은 한 번만 실패한다 — 어드민 [긴급 재처리]가 같은 배치를 다시 열면 보존된 전사로 비식별부터 다시 해 성공한다</li>
- *   <li>정리(기본): 이 API 가 이전에 만든 배치를 지운다(커넥터 장부에 남은 건 먼저 보내 마감). 다른 배치는 건드리지 않는다</li>
- *   <li><b>잔존 주입</b>({@code residual} · 2026-11-26): 표식 없는 건 중 앞에서부터 N건의 MOCK 전사에 가상 번호를 한글로 읽은 줄을 넣는다
- *       ({@link ResidualInjection}). 커넥터가 비식별 뒤 잔존으로 보고 격리한다 — T5 FAIL · RECONCILE · T4 {@code [RECONCILE] [DEIDENT]} · 전송 제외.
- *       DF 와 달리 재처리해도 다시 격리된다. 비식별이 MOCK 이면 커넥터를 안 거쳐 격리가 안 되므로 거절한다</li>
- * </ul>
- */
+/** 비식별 실패 배치 만들기 — 어드민 배치 상세의 '실패 상태만 보기'(기본 체크)를 비정형 비식별화 단계에서 확인하려고 만든다(2026-11-05). */
 @Log4j2
 @Service
 @RequiredArgsConstructor
@@ -61,13 +44,14 @@ public class DeidentFailSimService {
     static final int DEFAULT_COUNT = 3;
     static final int DEFAULT_FAIL = 2;
 
-    /**
-     * 요청 — 총 건수 · 그중 비식별 실패(DF) 건수 · 이전 묶음 정리 여부 · 잔존 주입(격리) 건수 · 스케줄 실행으로 남길지.
-     *
-     * @param scheduled true 면 T1 실행 유형을 SCHEDULED 로 남긴다 — 어드민 '확인 필요' 가 "긴급 재처리 …" 가 아니라
-     *                  정기 배치처럼 "배치 부분 성공 / 배치 실패" 로 띄운다. 비우면 MANUAL(지금까지와 같음)
-     */
-    public record Request(Integer count, Integer deidentFail, Boolean cleanup, Integer residual, Boolean scheduled) {
+    /** 요청 — 총 건수 · 그중 비식별 실패(DF) 건수 · 이전 묶음 정리 여부 · 잔존 주입(격리) 건수 · 스케줄 실행으로 남길지. */
+    public record Request(
+            Integer count,
+            Integer deidentFail,
+            Boolean cleanup,
+            Integer residual,
+            Boolean scheduled     // true 면 T1 실행 유형을 SCHEDULED 로 남긴다
+    ) {
         public Request(Integer count, Integer deidentFail, Boolean cleanup, Integer residual) {
             this(count, deidentFail, cleanup, residual, null);
         }

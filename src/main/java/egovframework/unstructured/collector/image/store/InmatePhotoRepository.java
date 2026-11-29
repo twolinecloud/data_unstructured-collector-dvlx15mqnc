@@ -20,24 +20,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
-/**
- * 수용자 사진 매핑({@code kcais.TB_SRC_INMATE_PHOTO} · PK {@code CORR_NO}) — Admin DB.
- *
- * <p><b>멱등(Idempotent) UPSERT</b> — 배치를 몇 번 다시 돌려도 키 중복 오류 없이 "있으면 갱신 · 없으면 넣기" 다.</p>
- * <ul>
- *   <li><b>PostgreSQL</b>(개발계·운영) — {@code INSERT … ON CONFLICT (corr_no) DO UPDATE … WHERE 기존 순번 <= 새 순번
- *       RETURNING (xmax = 0)} 한 문장. 원자적이라 두 워커·두 배치가 같은 수용자를 동시에 써도 키 중복이 나지 않고,
- *       돌아온 값으로 신규(INSERT)·갱신(UPDATE)을, 행이 안 돌아오면 옛 사진(STALE)을 가린다</li>
- *   <li><b>H2</b>(로컬·테스트) — {@code ON CONFLICT DO UPDATE} 가 없어 행 잠금({@code SELECT … FOR UPDATE}) 후 INSERT/UPDATE.
- *       처음 들어오는 수용자를 두 워커가 동시에 INSERT 하면 한쪽이 키 중복 — 그쪽은 갱신 경로로 한 번 더 한다</li>
- *   <li>늦게 도착한 <b>옛 사진</b>(IMAGE_SN 이 더 작은 것)은 덮지 않는다 — {@link MapResult#STALE}.
- *       갱신은 경로·크기·형식·처리일시·수정일시({@code mod_dtm})를 바꾸고 등록일시({@code reg_dtm})는 남긴다</li>
- *   <li>정형 수집기가 다시 쓰는 {@code TB_SRC_INMATE_BS} 가 아니라 <b>수용자당 한 행</b>인 별도 테이블에 쓴다(배치 순서 꼬임 방지)</li>
- * </ul>
- *
- * <p><b>트랜잭션 경계</b>: 매핑 한 건(UPSERT · 선택적 PHOTO_REF 갱신)만 감싼다 — {@link AdminDb#inTx} 가 돌아오면 커밋(또는
- * 롤백)과 커넥션 반납이 끝나 있다. 파일 I/O 는 호출자가 트랜잭션 밖에서 끝낸 뒤 부른다.</p>
- */
+/** 수용자 사진 매핑({@code kcais.TB_SRC_INMATE_PHOTO} · PK {@code CORR_NO}) — Admin DB. */
 @Log4j2
 @Repository
 @RequiredArgsConstructor
@@ -49,10 +32,7 @@ public class InmatePhotoRepository {
     public record PhotoRow(String corrNo, int imageSn, String imageCmmnFileId, String docId, String fileKey,
                            String photoPath, long fileSize, String fileExt, String execId) {}
 
-    /**
-     * 이미 매핑된 사진 — 변경이 없으면 다시 받지 않는다. 변경 판단은 (순번, DOC_ID) 다(2026-11-28 XVARM 제거 1단계 — FILEKEY 는
-     * XVARM 조인을 빼면 없다). {@code fileKey} 는 기록용으로만 남는다.
-     */
+    /** 이미 매핑된 사진 — 변경이 없으면 다시 받지 않는다. */
     public record Mapped(String corrNo, int imageSn, String docId, String fileKey, String photoPath) {}
 
     private final AdminDb db;
@@ -66,21 +46,12 @@ public class InmatePhotoRepository {
         return db.table(AdminDb.INMATE_TABLE);
     }
 
-    /**
-     * 매핑을 넣거나 갱신한다 — 한 트랜잭션.
-     *
-     * @return INSERTED · UPDATED · STALE(더 최신 사진이 이미 매핑돼 있어 손대지 않음)
-     */
+    /** 매핑을 넣거나 갱신한다 — 한 트랜잭션. */
     public MapResult upsert(PhotoRow r) {
         return upsert(r, null);
     }
 
-    /**
-     * 매핑을 넣거나 갱신한다 — 한 트랜잭션.
-     *
-     * @param beforeCommit 같은 트랜잭션에서 UPSERT 뒤 · 커밋 전에 부른다. 여기서 던지면 매핑이 롤백된다
-     *                     (6번 탭 실패 주입 — 'DB 매핑' 실패의 롤백 · 커넥션 반납을 실제로 확인한다). 보통은 null
-     */
+    /** 매핑을 넣거나 갱신한다 — 한 트랜잭션. */
     public MapResult upsert(PhotoRow r, Runnable beforeCommit) {
         try {
             return db.inTx(() -> upsertInTx(r, beforeCommit));
@@ -156,10 +127,7 @@ public class InmatePhotoRepository {
         return result;
     }
 
-    /**
-     * PostgreSQL — 한 문장 UPSERT. {@code xmax = 0} 이면 이 문장이 새로 넣은 행, 아니면 기존 행을 갱신한 것이다.
-     * 기존 순번이 더 크면 {@code WHERE} 가 막아 행이 돌아오지 않는다 — STALE.
-     */
+    /** PostgreSQL — 한 문장 UPSERT. */
     private MapResult upsertOnConflict(PhotoRow r) {
         Timestamp now = Timestamp.valueOf(LocalDateTime.now().withNano(0));
         List<Boolean> inserted = db.jdbc().query("INSERT INTO " + photo() + " AS p"
@@ -246,14 +214,7 @@ public class InmatePhotoRepository {
         return rows.isEmpty() ? Map.of() : lower(rows.get(0));
     }
 
-    /**
-     * {@code TB_SRC_INMATE_BS.PHOTO_REF} 일괄 반영 — 매핑 테이블의 저장 경로로. 값이 다른 행만 바꾼다.
-     *
-     * <p>표준 SQL(상관 서브쿼리)이라 PostgreSQL·H2 둘 다 돈다. {@code MOD_DTM} 은 건드리지 않는다 — 정형 수집기의
-     * 증분 기준일 수 있다. 정형 수집기가 PHOTO_REF 를 비우며 다시 썼다면 이것을 다시 돌리면 된다.</p>
-     *
-     * @return 바뀐 수용자 수
-     */
+    /** {@code TB_SRC_INMATE_BS.PHOTO_REF} 일괄 반영 — 매핑 테이블의 저장 경로로. */
     public int syncPhotoRef() {
         return db.inTx(() -> db.jdbc().update("UPDATE " + inmate() + " b SET photo_ref ="
                 + " (SELECT p.photo_path FROM " + photo() + " p WHERE p.corr_no = b.corr_no)"

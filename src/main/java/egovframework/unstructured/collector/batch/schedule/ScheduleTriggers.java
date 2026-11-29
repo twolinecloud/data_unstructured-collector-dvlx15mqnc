@@ -8,25 +8,13 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 
-/**
- * 스케줄 설정({@code execSchedTypeCd + schedVal})을 Spring {@link Trigger} 로 바꾼다 — data-collector {@code ScheduleTriggers} 와 같은 규칙.
- *
- * <ul>
- *   <li>{@code FIXED_TIME} + {@code "02:00"} → 매일 02시 크론 {@code "0 0 2 * * *"}({@link #of})</li>
- *   <li>{@code INTERVAL_BASED} + {@code "00:30"} → 30분 주기({@link #period}). 트리거로 만들지 않는다 — 스케줄러가 '반영 즉시 1회 +
- *       끝난 시각 + 주기' 로 한 번짜리 예약을 이어 건다({@code UnstructuredBatchScheduler}, 2026-10-08)</li>
- * </ul>
- */
+/** 스케줄 설정({@code execSchedTypeCd + schedVal})을 Spring {@link Trigger} 로 바꾼다 — data-collector {@code ScheduleTriggers} 와 같은 규칙. */
 public final class ScheduleTriggers {
 
     private ScheduleTriggers() {
     }
 
-    /**
-     * 정기 실행 트리거 — {@code FIXED_TIME} 만. 주기 실행은 {@link #period} 로 주기만 구한다.
-     *
-     * @throws IllegalArgumentException 정기 실행이 아닌 유형 · 형식 오류
-     */
+    /** 정기 실행 트리거 — {@code FIXED_TIME} 만. */
     public static Trigger of(String execSchedTypeCd, String schedVal, ZoneId zone) {
         if (BatchSchedule.FIXED_TIME.equals(execSchedTypeCd)) {
             return new CronTrigger(cronExpr(schedVal), zone);
@@ -53,12 +41,7 @@ public final class ScheduleTriggers {
         return p;
     }
 
-    /**
-     * 다음 실행 예정 시각 — 상태 화면용.
-     *
-     * @param anchor INTERVAL_BASED 의 기준(마지막 발화, 없으면 등록 시각). FIXED_TIME 은 쓰지 않는다
-     * @return 계산할 수 없으면 null
-     */
+    /** 다음 실행 예정 시각 — 상태 화면용. */
     public static LocalDateTime nextRun(BatchSchedule s, LocalDateTime now, LocalDateTime anchor) {
         if (s == null || !s.isActive()) {
             return null;

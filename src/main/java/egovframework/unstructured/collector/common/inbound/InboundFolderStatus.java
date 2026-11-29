@@ -14,16 +14,7 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/**
- * 동기화 폴더 상태 한 장(XVARM 제거 2-6 · 계획서 2.3.5 '상태 API 의 broker 칸은 inbound 로') — 상태 API · 헬스 배지가 쓴다.
- *
- * <p>담는 것: 폴더 · 읽기 가능 여부(못 읽으면 사유) · 파일 수 · 크기 합 · 날짜 폴더 수 · 최근 날짜 폴더 · 가장 오래된 파일 나이.
- * <b>파일 이름은 내보내지 않는다</b>(DOC_ID 도 — 화면 · 로그로 나가지 않게).</p>
- *
- * <p>보는 범위는 정리기({@link InboundCleaner})와 같다 — 루트의 파일과 날짜 폴더({@code YYYYMMDD}) 바로 아래 파일.
- * 그 밖의 하위 폴더 · 링크는 세지 않는다. 부를 때마다 폴더를 한 번 훑는다(상태 조회는 화면 동작 때만 — 주기 호출 없음).
- * 쓰는 중 · 숨김 이름도 센다 — 폴더에 무엇이 쌓였는지 보려는 것이다.</p>
- */
+/** 동기화 폴더 상태 한 장(XVARM 제거 2-6 · 계획서 2.3.5 '상태 API 의 broker 칸은 inbound 로') — 상태 API · 헬스 배지가 쓴다. */
 public final class InboundFolderStatus {
 
     private InboundFolderStatus() {

@@ -10,13 +10,7 @@ import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import java.util.Map;
 
-/**
- * 업로드 한도 초과를 413 JSON 으로 — <b>컨트롤러 안의 {@code @ExceptionHandler} 로는 못 잡는다.</b>
- *
- * <p>multipart 는 디스패처가 핸들러를 고르기 전에 풀기 때문에 한도 초과가 컨트롤러에 닿지 않고, 그대로 두면
- * 500 HTML 오류 페이지가 나간다. 화면(시뮬레이터 9 · 11번 탭)이 사유를 보여 줄 수 있게 여기서 바꾼다.
- * 한도는 {@code spring.servlet.multipart.max-file-size}(기본 25MB).</p>
- */
+/** 업로드 한도 초과를 413 JSON 으로 — 컨트롤러 안의 {@code @ExceptionHandler} 로는 못 잡는다. */
 @Log4j2
 @RestControllerAdvice
 public class UploadLimitAdvice {

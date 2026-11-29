@@ -15,17 +15,7 @@ import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * PCM WAV 다루기 — <b>인코더 없이</b> 길게 이어 붙이고(시험 음원) 조각 한도({@code genon.stt.chunk-max-sec}) 아래로 나눈다(제논 분할 전사).
- *
- * <p>파드에 ffmpeg 가 없다. 그래서 다루는 것은 <b>PCM 16bit WAV</b> 하나다 — 표본을 그대로 복사하면 되므로 자르는 자리만
- * 정하면 된다. MP3 · M4A 는 프레임 · 상자 구조를 다시 짜야 하므로 나누지 않는다(제논으로 보내기 전 사전 검증이 막는다).</p>
- *
- * <p><b>나누는 규칙</b>({@link #plan}) — 조각 수는 한도로 덮을 수 있는 가장 적은 수({@code ceil(전체 ÷ 한도)})이고, 길이는 고르게 나눈다
- * (11-19판 기본 한도 1800초: 30분 → 하나 · 65분 → 1300초 × 3 / 옛 한도 600초 때는 20분 → 600초 × 2 · 30분 → 600초 × 3).
- * 경계는 고른 자리 ±{@code searchSec} 안에서 <b>가장 조용한 20ms</b>로 옮긴다 — 말 한가운데를 자르면 앞뒤 조각이 같은 낱말을 반씩 듣는다.
- * 어떤 조각도 한도를 넘지 않게 옮길 수 있는 폭만 쓴다(옛 한도로 30분을 600초 셋으로 나누면 옮길 폭이 없었다).</p>
- */
+/** PCM WAV 다루기 — 인코더 없이 길게 이어 붙이고(시험 음원) 조각 한도({@code genon.stt.chunk-max-sec}) 아래로 나눈다(제논 분할 전사). */
 public final class PcmWav {
 
     /** 경계를 고르는 창 — 20ms. 16kHz 모노면 320 표본. */
@@ -34,13 +24,14 @@ public final class PcmWav {
     private PcmWav() {
     }
 
-    /**
-     * WAV 머리 — data 청크의 자리와 길이까지.
-     *
-     * @param dataOffset data 청크 본문이 시작하는 바이트
-     * @param dataLen    data 청크 바이트 수(파일이 잘렸으면 실제로 있는 만큼)
-     */
-    public record Info(int rate, int channels, int bits, long dataOffset, long dataLen) {
+    /** WAV 머리 — data 청크의 자리와 길이까지. */
+    public record Info(
+            int rate,
+            int channels,
+            int bits,
+            long dataOffset,  // data 청크 본문이 시작하는 바이트
+            long dataLen      // data 청크 바이트 수(파일이 잘렸으면 실제로 있는 만큼)
+    ) {
 
         /** 표본 하나(모든 채널)의 바이트 수. */
         public int blockAlign() {
@@ -56,12 +47,14 @@ public final class PcmWav {
         }
     }
 
-    /**
-     * 조각 하나 — data 청크 안의 바이트 구간 {@code [from, to)}.
-     *
-     * @param index 0 부터
-     */
-    public record Piece(int index, long from, long to, double startSec, double endSec) {
+    /** 조각 하나 — data 청크 안의 바이트 구간 {@code [from, to)}. */
+    public record Piece(
+            int index,        // 0 부터
+            long from,
+            long to,
+            double startSec,
+            double endSec
+    ) {
 
         public double durationSec() {
             return endSec - startSec;
@@ -70,11 +63,7 @@ public final class PcmWav {
 
     // ------------------------------------------------------------------ 읽기
 
-    /**
-     * 머리를 읽는다 — RIFF 청크를 따라가며 fmt · data 를 찾는다(fmt 가 18바이트이거나 LIST 가 끼어 있어도 된다).
-     *
-     * @throws IllegalArgumentException PCM 16bit WAV 가 아니다
-     */
+    /** 머리를 읽는다 — RIFF 청크를 따라가며 fmt · data 를 찾는다(fmt 가 18바이트이거나 LIST 가 끼어 있어도 된다). */
     public static Info read(Path file) throws IOException {
         try (SeekableByteChannel ch = Files.newByteChannel(file)) {
             long size = ch.size();
@@ -122,12 +111,7 @@ public final class PcmWav {
 
     // ------------------------------------------------------------------ 이어 붙이기
 
-    /**
-     * 원본 WAV 의 표본을 처음부터 되풀이해 {@code seconds} 길이의 WAV 를 만든다 — 시험 음원(합성 낭독 22초 → 20초 ~ 30분).
-     * 형식(표본 수 · 채널 · 16bit)은 원본 그대로다. 흘려 쓰므로 30분(약 55MiB)도 메모리에 올리지 않는다.
-     *
-     * @return 만든 파일의 머리
-     */
+    /** 원본 WAV 의 표본을 처음부터 되풀이해 {@code seconds} 길이의 WAV 를 만든다 — 시험 음원(합성 낭독 22초 → 20초 ~ 30분). */
     public static Info tile(InputStream sourceWav, Path out, double seconds) throws IOException {
         if (!(seconds > 0)) {
             throw new IllegalArgumentException("길이는 0초보다 길어야 한다: " + seconds);
@@ -162,12 +146,7 @@ public final class PcmWav {
 
     // ------------------------------------------------------------------ 나누기
 
-    /**
-     * 나눌 자리를 정한다(파일은 만들지 않는다). {@code maxSec} 이하면 조각 하나다.
-     *
-     * @param maxSec    조각 하나의 상한({@code genon.stt.chunk-max-sec} · 11-19판 기본 1800초 · 옛 600초). 어떤 조각도 넘지 않는다
-     * @param searchSec 경계를 고른 자리에서 앞뒤로 옮겨 볼 폭 — 이 안에서 가장 조용한 20ms 를 고른다
-     */
+    /** 나눌 자리를 정한다(파일은 만들지 않는다). */
     public static List<Piece> plan(Path file, Info info, double maxSec, double searchSec) throws IOException {
         long align = info.blockAlign();
         long bps = info.bytesPerSec();
@@ -197,10 +176,7 @@ public final class PcmWav {
         return out;
     }
 
-    /**
-     * 조각 하나를 둘로 — 가운데 ±{@code searchSec}(조각 길이의 1/4 이하) 안 가장 조용한 20ms 에서.
-     * 제논이 길이 한도로 거절한 조각을 다시 보낼 때 쓴다.
-     */
+    /** 조각 하나를 둘로 — 가운데 ±{@code searchSec}(조각 길이의 1/4 이하) 안 가장 조용한 20ms 에서. */
     public static List<Piece> halve(Path file, Info info, Piece p, double searchSec) throws IOException {
         long align = info.blockAlign();
         long len = p.to() - p.from();

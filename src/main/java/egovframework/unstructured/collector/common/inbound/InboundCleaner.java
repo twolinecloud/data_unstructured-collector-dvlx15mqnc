@@ -26,24 +26,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-/**
- * 동기화 폴더 정리(2-5 · 계획서 2.3.3 '지우는 때') — 배치 끝에 한 번 부른다. 확보 단계는 읽기만 하고, 지우는 일은 여기서만 한다.
- *
- * <ol>
- *   <li><b>끝난 건</b> — 호출자가 고른 건(그 DOC_ID 를 쓰는 건이 이 배치에서 모두 성공 · 변경 없음 · 이미 처리됨)의 파일을 폴더 목록에서
- *       이름으로 찾아 <b>그 이름의 파일을 모두</b>(다른 날짜 폴더 사본 포함) 지운다. 실패 · 중단 건은 호출자가 넘기지 않는다 — 남아야
- *       재처리가 다시 읽는다</li>
- *   <li><b>보관 기간 청소</b>({@code retention-days} · R3) — 대상 밖 · 실패로 남은 파일 · 쓰다 만 임시 이름 · 지난 끝 표식을 치운다.
- *       날짜 폴더 안의 파일은 <b>폴더 날짜와 수정 시각이 둘 다</b> 보관 기간을 넘겨야 지운다 — 보라미가 수정 시각을 원본대로 두거나
- *       날짜 폴더가 업무 날짜여도(Q-a) 막 넣은 파일을 지우지 않게 한다. 루트의 파일은 수정 시각으로만 본다. 비게 된 지난 날짜 폴더도
- *       지운다. 날짜 이름이 아닌 하위 폴더 · 링크는 건드리지 않는다</li>
- * </ol>
- *
- * <p>{@code delete-after=NEVER}(시험 · 실데이터)면 아무것도 지우지 않는다. 삭제 실패는 경고만 남긴다 — 성공한 건을 실패로 뒤집지 않고,
- * 다음 배치 정리가 다시 한다. 로그에는 개수만 남긴다(파일 이름은 지우지 못한 파일의 경고에만).</p>
- *
- * <p>이름은 모두 폴더 목록에서 얻는다 — {@code Files.exists} 로 묻지 않는다({@link InboundLocator}).</p>
- */
+/** 동기화 폴더 정리(2-5 · 계획서 2.3.3 '지우는 때') — 배치 끝에 한 번 부른다. */
 @Log4j2
 public class InboundCleaner {
 
@@ -70,7 +53,14 @@ public class InboundCleaner {
      * @param purgedDirs   비게 되어 지운 지난 날짜 폴더 수
      * @param note         정리를 하지 않았거나 일부를 못 한 사유 — {@code delete-after=NEVER} · 폴더를 못 읽음. 없으면 null
      */
-    public record Report(int deleted, int deleteFailed, int purged, int purgeFailed, int purgedDirs, String note) {
+    public record Report(
+            int deleted,       // 끝난 건의 파일을 지운 수(다른 날짜 폴더 사본 포함)
+            int deleteFailed,  // 끝난 건의 파일을 지우지 못한 수
+            int purged,        // 보관 기간 청소로 지운 파일 수
+            int purgeFailed,   // 보관 기간 청소에서 지우지 못한 수
+            int purgedDirs,    // 비게 되어 지운 지난 날짜 폴더 수
+            String note        // 정리를 하지 않았거나 일부를 못 한 사유 — {@code delete-after=NEVER} · 폴더를 못 읽음
+    ) {
 
         /** 정리할 것이 없다 — 브로커 방식(받은 사본은 건마다 지운다). */
         public static Report none() {
@@ -131,11 +121,7 @@ public class InboundCleaner {
         return r;
     }
 
-    /**
-     * 보관 기간 청소 — 루트의 오래된 파일 · 지난 날짜 폴더의 오래된 파일 · 비게 된 지난 날짜 폴더.
-     *
-     * @return 못 한 사유(폴더를 못 읽음). 했으면 null
-     */
+    /** 보관 기간 청소 — 루트의 오래된 파일 · 지난 날짜 폴더의 오래된 파일 · 비게 된 지난 날짜 폴더. */
     private String purge(InboundKind kind, Counter c) {
         int days = props.inbound().retentionDays();
         if (days <= 0) {

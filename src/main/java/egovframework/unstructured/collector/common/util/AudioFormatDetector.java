@@ -6,13 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
 
-/**
- * 오디오 포맷 판별 — <b>파일명을 믿지 않는다</b>.
- *
- * <p>표준 A 의 수신 파일 명명 규칙은 확장자가 {@code .DAT} 다. ESB 를 거쳐 온 파일은
- * 원본이 m4a 였는지 wav 였는지 이름만 봐서는 알 수 없다. 그래서 <b>매직 넘버</b>를 먼저 보고,
- * 실패하면 DB 메타의 원본 파일명으로 되짚는다.</p>
- */
+/** 오디오 포맷 판별 — 파일명을 믿지 않는다. */
 public final class AudioFormatDetector {
 
     public static final String UNKNOWN = "unknown";
@@ -20,12 +14,7 @@ public final class AudioFormatDetector {
     private AudioFormatDetector() {
     }
 
-    /**
-     * 파일 앞부분을 읽어 포맷을 정한다.
-     *
-     * @param file        검사할 파일
-     * @param srcFileName DB 메타의 원본 파일명(매직 넘버로 못 가릴 때 쓰는 보조 근거). null 허용
-     */
+    /** 파일 앞부분을 읽어 포맷을 정한다. */
     public static String detect(Path file, String srcFileName) throws IOException {
         byte[] head = readHead(file, 16);
         String byMagic = byMagic(head);

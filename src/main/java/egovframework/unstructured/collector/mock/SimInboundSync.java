@@ -55,29 +55,7 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
-/**
- * <b>보라미 동기화 흉내</b> — 시뮬레이션 · 더미 데이터에 맞춰 동기화 폴더에 파일을 넣는다(XVARM 제거 2-7 · 개발계 · 로컬 전용).
- *
- * <p>동기화 방식({@code voice.acquire.mode=SYNCED})에서는 보라미 배치가 접견 녹음 · 수용자 사진을 전용 폴더에 미리 넣어 주고,
- * 우리는 DB 조회 결과(DOC_ID)로 폴더를 대조해 집는다. 시뮬레이터 · 더미 데이터는 보라미가 모르는 가상 행이라 아무도 파일을 넣어
- * 주지 않는다 — 그대로 돌리면 전건 '동기화 폴더에 파일이 없다'로 끝난다. 그래서 보라미가 할 일을 여기서 흉내 낸다.</p>
- *
- * <ul>
- *   <li><b>언제</b>: 데이터를 만든 직후 자동({@link SimSeededEvent} · {@code voice.sim.inbound-sync-auto=true} 기본) ·
- *       화면 [보라미 동기화 흉내] ({@code POST /api/v1/mock/inbound-sync})</li>
- *   <li><b>누구 것</b>: 가상 행만 — 접견 키 {@code SIM-MEET-} · {@code DMY-MEET-} · 사진 교정번호 {@code SIMIMG} · {@code DMYIMG}.
- *       개발계 보라미가 실제로 넣을 파일 자리에 가짜를 만들지 않는다</li>
- *   <li><b>무엇을</b>: 이름 규칙대로({@code {DOC_ID}.{확장자}} · ORIGINAL 이면 원본명). 같은 이름이 이미 있으면 그 자리에 덮어쓰고
- *       (같은 DOC_ID 를 다시 만든 시드 — 지난 파일이 남아 있으면 해시가 어긋난다), 없으면 오늘 날짜 폴더(KST · 날짜 폴더를 안 쓰면 루트)에.
- *       본문은 브로커 Mock 과 같은 더미(접견 무음 WAV · 사진 교정번호 샘플)라 SIM 검증 · 복호화가 그대로 통한다.
- *       이미 처리된 접견은 넣지 않는다(배치도 받지 않는다)</li>
- *   <li><b>쓰는 법</b>: 임시 이름(점으로 시작 · {@code .part})으로 쓰고 바꿔 끼운다 — 대조가 반쯤 쓴 파일을 보지 않게</li>
- *   <li><b>장애 흉내</b>({@link Faults}): 없음 · 크기 0 · 쓰는 중 이름 · 같은 이름 둘 — 종류마다 앞에서부터 차례로 고른다.
- *       {@code fixAfterSec} 이 있으면 그 시간 뒤에 바로잡는다(늦은 도착 · 쓰기 끝남) — 대조가 예산 안에서 다시 보는지 확인한다</li>
- * </ul>
- *
- * <p>결과 · 상태에는 건수만 싣는다(DOC_ID · 파일 이름 없이 — 폴더 상태 {@code InboundFolderStatus} 와 같은 원칙).</p>
- */
+/** 보라미 동기화 흉내 — 시뮬레이션 · 더미 데이터에 맞춰 동기화 폴더에 파일을 넣는다(XVARM 제거 2-7 · 개발계 · 로컬 전용). */
 @Log4j2
 @Component
 @Profile({"dev", "local"})
@@ -139,25 +117,29 @@ public class SimInboundSync {
      * @param target      용도 — 시뮬레이터(접견 {@code SIM-MEET-} · 사진 {@code SIMIMG}) · 대시보드({@code DMY-MEET-} · {@code DMYIMG}). 비우면 둘 다
      * @param faults      장애 흉내 — 비우면 없음
      */
-    public record Request(Set<InboundKind> kinds, LocalDateTime from, LocalDateTime to, Integer days, Integer limit,
-                          DummyTarget target, Faults faults) {
+    public record Request(
+            Set<InboundKind> kinds,  // 넣을 종류 — 비우면 접견 · 사진 둘 다
+            LocalDateTime from,      // 접견 구간(포함) — 비우면 {@code days} 일 전 00:00
+            LocalDateTime to,        // 접견 구간(제외) — 비우면 지금 + 1분
+            Integer days,            // {@code from} 이 없을 때 며칠 전 00:00 부터(0~31 · 기본 1 = 어제 00:00)
+            Integer limit,           // 종류마다 최대 건수(1~{@value #HARD_LIMIT} · 기본 {@code voice.batch.max-files-per-run})
+            DummyTarget target,      // 용도 — 시뮬레이터(접견 {@code SIM-MEET-} · 사진 {@code SIMIMG}) · 대시보드({@code DMY-MEET-} · {@code DMYIMG})
+            Faults faults            // 장애 흉내 — 비우면 없음
+    ) {
 
         public static Request all() {
             return new Request(null, null, null, null, null, null, null);
         }
     }
 
-    /**
-     * 장애 흉내 — 종류마다 대상 앞에서부터 차례로 고른다(한 건에 하나만): 없음 → 크기 0 → 쓰는 중 이름 → 같은 이름 둘.
-     *
-     * @param missing     넣지 않는다(같은 이름이 남아 있으면 치운다) → '동기화 폴더에 파일이 없다'(예산 끝까지 기다린 뒤)
-     * @param zeroByte    크기 0 으로 둔다 → '쓰기 안 끝남'(예산 끝까지)
-     * @param tempName    쓰는 중 이름({@code 이름.part})으로 둔다 → 대조는 없는 것으로 본다
-     * @param ambiguous   같은 폴더에 같은 이름(확장자만 다름)을 하나 더 → '같은 이름 둘 이상'(기다리지 않는다 · DOC_ID 규칙만)
-     * @param fixAfterSec 이 시간(초) 뒤에 바로잡는다 — 없음 → 넣기(늦은 도착) · 크기 0 → 채우기 · 쓰는 중 → 이름 바꾸기.
-     *                    0 · 비움 = 그대로 둔다. 같은 이름 둘은 바로잡지 않는다(대조가 기다리지 않는다)
-     */
-    public record Faults(Integer missing, Integer zeroByte, Integer tempName, Integer ambiguous, Integer fixAfterSec) {
+    /** 장애 흉내 — 종류마다 대상 앞에서부터 차례로 고른다(한 건에 하나만): 없음 → 크기 0 → 쓰는 중 이름 → 같은 이름 둘. */
+    public record Faults(
+            Integer missing,      // 넣지 않는다(같은 이름이 남아 있으면 치운다) → '동기화 폴더에 파일이 없다'(예산 끝까지 기다린 뒤)
+            Integer zeroByte,     // 크기 0 으로 둔다 → '쓰기 안 끝남'(예산 끝까지)
+            Integer tempName,     // 쓰는 중 이름({@code 이름.part})으로 둔다 → 대조는 없는 것으로 본다
+            Integer ambiguous,    // 같은 폴더에 같은 이름(확장자만 다름)을 하나 더 → '같은 이름 둘 이상'(기다리지 않는다 · DOC_ID 규칙만)
+            Integer fixAfterSec   // 이 시간(초) 뒤에 바로잡는다 — 없음 → 넣기(늦은 도착) · 크기 0 → 채우기 · 쓰는 중 → 이름 바꾸기
+    ) {
 
         public static Faults none() {
             return new Faults(0, 0, 0, 0, 0);
@@ -230,12 +212,7 @@ public class SimInboundSync {
         }
     }
 
-    /**
-     * 흉내 낸다 — 종류마다 대상을 고르고 동기화 폴더에 넣는다.
-     *
-     * @param trigger 누가 불렀나(로그 · 상태) — {@code MANUAL} · {@code AUTO:SIM_SEED} …
-     * @throws IllegalArgumentException 구간이 비었다
-     */
+    /** 흉내 낸다 — 종류마다 대상을 고르고 동기화 폴더에 넣는다. */
     public Map<String, Object> sync(Request req, String trigger) {
         Request r = req == null ? Request.all() : req;
         Map<String, Object> out = new LinkedHashMap<>();
@@ -316,16 +293,7 @@ public class SimInboundSync {
         return m;
     }
 
-    /**
-     * 지운 가상 행의 동기화 파일을 치운다 — 더미 보존 기간 정리 · 초기화가 부른다.
-     *
-     * <p>행만 지우면 흉내가 넣어 둔 파일이 대상 밖 파일로 남고, 배치 끝 정리(대상 건만)와 보관 기간 청소(7일)를 기다려야 한다.
-     * 가상 건만({@link #synthetic}) · 지금 이름 규칙으로 찾는다 · 날짜 폴더 어디에 있든 이름이 같으면 지운다.
-     * 모드와 상관없이 폴더가 있으면 본다(브로커 방식으로 되돌린 뒤 남은 파일도 치운다).</p>
-     *
-     * @param keys 지운 행의 파일 키 — 가상 건이 아니면 건너뛴다
-     * @return 종류별 지운 파일 수({@code meet} · {@code photo}) · 실패면 {@code error}
-     */
+    /** 지운 가상 행의 동기화 파일을 치운다 — 더미 보존 기간 정리 · 초기화가 부른다. */
     public Map<String, Object> removePlaced(Collection<InboundKey> keys) {
         Map<String, Object> out = new LinkedHashMap<>();
         if (keys == null || keys.isEmpty()) {
@@ -449,12 +417,7 @@ public class SimInboundSync {
         return items;
     }
 
-    /**
-     * 사진 — 수용자별 최신({@code IMAGE_SE_CD} 중 순번 최대) 한 장의 공통파일. 가상 접두만.
-     *
-     * <p>배치의 조회({@code ImageSourceService})를 부르지 않는다 — 그 조회는 화면 '실행 기록'에 줄을 남긴다. 가상 행만 보므로
-     * 현재 수용자 조건(수용자기본)도 필요 없다(가상 교정번호는 수용자기본에 없다).</p>
-     */
+    /** 사진 — 수용자별 최신({@code IMAGE_SE_CD} 중 순번 최대) 한 장의 공통파일. */
     private List<Item> photoItems(List<String> prefixes, int limit, Map<String, Object> m) {
         InboundNaming naming = props.inbound().naming();
         String encYes = props.source().flag().encrypted();
@@ -533,7 +496,6 @@ public class SimInboundSync {
             Path target = newest != null ? newest.path() : todayDir.resolve(it.name());
             try {
                 // 같은 폴더의 같은 이름(지난 '같은 이름 둘' 흉내 · 확장자 다른 것)은 치운다 — 남기면 다음 대조가 모호로 끝난다.
-                //   다른 날짜 폴더의 사본은 둔다(대조가 최신을 고르고 · 성공하면 같이 지운다). '없음' · '쓰는 중'이면 전부 치운다(사본이 남으면 찾아진다)
                 boolean clearAll = fault == Fault.MISSING || fault == Fault.TEMP_NAME;
                 for (InboundIndex.Entry e : existing) {
                     boolean sameDir = e.path().getParent().equals(target.getParent());

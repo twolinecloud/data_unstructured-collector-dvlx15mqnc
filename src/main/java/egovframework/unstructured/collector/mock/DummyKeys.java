@@ -6,26 +6,7 @@ import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * 더미 데이터의 키 · 식별자 규칙 — <b>용도 접두 + 날짜 + 순번</b>(+ 장애 표식).
- *
- * <p>날짜(대상일)와 순번으로 유일하다. 같은 날짜로 여러 번 추가(append)해도 순번을 이어 받으므로 키가 겹치지 않는다.
- * 컬럼 길이는 보라미 테이블 정의서(Mock 스키마와 같음)에 맞췄다:
- * 교정번호 18 · 녹취파일번호 26 · 공통파일ID/문서ID/ELEMENTID 20 · 검증고유ID 50.</p>
- *
- * <table>
- *   <tr><th>항목</th><th>형식</th><th>예(DASHBOARD · 2026-10-01 · 3번)</th></tr>
- *   <tr><td>접견 키 TARE_FILE_NO</td><td>{P}-MEET-yyyyMMdd[-표식]-nnnn</td><td>DMY-MEET-20261001-SF-0003</td></tr>
- *   <tr><td>전화 키 VRFC_ESTL_ID</td><td>{P}-PHONE-yyyyMMdd[-표식]-nnnn</td><td>DMY-PHONE-20261001-0003</td></tr>
- *   <tr><td>음성 교정번호</td><td>{P}{M|P}yyyyMMddnnnn (16)</td><td>DMYM202610010003</td></tr>
- *   <tr><td>공통파일ID · 문서ID</td><td>{P}CMFIyyMMddMnnnn · {P}DOCyyMMddMnnnn</td><td>DMYCMFI261001M0003 · DMYDOC261001M0003</td></tr>
- *   <tr><td>이미지 교정번호</td><td>{P}IMGyyMMddnnnn[표식] (16/18)</td><td>DMYIMG2610010003SF</td></tr>
- *   <tr><td>이미지 공통파일ID · 문서ID</td><td>{P}IMGFyyMMddnnnn순번 · {P}IMGDyyMMddnnnn순번</td><td>DMYIMGF26100100032</td></tr>
- * </table>
- *
- * <p>SIMULATOR 의 접두({@code SIM-MEET-} · {@code SIMCMFI} · {@code SIMDOC} · {@code SIMIMG} · {@code mock_meet_})는 기존 시뮬레이션
- * 정리 조건과 같다 — 기존 [시뮬레이션 데이터 초기화] 가 그대로 지운다. 기존 시연 키({@code SIM-MEET-001})와는 형식이 달라 겹치지 않는다.</p>
- */
+/** 더미 데이터의 키 · 식별자 규칙 — 용도 접두 + 날짜 + 순번(+ 장애 표식). */
 public final class DummyKeys {
 
     private DummyKeys() {

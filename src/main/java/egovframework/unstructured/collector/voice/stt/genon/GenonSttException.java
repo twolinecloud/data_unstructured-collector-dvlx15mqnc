@@ -2,13 +2,7 @@ package egovframework.unstructured.collector.voice.stt.genon;
 
 import java.util.Map;
 
-/**
- * 제논 호출 실패 — 종류({@link Kind})별로 시뮬레이터 상태 코드와 배치 실패 분류가 갈린다.
- *
- * <p><b>메시지 낱말이 분류를 정한다</b> — 배치 실패 사유는 {@code errStackOf} 가 본문 낱말로 C12 코드를 붙인다
- * ('타임아웃' → TIMEOUT, '연결' → CONNECTION, 나머지 DATA). 그래서 응답 타임아웃 · 차례 대기 타임아웃 메시지에는
- * '타임아웃' 을, 붙지 못한 것에는 '연결' 을 넣고, 그 밖의 종류에는 두 낱말을 쓰지 않는다.</p>
- */
+/** 제논 호출 실패 — 종류({@link Kind})별로 시뮬레이터 상태 코드와 배치 실패 분류가 갈린다. */
 public class GenonSttException extends RuntimeException {
 
     public enum Kind {

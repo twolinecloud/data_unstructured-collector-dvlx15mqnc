@@ -16,19 +16,7 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * 시각을 너그럽게 읽는다 — admin-api 가 보내는 두 모양을 다 받는다.
- *
- * <ul>
- *   <li><b>배열</b> {@code [yyyy, MM, dd, HH, mm(, ss(, nanos))]} — admin-api 가 {@code RestClient.builder()} 를 직접 써서
- *       Jackson 의 날짜 문자열 설정 없이 직렬화하면 이렇게 나간다(초가 0 이면 5개 — 예 {@code [2026,10,2,10,0]}).
- *       3개({@code [yyyy, MM, dd]})는 그날 0시.</li>
- *   <li><b>문자열</b> — ISO {@code 2026-10-02T10:00:00} · {@code 2026-10-02T10:00} · 공백 구분 {@code 2026-10-02 10:00:00} ·
- *       소수 초 · 오프셋/Z 가 붙은 ISO(서울 시각으로 바꾼다) · 날짜만 {@code 2026-10-02}(0시).</li>
- * </ul>
- *
- * <p>null · 빈 문자열은 null. 그 밖은 {@link JsonMappingException} — 컨트롤러가 400 으로 돌려준다(메시지에 필드명과 받는 형식).</p>
- */
+/** 시각을 너그럽게 읽는다 — admin-api 가 보내는 두 모양을 다 받는다. */
 public class FlexibleLocalDateTimeDeserializer extends StdDeserializer<LocalDateTime> {
 
     /** 오프셋이 붙은 시각을 바꿀 기준 — 수집 구간 · 보라미 CRT_DT 는 서울 벽시계다. */

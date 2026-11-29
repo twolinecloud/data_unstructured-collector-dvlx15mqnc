@@ -35,12 +35,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * 음성 수집 배치 운영·시연용 API.
- *
- * <p>스케줄러를 기다리지 않고 배치를 돌려볼 수 있게 한다. 다음 주 시연에서
- * "지금 한 번 돌려 보겠습니다"가 가능해야 하기 때문이다.</p>
- */
+/** 음성 수집 배치 운영·시연용 API. */
 @lombok.extern.log4j.Log4j2
 @Tag(name = "1. 음성 수집 배치", description = "보라미 음성(접견·통화) 수집 → 복호화 → STT → 처리 이력 적재")
 @RestController
@@ -84,10 +79,7 @@ public class VoiceBatchController {
     private final egovframework.unstructured.collector.voice.batch.VerificationService verification;
     private final egovframework.unstructured.collector.common.config.SourceTestFilter testFilter;
 
-    /**
-     * [바로 실행]이 기본으로 되짚어 보는 기간(일). 이 기간 안의 <b>미처리 건 전부</b>를 처리한다.
-     * 마지막 성공 시점이 이보다 더 이르면 그 시점까지 넓힌다.
-     */
+    /** [바로 실행]이 기본으로 되짚어 보는 기간(일). */
     @org.springframework.beans.factory.annotation.Value("${voice.batch.catchup-lookback-days:30}")
     private int catchupLookbackDays;
 
@@ -195,9 +187,7 @@ public class VoiceBatchController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime to) {
         LocalDateTime now = LocalDateTime.now();
-        // 재처리는 실패한 건을 다시 잡아야 하므로 창을 넉넉히 연다. 기본 이틀치 —
-        //   주기 창(20분)으로 잡으면 조금 전에 깨진 건도 이미 창 밖이고, 하루치로 잡으면
-        //   일배치 픽스처의 첫 건(어제 00:00:00)이 24시간을 넘겨 빠진다.
+        // 재처리는 실패한 건을 다시 잡아야 하므로 창을 넉넉히 연다.
         BatchWindow window = (from != null && to != null)
                 ? BatchWindow.manual(from, to)
                 : BatchWindow.manual(now.minusMinutes(Math.max(1, lookbackMin)), now.plusMinutes(1));
@@ -257,12 +247,7 @@ public class VoiceBatchController {
         return service.run(w, kinds, "ON_DEMAND", test, ResumeMode.FULL, null, batchConcurrency);
     }
 
-    /**
-     * [바로 실행]의 창 — DB 워터마크 ~ 지금. 워터마크가 없으면 최근 {@code lookbackDays} 일.
-     *
-     * <p>[미처리 건수]와 실제 실행이 <b>같은 창</b>을 써야 한다. 둘이 다르면 "0건이라 생성할까요?"
-     * 라고 물어 놓고 실행하면 무언가를 처리하거나, 그 반대가 된다.</p>
-     */
+    /** [바로 실행]의 창 — DB 워터마크 ~ 지금. */
     private BatchWindow onDemandWindow(LocalDateTime now, Integer lookbackDays, boolean test) {
         LogCollectorClient.Watermark w = watermark(test);
         return BatchWindow.onDemand(now, w == null ? null : w.at(), lookbackOr(lookbackDays));
@@ -383,8 +368,6 @@ public class VoiceBatchController {
         boolean accepted = progress.cancel();
         Map<String, Object> out = new LinkedHashMap<>(progress.snapshot());
         // 진행 상태를 먼저 깔고 그 위에 이번 요청의 결과를 얹는다.
-        //   반대로 하면 스냅샷의 canceled(직전 배치의 표식)가 이번 응답을 덮어써,
-        //   돌고 있지 않은데도 "중단했다"고 답하게 된다.
         out.put("accepted", accepted);
         out.put("message", accepted ? "중단을 요청했습니다 — 처리 중인 건이 끝나면 멈춥니다"
                                     : "돌고 있는 배치가 없습니다");
@@ -454,8 +437,6 @@ public class VoiceBatchController {
         batch.put("sourceTest", testFilter.snapshot());
 
         // 디렉터리 — 런타임 상태(시뮬레이터에서 바꾼 값)와 기동 설정값, 프리셋을 함께 내려준다.
-        //   receiveMeet/receivePhone: 브로커·ESB 가 떨구는 곳 · work: 복호화 산출물·멱등 표식
-        //   최종 결과 폴더는 없다 — STT 결과는 에이전트 커넥터(bypass → 제논)로 보내고 PV 에 남기지 않는다(2026-10-01)
         Map<String, Object> dirMap = new LinkedHashMap<>(dirs.snapshot());
         dirMap.put("namingPolicy", props.sync().namingPolicy());
         dirMap.put("configured", dirs.configured());
@@ -486,9 +467,6 @@ public class VoiceBatchController {
         Map<String, Object> inbound = inboundStatus();
         out.put("inbound", inbound);
         // 두 트랙의 단계·모드·실제 호출 대상을 서버가 직접 내려준다.
-        //   화면에 하드코딩하면 설정을 바꿔도 그림이 그대로라 "무엇이 실제로 도는지"를
-        //   화면만 보고는 알 수 없게 된다 — 실제로 그래서 전화 트랙이 브로커 스위치에
-        //   끌려가는 것을 아무도 눈치채지 못했다.
         Map<String, Object> endpoints = new LinkedHashMap<>();
         endpoints.put("brokerBaseUrl", modeState.brokerBaseUrl());
         endpoints.put("brokerBaseUrlConfigured", modeState.configuredBrokerBaseUrl());
@@ -552,12 +530,7 @@ public class VoiceBatchController {
         return out;
     }
 
-    /**
-     * 접견·전화 두 트랙의 단계 정의.
-     *
-     * <p>각 단계마다 <b>지금 어떤 모드로 도는지</b>와 <b>실제로 무엇을 호출하는지</b>를 함께 싣는다.
-     * 화면은 이걸 그대로 그리기만 하면 된다.</p>
-     */
+    /** 접견·전화 두 트랙의 단계 정의. */
     private Map<String, Object> tracks() {
         // 동기화 폴더 방식이면 '브로커 → ESB 수신' 두 단계가 '동기화 폴더 대조' 하나가 된다 · XVARM 조인을 빼면 3단 조회(XVARM 제거 2-6)
         boolean synced = acquirer.reconcilesBatch();
@@ -614,23 +587,12 @@ public class VoiceBatchController {
         return out;
     }
 
-    /**
-     * 브로커 단계 — 모드 드롭다운에 더해 <b>주소를 화면에서 바꿀 수 있게</b> 정보를 싣는다.
-     *
-     * <p>모드만 REST 로 올리고 주소를 못 바꾸면 배치가 전건 실패한다. 실제로 그 상태로
-     * 두 번 막혔다. 브로커가 사는 곳은 환경마다 다르므로(개발계 K8s 서비스명 / 로컬 localhost)
-     * 스위치 옆에서 바로 고를 수 있어야 한다.</p>
-     *
-     * <p>화면은 프리셋을 라디오로 그리고, 현재 주소({@code url})와 같은 항목을 선택 상태로,
-     * 기동 설정값({@code urlConfigured})과 같은 항목에 (Default) 를 붙인다 — 어느 것이
-     * 재기동·모드 초기화 시 돌아가는 값인지 화면만 보고 알 수 있어야 한다.</p>
-     */
+    /** 브로커 단계 — 모드 드롭다운에 더해 주소를 화면에서 바꿀 수 있게 정보를 싣는다. */
     private Map<String, Object> brokerStep() {
         Map<String, Object> m = step("XVARM 브로커", "broker", broker.mode(),
                 brokerEndpoint(),
                 "POST /api/v1/xvarm/extract 로 추출 지시 후 상태 폴링. XVARM 이 보라미 임시 폴더에 파일을 만든다");
-        // MOCK 일 때는 주소를 쓰지 않으므로 편집 UI 를 내보내지 않는다 — 안 쓰는 값을
-        // 고치게 두면 "바꿨는데 왜 그대로지?" 가 된다.
+        // MOCK 일 때는 주소를 쓰지 않으므로 편집 UI 를 내보내지 않는다 — 안 쓰는 값을 고치게 두면 "바꿨는데 왜 그대로지?" 가 된다.
         if (modeState.broker() == VoiceProperties.BrokerMode.REST) {
             m.put("urlKey", "broker");
             m.put("url", modeState.brokerBaseUrl());
@@ -684,13 +646,7 @@ public class VoiceBatchController {
         return m;
     }
 
-    /**
-     * 데이터 조회 단계 — 드롭다운(source)에 더해, <b>개발계 DB 모드일 때 XVARM 연동 라디오</b>를 붙인다.
-     *
-     * <p>2026-09-12 확인 기준 개발계 borami-db 에는 공통파일기본·XVARM 테이블이 없다. 라디오가 없으면 접견 4단 조인이
-     * 조회 즉시 실패하는데 그 이유가 화면에 드러나지 않는다. MOCK_DEV(기본)는 우리가 만든 테이블을,
-     * REAL 은 설정된 실 테이블을 조인한다.</p>
-     */
+    /** 데이터 조회 단계 — 드롭다운(source)에 더해, 개발계 DB 모드일 때 XVARM 연동 라디오를 붙인다. */
     private Map<String, Object> sourceStep(String label, String note, boolean withXvarm) {
         Map<String, Object> m = step(label, "source", source.mode(), sourceEndpoint(), note);
         if (withXvarm && modeState.source() == VoiceProperties.SourceMode.DIRECT_JDBC) {
@@ -723,17 +679,12 @@ public class VoiceBatchController {
         String base = blankToNull(modeState.brokerBaseUrl());
         if (base == null) {
             // 주소를 경로와 이어붙이면 "브로커 주소 미설정/api/v1/..." 처럼 읽혀 설정된 것처럼 보인다.
-            // 배치를 돌려야 비로소 실패하므로, 여기서 문제로 드러나게 한다.
             return "⚠ voice.broker.base-url 미설정 — REST 모드에서는 필수 (local 프로파일 또는 VOICE_BROKER_BASE_URL)";
         }
         return base + "/api/v1/xvarm/extract";
     }
 
-    /**
-     * 동기화 폴더 상태(XVARM 제거 2-6 · 계획서 2.3.5) — 상태 API 의 브로커 칸을 대신한다(브로커 칸은 4단계에서 뺀다).
-     * 동기화 방식이면 접견 · 사진 두 폴더의 폴더 · 읽기 가능 · 파일 수 · 최근 날짜 폴더 · 가장 오래된 파일 나이. 파일 이름은 싣지 않는다.
-     * 브로커 방식이면 모드 · 규칙만 싣는다.
-     */
+    /** 동기화 폴더 상태(XVARM 제거 2-6 · 계획서 2.3.5) — 상태 API 의 브로커 칸을 대신한다(브로커 칸은 4단계에서 뺀다). */
     private Map<String, Object> inboundStatus() {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("mode", acquirer.mode());

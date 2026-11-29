@@ -11,13 +11,7 @@ import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/**
- * 음성 한 건을 에이전트 커넥터 전송 레코드로 만든다 — payload 원소 {@code {managementNo, rawDataset}}.
- *
- * <p>양식은 data-collector 와 같다(2026-10-05): {@code managementNo} 는 예측 전송과 같은 <b>교정번호(CORR_NO)</b>,
- * {@code rawDataset} 은 처리 메타 + 전사 구조(Whisper 표준 모양 — 예전 {@code {건ID}.json} 과 같은 내용).
- * {@code inmatePid} 는 로그 컬렉터 T4 {@code INMATE_PID} 와 같은 가명 ID 라 수신 쪽 레코드와 처리 이력을 맞춰 볼 수 있다.</p>
- */
+/** 음성 한 건을 에이전트 커넥터 전송 레코드로 만든다 — payload 원소 {@code {managementNo, rawDataset}}. */
 public final class VoiceTransferDocument {
 
     private VoiceTransferDocument() {

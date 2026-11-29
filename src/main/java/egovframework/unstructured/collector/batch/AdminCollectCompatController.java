@@ -20,24 +20,7 @@ import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/**
- * <b>PL 규약 호환</b> — data-collector 의 관리자 API({@code /internal/collect/...}, 2026-10 PL 이 admin 백엔드에 전달)와
- * <b>같은 경로 모양 · 같은 파라미터 · 같은 응답 모양</b>으로 비정형 바로 실행 · 긴급 재처리를 받는다.
- *
- * <p>admin-api 가 유형(dataTypeCd)에 따라 <b>기본 주소만 바꿔</b> 같은 코드로 부를 수 있게 하려는 것이다
- * (STRUCTURED → data-collector, UNSTRUCTURED → 이 수집기). 실행은 기존 {@link AdminLinkController}
- * ({@code /internal/batch/run|reprocess} · 본문 규약)와 같은 실행기 · 같은 잠금 · 같은 계획을 쓴다 — 둘 중 어느 쪽으로 불러도 결과가 같다.</p>
- *
- * <pre>
- * POST /internal/collect/unstructured-incremental?execType=MANUAL&triggerBy=admin01&to=2026-10-05T10:00:00
- *   → 200 {"success":true,"code":0,"http_status_code":200,"result":{"accepted":true,"kind":"UNSTRUCTURED_INCREMENTAL","execId":"20261005UNS001","status":"RUNNING","hint":"…"}}
- *     이미 실행 중이면 409 {"message","execId"}  ← data-collector(200 accepted:false)와 다르다. 거짓 성공 방지(2026-10-21)
- * GET  /internal/collect/unstructured-incremental/status?execId=
- * POST /internal/collect/reprocess?triggerBy=admin&originExecId=20261005UNS001[&stepTypeCd=SEND]
- *   → 202 {"execId","status":"RUNNING","originExecId","until",…} · 400 {"message"} · 409 {"message","execId"}
- * GET  /internal/collect/reprocess/status
- * </pre>
- */
+/** PL 규약 호환 — data-collector 관리자 API({@code /internal/collect/...})와 같은 모양으로 비정형 바로 실행 · 긴급 재처리를 받는다. */
 @Log4j2
 @Tag(name = "0. 비정형 배치(admin 연동) — PL 규약 호환",
         description = "data-collector `/internal/collect/structured-incremental` · `/internal/collect/reprocess` 와 같은 모양(쿼리 파라미터 · 응답) — "
@@ -83,8 +66,6 @@ public class AdminCollectCompatController {
         Map<String, Object> detail = new LinkedHashMap<>(plan.detail());
         detail.put("execType", execType);
         // 이미 실행 중이면 AlreadyRunningException → conflict() 가 409 {message, execId}.
-        //   예전엔 data-collector 처럼 200 {accepted:false} 였는데, admin-api 가 2xx 를 성공으로 받아
-        //   화면에 "바로 실행 완료" 가 떴다(거짓 성공). admin-api 는 4xx 를 그대로 넘기므로 수집기가 409 로 준다(2026-10-21).
         UnstructuredJobRunner.Job job = runner.submitAndAwaitExecId(UnstructuredJobRunner.Kind.RUN, plan.triggerBy(), detail,
                 sink -> service.execute(plan, sink::publish), props.batch().execIdWaitMs());
         Map<String, Object> body = new LinkedHashMap<>();
@@ -170,10 +151,7 @@ public class AdminCollectCompatController {
         }
     }
 
-    /**
-     * 400 — 본문 {@code message} 는 화면(admin-api 가 토스트로 그대로 올린다)에 낼 짧은 안내만, 내부 값 · 구체적인 사유는 서버 로그에만.
-     * 미리 정하지 않은 거절은 원문에 내부 값이 섞였을 수 있어 일반 안내로 바꾼다({@link UserFacingRejection#GENERIC}).
-     */
+    /** 400 — 본문 {@code message} 는 화면(admin-api 가 토스트로 그대로 올린다)에 낼 짧은 안내만, 내부 값 · 구체적인 사유는 서버 로그에만. */
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<Map<String, Object>> badRequest(IllegalArgumentException e) {
         String message = UserFacingRejection.messageOf(e);

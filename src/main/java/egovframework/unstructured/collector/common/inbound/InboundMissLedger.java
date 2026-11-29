@@ -20,23 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-/**
- * 동기화 폴더에 <b>없던</b> 건의 장부 — 사진 (가)/(나) 두 무리를 가르고(계획서 2.2 ④), 같은 건이 며칠째 없으면 경고 한 줄로 묶는다
- * (2.3.4 끝 · 2-5).
- *
- * <ul>
- *   <li><b>처음 없는 건 (가)</b> — 배치 대기 예산 안에서 다시 본다(막 등록된 사진이 늦게 동기화되는 경우)</li>
- *   <li><b>전에도 없던 건 (나)</b> — 한 번만 보고 없으면 바로 실패. 보라미가 '전일 등록 · 변경분'만 넣는다면(Q-f) 오래전 사진은
- *       폴더에 오지 않는다 — 그런 건까지 매일 30분씩 기다리지 않게 한다</li>
- *   <li>도착하면 장부에서 지운다. 마지막으로 없던 날이 오래된 줄(대상에서 빠진 건)은 {@link #prune} 이 정리한다</li>
- * </ul>
- *
- * <p>파일 {@code {work}/inbound/photo-missing.tsv} — 한 줄 = DOC_ID · 처음 없던 날 · 마지막 없던 날 · 연속 일수(탭 구분 ·
- * 날짜는 {@code yyyyMMdd} KST). 교정번호 · 이름은 적지 않는다. 못 읽으면 빈 장부로 시작한다 — 모두 (가)가 되어 느려질 뿐 틀리지
- * 않는다. 쓰기는 임시 파일에 쓰고 옮긴다.</p>
- *
- * <p>사진 배치는 한 번에 하나만 돌고, 대조는 배치 스레드에서 한다 — 동시에 쓰지 않는다.</p>
- */
+/** 동기화 폴더에 없던 건의 장부 — 사진 (가)/(나) 두 무리를 가르고(계획서 2.2 ④), 같은 건이 며칠째 없으면 경고 한 줄로 묶는다 (2.3.4 끝 · 2-5). */
 @Log4j2
 public final class InboundMissLedger {
 
@@ -50,7 +34,12 @@ public final class InboundMissLedger {
      * @param last  마지막으로 없던 날
      * @param days  연속으로 없던 날 수 — 하루에 여러 번 돌아도 하루로 센다. 하루라도 비면(없다고 안 본 날) 다시 1
      */
-    public record Entry(String docId, LocalDate first, LocalDate last, int days) {}
+    public record Entry(
+            String docId,
+            LocalDate first,  // 이번 연속이 시작된 날
+            LocalDate last,   // 마지막으로 없던 날
+            int days          // 연속으로 없던 날 수 — 하루에 여러 번 돌아도 하루로 센다
+    ) {}
 
     private final Path file;
     private final Clock clock;
@@ -116,11 +105,7 @@ public final class InboundMissLedger {
         return docId == null ? Optional.empty() : Optional.ofNullable(entries.get(docId.trim()));
     }
 
-    /**
-     * 오늘 없었다 — 어제도 없었으면 연속 일수를 하나 올리고, 오늘 이미 적었으면 그대로 둔다. 하루 넘게 비었으면 오늘부터 다시 센다.
-     *
-     * @return 적은 뒤의 줄 — DOC_ID 가 비었으면 null
-     */
+    /** 오늘 없었다 — 어제도 없었으면 연속 일수를 하나 올리고, 오늘 이미 적었으면 그대로 둔다. */
     public Entry missed(String docId) {
         if (docId == null || docId.isBlank()) {
             return null;
@@ -160,11 +145,7 @@ public final class InboundMissLedger {
         return out;
     }
 
-    /**
-     * 마지막으로 없던 날이 {@code keepDays} 일보다 오래된 줄을 지운다 — 대상에서 빠진 건(출소 · 다른 길로 매핑됨)이 쌓이지 않게.
-     *
-     * @return 지운 줄 수
-     */
+    /** 마지막으로 없던 날이 {@code keepDays} 일보다 오래된 줄을 지운다 — 대상에서 빠진 건(출소 · 다른 길로 매핑됨)이 쌓이지 않게. */
     public int prune(int keepDays) {
         LocalDate oldest = LocalDate.now(clock).minusDays(Math.max(1, keepDays));
         int before = entries.size();
@@ -176,11 +157,7 @@ public final class InboundMissLedger {
         return n;
     }
 
-    /**
-     * 바뀐 것이 있으면 쓴다 — 임시 파일에 쓰고 옮긴다. 못 쓰면 경고만(다음 배치는 지난 장부로 가른다).
-     *
-     * @return 썼거나 쓸 것이 없었으면 true
-     */
+    /** 바뀐 것이 있으면 쓴다 — 임시 파일에 쓰고 옮긴다. */
     public boolean save() {
         if (!dirty) {
             return true;

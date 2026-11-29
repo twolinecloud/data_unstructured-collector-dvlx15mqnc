@@ -12,10 +12,7 @@ public enum WaitPolicy {
 
     /** 일배치 · 바로 실행 — 예산({@code reconcile.budget-min}) 안에서 간격({@code reconcile.interval-sec})마다 다시 본다. */
     WAIT,
-    /**
-     * 주기 배치 — 한 번 보고 끝. 보라미는 하루 한 번 넣으므로 주기 창에서 기다려 봐야 오지 않고, 매번 30분씩 늦어질 뿐이다
-     * (R4 · 접견은 일배치만 권장). 못 받은 건은 다음 일배치가 다시 집는다(멱등 표식이 없다).
-     */
+    /** 주기 배치 — 한 번 보고 끝. */
     LOOK_ONCE,
     /** 긴급 재처리(같은 실행 ID 로 다시 연 배치) — {@code reconcile.reopen-rounds} 회까지(기본 1 = 한 번 보고 끝). */
     REOPEN;

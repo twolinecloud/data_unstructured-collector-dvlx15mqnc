@@ -28,48 +28,7 @@ import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.function.Consumer;
 import java.util.zip.GZIPOutputStream;
 
-/**
- * 에이전트 커넥터 전송 — 파이프라인 3단계 {@code SEND}. <b>data-collector 와 같은 전송 양식 · 같은 수신 API</b>.
- *
- * <p><b>제논으로 가는 길은 늘 에이전트 커넥터를 거친다</b>(2026-10-06 PL 확인). 다만 비식별 파이프라인
- * ({@code /api/v1/deid/pipeline} — gzip 을 풀어 비식별화)이 아니라, 비식별 없이 받은 그대로 제논으로 넘기는
- * <b>bypass API</b>({@code POST /api/v1/learn/transfer} — 커넥터 {@code LearnTransferController})를 부른다.
- * data-collector {@code FeatureSetTransferSink} 가 개발계에서 부르는 것과 같은 주소 · 같은 양식이다
- * ({@code COLLECTOR_TRANSFER_BASE_URL=http://agent-connector-dp8qbi7xqh:8080}).
- * 10-05 에 잠깐 '커넥터 없이 제논 직접' 으로 적었던 것을 되돌렸다 — 양식은 그때부터 이 bypass API 규약 그대로였다.</p>
- *
- * <h3>요청 하나 = 청크 하나</h3>
- * <pre>
- * POST {base-url}{transfer-path}            (기본 /api/v1/learn/transfer)
- * Content-Type: application/json;charset=UTF-8
- * Content-Encoding: gzip                     (agent-connector.gzip)
- * Transfer-Encoding: chunked
- * X-Run-Id: 20261005UNS001                   전송 런 ID = 실행 ID(재처리 이어달리기면 원배치 ID)
- * X-Data-Type: UNSTRUCTURED
- * X-Target-Cnt: 6                            이 런의 전체 레코드 수
- * X-Chunk-Cnt: 2                             이 청크의 레코드 수
- * X-Seq: 1                                   순번(1부터 오름차순)
- * X-Is-Last: false                           마지막 청크만 true
- * X-Collect-Exec-Id: 20261005UNS002          이번 배치 실행 ID(T1 · T2 · T5 키) — 이어달리기면 런 ID 와 다르다
- *
- * {"header":{"runId":"20261005UNS001","dataTypeCd":"UNSTRUCTURED","collectDtm":"2026-10-05T10:00:00+09:00","setTypeCd":"VOICE"},
- *  "payload":[{"managementNo":"교정번호","rawDataset":{"recFileId":"…","kind":"MEET","inmatePid":"…","transcript":{…}}}, …]}
- * </pre>
- *
- * <ul>
- *   <li><b>성공 = HTTP 2xx</b>(응답 꼬리에 {@code "aborted"} 가 있으면 실패 — data-collector 와 같다). 중복 청크는 수신단이
- *       (X-Run-Id + X-Seq) 멱등으로 200 + {@code duplicate:true} — 보낸 것으로 친다.</li>
- *   <li><b>순서대로 · 실패하면 멈춘다</b> — 한 청크가 실패하면 뒤 청크는 보내지 않는다(수신단이 오름차순 도착을 전제로 유실을 판정).
- *       실패 청크와 그 뒤 청크의 레코드는 그 건만 SEND 실패로 남고, 보존된 전사({@code stt_temp})로 {@code FROM_SEND} 재처리가
- *       <b>원배치 런을 이어 받아 다음 순번부터</b> 보낸다({@link TransferRuns}).</li>
- *   <li><b>전이중</b> — {@link StreamingHttpClient}(data-collector 원본)로 본문을 쓰는 동안 응답을 동시에 읽는다.</li>
- *   <li><b>MOCK</b>(개발계 기본) — 네트워크 없이 {@link AgentConnectorMockReceiver} 를 직접 부른다. 본문 바이트 · 헤더는 REST 와 같다.</li>
- * </ul>
- *
- * <p>배치는 건마다 레코드를 {@link Session#stage 쌓고} 끝에 {@link Session#flush 한 번에} 청크로 나눠 보낸다 — 대상 건수
- * ({@code X-Target-Cnt})와 마지막 청크를 정확히 알기 위해서다(data-collector 도 레코드를 다 모은 뒤 청크로 나눈다).
- * 수신증은 최근 {@code keep-receipts} 개를 메모리에 남긴다 — 시뮬레이터 검증 화면의 근거다.</p>
- */
+/** 에이전트 커넥터 전송 — 파이프라인 3단계 {@code SEND}. */
 @Log4j2
 @Component
 public class AgentConnectorClient {
@@ -90,20 +49,17 @@ public class AgentConnectorClient {
         }
     }
 
-    /**
-     * 전송 레코드 1건 — payload 원소 {@code {managementNo, rawDataset}}.
-     *
-     * @param type         VOICE
-     * @param execId       이 레코드를 만든 실행
-     * @param key          레코드 키(접견 TARE_FILE_NO · 전화 VRFC_ESTL_ID) — 키 표식 장애 · 수신증 대조
-     * @param managementNo 관리번호 — data-collector 예측과 같은 교정번호(CORR_NO). 화면 · 로그에는 남기지 않는다
-     * @param fileName     수신증 표기용 이름({@code {건ID}.json})
-     * @param rawDataset   전송 대상 JSON(처리 메타 + 전사)
-     * @param metadata     수신증에 남길 요약(kind · 키 · 글자 수 · 엔진)
-     * @param preview      전사 미리보기(앞 200자) — 시뮬레이터 검증 화면용
-     */
-    public record Record(String type, String execId, String key, String managementNo, String fileName,
-                         ObjectNode rawDataset, Map<String, Object> metadata, String preview) {}
+    /** 전송 레코드 1건 — payload 원소 {@code {managementNo, rawDataset}}. */
+    public record Record(
+            String type,                   // VOICE
+            String execId,                 // 이 레코드를 만든 실행
+            String key,                    // 레코드 키(접견 TARE_FILE_NO · 전화 VRFC_ESTL_ID) — 키 표식 장애 · 수신증 대조
+            String managementNo,           // 관리번호 — data-collector 예측과 같은 교정번호(CORR_NO)
+            String fileName,               // 수신증 표기용 이름({@code {건ID}.json})
+            ObjectNode rawDataset,         // 전송 대상 JSON(처리 메타 + 전사)
+            Map<String, Object> metadata,  // 수신증에 남길 요약(kind · 키 · 글자 수 · 엔진)
+            String preview                 // 전사 미리보기(앞 200자) — 시뮬레이터 검증 화면용
+    ) {}
 
     /** 에이전트 커넥터 전송 실패 — 그 건(또는 그 청크 · 뒤 청크의 건)만 SEND 실패다. */
     public static class TransferSendException extends RuntimeException {
@@ -121,20 +77,35 @@ public class AgentConnectorClient {
      *
      * @param result SENT · DUPLICATE(멱등 — 이미 받은 순번) · FAILED · NOT_SENT(앞 청크 실패로 보내지 않음)
      */
-    public record Chunk(int seq, int records, boolean last, String result, int status, String message,
-                        long bytes, long elapsedMs, List<String> keys) {}
+    public record Chunk(
+            int seq,
+            int records,
+            boolean last,
+            String result,      // SENT · DUPLICATE(멱등 — 이미 받은 순번) · FAILED · NOT_SENT(앞 청크 실패로 보내지 않음)
+            int status,
+            String message,
+            long bytes,
+            long elapsedMs,
+            List<String> keys
+    ) {}
 
     /** 한 번의 전송(flush) 결과. */
-    /**
-     * 한 번의 전송(flush) 결과.
-     *
-     * @param held       커넥터가 받았지만 <b>내보내지 않고 보류</b>했다(전송 제어 T7 — 수동 확인 · 전송 중지 · 설정 없음).
-     *                   수집기는 SEND 를 성공이 아닌 전송 대기(WAIT)로 마감한다 — 관리자 트리거가 커넥터에서 마감한다
-     * @param holdReason 보류 사유(화면 '대기 사유')
-     */
-    public record Report(String runId, String execId, boolean continued, int fromSeq, long targetCnt,
-                         List<Chunk> chunks, int delivered, int failed, boolean closed, String mode, String endpoint,
-                         boolean held, String holdReason) {
+    /** 한 번의 전송(flush) 결과. */
+    public record Report(
+            String runId,
+            String execId,
+            boolean continued,
+            int fromSeq,
+            long targetCnt,
+            List<Chunk> chunks,
+            int delivered,
+            int failed,
+            boolean closed,
+            String mode,
+            String endpoint,
+            boolean held,        // 커넥터가 받았지만 내보내지 않고 보류했다(전송 제어 T7 — 수동 확인 · 전송 중지 · 설정 없음)
+            String holdReason    // 보류 사유(화면 '대기 사유')
+    ) {
 
         public static Report empty(String execId, String mode, String endpoint) {
             return new Report(null, execId, false, 0, 0, List.of(), 0, 0, false, mode, endpoint, false, null);
@@ -280,24 +251,14 @@ public class AgentConnectorClient {
     //  전송 세션 — 배치 1회
     // ══════════════════════════════════════════════════════════════════════
 
-    /**
-     * 키 표식(SF) 장애 — 이 레코드가 표식을 달았고 아직 실패한 적이 없으면 거부한다. 그 건만 실패하고 청크는 멈추지 않는다
-     * (수신 서버 장애가 아니라 건 하나의 거절을 흉내 낸다 — "표식 건만 정해진 단계에서 실패").
-     *
-     * @throws TransferSendException 표식 건의 첫 전송
-     */
+    /** 키 표식(SF) 장애 — 이 레코드가 표식을 달았고 아직 실패한 적이 없으면 거부한다. */
     public void precheck(Record r) {
         if (scenarioFaults.failOnce(egovframework.unstructured.collector.mock.FailureScenario.SEND_FAIL, r.key())) {
             throw new TransferSendException("에이전트 커넥터 HTTP 503 — (MOCK) 수신 거부 [더미 시나리오 SEND_FAIL · 1회]");
         }
     }
 
-    /**
-     * 배치 하나의 전송 세션을 연다.
-     *
-     * @param execId       이 실행 ID
-     * @param originExecId 재처리면 원배치 ID — 원배치 런이 마감되지 않았으면 그 런을 이어 받는다(이어달리기)
-     */
+    /** 배치 하나의 전송 세션을 연다. */
     /** 다시 보내는 런의 ID 꼬리 — {@code <실행 ID>-R<MMddHHmmss>}(커넥터 drop 경로에 그대로 쓰여 경로 안전 문자만). */
     private static final java.time.format.DateTimeFormatter RERUN_ID = java.time.format.DateTimeFormatter.ofPattern("MMddHHmmss");
 
@@ -319,12 +280,7 @@ public class AgentConnectorClient {
             this.originExecId = originExecId;
         }
 
-        /**
-         * 레코드 하나를 쌓는다.
-         *
-         * @param onDelivered 받아들여졌을 때(그 건의 전사 보존물 정리 · 멱등 표식)
-         * @param onFailed    그 청크가 실패했거나 앞 청크 실패로 보내지 못했을 때(사유)
-         */
+        /** 레코드 하나를 쌓는다. */
         public synchronized void stage(Record record, Consumer<Receipt> onDelivered, Consumer<String> onFailed) {
             if (flushed) {
                 throw new IllegalStateException("이미 보낸 세션 — execId=" + execId);
@@ -346,10 +302,7 @@ public class AgentConnectorClient {
             String runId = continued ? originExecId : execId;
             TransferRuns.RunState before = runs.get(runId);
             if (!continued && (before == null || before.closed) && (before != null || execId.equals(originExecId))) {
-                // 이 실행 ID 의 앞 런이 이미 마감됐다(또는 같은 EXEC_ID 로 다시 연 배치) — 마감된 런에 순번을 이어 붙이면 커넥터는 앞 순번이
-                //   정리된 뒤라 '빈 순번' 을 기다리며 마감을 미루고, 같은 순번을 다시 보내면 중복으로 버린다(2026-10-16 개발계 E2E —
-                //   보류분 전송(release) 뒤 다시 돈 1건이 커넥터에 갇힘). 새 런 ID 로 1번부터 보낸다. 배치 키는 X-Collect-Exec-Id 라
-                //   커넥터 보류 장부 · T2 · T5 는 그대로 이 실행 ID 에 묶인다
+                // 이 실행 ID 의 앞 런이 이미 마감됐다(또는 같은 EXEC_ID 로 다시 연 배치)
                 runId = execId + "-R" + LocalDateTime.now(clock).format(RERUN_ID);
                 log.info("[Transfer] 앞 런 {} 이 마감돼 새 런 {} 으로 보낸다 — 이번 실행 {}", execId, runId, execId);
                 before = runs.get(runId);
@@ -462,8 +415,15 @@ public class AgentConnectorClient {
     // ══════════════════════════════════════════════════════════════════════
 
     /** @param held 커넥터가 받았지만 내보내지 않고 보류했다(응답 {@code held:true}) */
-    private record Sent(boolean ok, boolean duplicate, int status, String message, long bytes,
-                        boolean held, String holdReason) {
+    private record Sent(
+            boolean ok,
+            boolean duplicate,
+            int status,
+            String message,
+            long bytes,
+            boolean held,       // 커넥터가 받았지만 내보내지 않고 보류했다(응답 {@code held:true})
+            String holdReason
+    ) {
         Sent(boolean ok, boolean duplicate, int status, String message, long bytes) {
             this(ok, duplicate, status, message, bytes, false, null);
         }
@@ -474,10 +434,7 @@ public class AgentConnectorClient {
         return headers(runId, null, seq, last, targetCnt, chunkCnt);
     }
 
-    /**
-     * 유실검증 헤더 + 배치 연계 키({@code X-Collect-Exec-Id}) — 커넥터가 전송을 보류할 때 T2 · T5 를 이 실행 ID 로 잇는다.
-     * 이어달리기면 런 ID(원배치)와 실행 ID(이번 배치)가 다르다.
-     */
+    /** 유실검증 헤더 + 배치 연계 키({@code X-Collect-Exec-Id}) — 커넥터가 전송을 보류할 때 T2 · T5 를 이 실행 ID 로 잇는다. */
     public Map<String, String> headers(String runId, String execId, int seq, boolean last, long targetCnt, int chunkCnt) {
         Map<String, String> h = new LinkedHashMap<>();
         h.put("Content-Type", "application/json;charset=UTF-8");
@@ -514,10 +471,7 @@ public class AgentConnectorClient {
         }
     }
 
-    /**
-     * 수집 일시(KST, +09:00) — data-collector 와 같게 UTC 'Z' 를 쓰지 않는다(수신단 -9h 오인 방지).
-     * JVM 기본 시간대에 기대지 않고 서울로 못 박는다 — Jenkins(UTC)에서 돈 테스트 · 다른 진입점에서도 같은 값.
-     */
+    /** 수집 일시(KST, +09:00) — data-collector 와 같게 UTC 'Z' 를 쓰지 않는다(수신단 -9h 오인 방지). */
     String nowKst() {
         return ZonedDateTime.now(clock).withZoneSameInstant(KST).withNano(0).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME);
     }
@@ -640,11 +594,7 @@ public class AgentConnectorClient {
         return out;
     }
 
-    /**
-     * 시험 배치(EXEC_ID 에 TST)의 수신증 · 전송 런 · 내장 수신기 장부를 지운다 — [시뮬레이션 데이터 초기화].
-     *
-     * @return 지운 수신증 수
-     */
+    /** 시험 배치(EXEC_ID 에 TST)의 수신증 · 전송 런 · 내장 수신기 장부를 지운다 — [시뮬레이션 데이터 초기화]. */
     public int clearTestReceipts() {
         int before = receipts.size();
         receipts.removeIf(r -> r.execId() != null && r.execId().toUpperCase().contains("TST"));

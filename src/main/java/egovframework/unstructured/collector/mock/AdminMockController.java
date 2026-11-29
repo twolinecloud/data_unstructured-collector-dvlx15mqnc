@@ -23,14 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/**
- * <b>admin 흉내</b> — 시뮬레이터가 관리자 화면과 <b>같은 API</b>({@code /internal/batch/*} · PL 규약 {@code /internal/collect/*})를
- * 부르게 하는 통로. dev · local 전용.
- *
- * <p>개발계는 {@code /internal/*} 을 공개 주소에서 막는다(403 — 클러스터 안 admin-api 만 부른다). 시뮬레이터(브라우저)는
- * 공개 주소로 들어오므로 이 통로로 같은 컨트롤러 메서드를 그대로 부른다 — 계획 · 실행기 · 잠금 · 응답이 admin 경로와 똑같다.
- * 대시보드용(REAL) 실행이 실제 운영처럼 UNS 로 채번되는 근거다.</p>
- */
+/** admin 흉내 — 시뮬레이터가 관리자 화면과 같은 API({@code /internal/batch/*} · PL 규약 {@code /internal/collect/*})를 부르게 하는 통로. */
 @Tag(name = "9. admin 흉내 (dev·local)", description = "시뮬레이터 → /internal/batch/* · /internal/collect/* 와 같은 메서드")
 @RestController
 @RequestMapping(value = "/api/v1/mock/admin", produces = MediaType.APPLICATION_JSON_VALUE)

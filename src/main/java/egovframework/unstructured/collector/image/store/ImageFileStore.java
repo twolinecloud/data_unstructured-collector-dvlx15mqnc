@@ -18,21 +18,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.stream.Stream;
 
-/**
- * 받은 사진을 확인해 Target 저장소에 둔다 — <b>기본은 복호화하지 않는다</b>({@code image.decrypt=SKIP}).
- *
- * <p><b>사진 평문 정책</b>(2026-11-27): 사진은 평문으로 받는다. 받은 바이트를 그대로 저장하고 이미지인지(매직 넘버)만
- * 확인한다 — 원천의 {@code CMMN_FILE_ENC_YN} 이나 음성 복호화 모드({@code voice.decrypt.mode})와 상관없다. 암호문이 오면
- * 풀려고 하지 않고 그 건만 실패시킨다(원천 파일 확인 안내).</p>
- *
- * <p><b>예전 동작</b>({@code image.decrypt=ENC_YN}): 복호화 모드가 REAL 이고 원천이 암호화로 표시된 건만
- * {@link MediaDecryptor}(접견과 같은 RVS 키 {@code voice.decrypt.rvs-key-path})로 푼다.</p>
- *
- * <p>결과가 이미지로 판별되지 않으면 저장하지 않고 실패시킨다 — 깨진 사진이 매핑되면 화면에 그대로 걸린다.</p>
- *
- * <p>저장은 {@code {output}/{교정번호}/{교정번호}_{순번}.{확장자}}. 임시 파일에 쓰고 옮긴다 — 읽는 쪽이 반쯤 쓴 파일을
- * 보지 않게. 같은 수용자의 옛 사진 파일은 지운다(매핑은 최신 하나만 가리킨다).</p>
- */
+/** 받은 사진을 확인해 Target 저장소에 둔다 — 기본은 복호화하지 않는다({@code image.decrypt=SKIP}). */
 @Log4j2
 @Component
 @RequiredArgsConstructor
@@ -55,19 +41,13 @@ public class ImageFileStore {
         return StringUtils.hasText(o) ? Path.of(o.trim()) : Path.of(dirs.baseDir(), "image");
     }
 
-    /**
-     * 사진을 암호문으로 다루는가 — {@code image.decrypt=ENC_YN} 이고 복호화 모드가 REAL 일 때만. 기본(SKIP)이면 늘 아니다.
-     * 더미·시뮬레이션 사진을 만들 때도 이것으로 암호화 여부를 정한다(아니면 평문 · {@code CMMN_FILE_ENC_YN='N'}).
-     */
+    /** 사진을 암호문으로 다루는가 — {@code image.decrypt=ENC_YN} 이고 복호화 모드가 REAL 일 때만. */
     public boolean photosEncrypted() {
         return props.decrypt() == ImageProperties.Decrypt.ENC_YN
                 && modeState.decrypt() == VoiceProperties.DecryptMode.REAL;
     }
 
-    /**
-     * 이 건을 복호화하지 않는 까닭 — 실행 기록·실패 사유용. 복호화 대상이면 null.
-     * (정책 SKIP → 모드가 REAL 아님 → 원천 표시 'N' 순으로 본다)
-     */
+    /** 복호화를 건너뛰는 까닭(실행 기록 · 실패 사유용) — 복호화 대상이면 null. */
     public String skipReason(ImageTarget t) {
         if (props.decrypt() == ImageProperties.Decrypt.SKIP) {
             return "사진 평문 정책 image.decrypt=SKIP";
@@ -83,11 +63,7 @@ public class ImageFileStore {
         return skipReason(t) == null;
     }
 
-    /**
-     * 받은 사진을 확인한다 — 복호화 대상({@link #decrypts})이면 메모리에서 풀고(사진은 수백 KB 다), 아니면 받은 그대로 둔다.
-     *
-     * @throws IllegalStateException 키가 없거나, 결과가 이미지가 아니다
-     */
+    /** 받은 사진을 확인한다 — 복호화 대상({@link #decrypts})이면 메모리에서 풀고(사진은 수백 KB 다), 아니면 받은 그대로 둔다. */
     public byte[] decrypt(ImageTarget t, byte[] received) throws Exception {
         String skip = skipReason(t);
         byte[] plain = skip == null ? decryptor().decrypt(received) : received;

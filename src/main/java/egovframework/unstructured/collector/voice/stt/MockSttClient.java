@@ -11,19 +11,7 @@ import org.springframework.stereotype.Component;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * STT Mock — NPU 없이 고정 텍스트를 돌려준다.
- *
- * <p><b>텍스트에 일부러 개인정보를 넣는다.</b> 실제 통화·접견 음성에는 성명·주민등록번호·
- * 전화번호·주소가 섞여 나온다. Mock 도 같은 모양이어야 STT 텍스트가 로그·응답에 그대로 새지
- * 않는지(글자 수만 남기는지)를 실제와 같은 조건으로 확인할 수 있다.</p>
- *
- * <p>아래 값은 전부 <b>가공된 테스트 데이터</b>다. 실제 수용자·수신자 정보가 아니다.</p>
- *
- * <p><b>Whisper 표준 JSON 의 모양으로 돌려준다</b> — 대본을 줄 단위로 끊어 {@code segments} 를
- * 만들고 {@code start}/{@code end} 를 채운다. 실물 엔진이 구간을 줄 때와 같은 모양이라야,
- * 구간을 쓰는 쪽(산출물 {@code transcript})을 Mock 으로도 검증할 수 있다.</p>
- */
+/** STT Mock — NPU 없이 고정 텍스트를 돌려준다. */
 @Log4j2
 @Component
 @RequiredArgsConstructor
@@ -67,10 +55,8 @@ public class MockSttClient implements SttClient {
     @Override
     public SttResult transcribe(VoiceFile file) {
         // 장애 시뮬레이션이 켜져 있으면 여기서 지연·예외가 난다.
-        // 한 건이 터져도 배치가 끝까지 도는지(processOne 의 건별 격리) 확인하기 위한 지점이다.
         faultInjector.maybeInject(FaultInjector.Stage.STT);
         // 더미 시나리오 ANALYZE_FAIL — 손상 파일로는 재현되지 않는다(Mock 은 내용을 보지 않고, 복호화 실패는 COLLECT 로 집계된다).
-        //   표식 건만 한 번 실패시킨다 — 복호화 오디오가 보존되어 FROM_ANALYZE 재처리가 STT 부터 잇는다.
         if (scenarioFaults.failOnce(egovframework.unstructured.collector.mock.FailureScenario.ANALYZE_FAIL,
                 file.target().idempotencyKey())) {
             throw new IllegalStateException("STT 호출 실패 — HTTP 500 (MOCK) [더미 시나리오 ANALYZE_FAIL · 1회]");
@@ -79,8 +65,7 @@ public class MockSttClient implements SttClient {
         simulateLatency(file);
 
         String script = (file.target().kind() == VoiceKind.MEET) ? MEET_SCRIPT : PHONE_SCRIPT;
-        // 대본을 줄 단위로 끊어 구간을 만든다 — 실물 엔진이 segments 를 줄 때와 같은 모양이라야
-        // 구간을 쓰는 쪽(산출물 transcript)을 Mock 으로도 검증할 수 있다.
+        // 대본을 줄 단위로 끊어 구간을 만든다 — 실물 엔진이 segments 를 줄 때와 같은 모양이라야 구간을 쓰는 쪽(산출물 transcript)을 Mock 으로도 검증할 수 있다.
         List<String> lines = new ArrayList<>(script.strip().lines()
                 .map(String::strip).filter(l -> !l.isEmpty()).toList());
         // 잔존 주입(시뮬레이터 · 2026-11-26) — 커넥터 잔존 재검증이 이 건을 격리하는지 개발계에서 끝까지 보려고.
@@ -104,10 +89,7 @@ public class MockSttClient implements SttClient {
         return new SttResult(body, "MOCK", duration, false, "ko", segments);
     }
 
-    /**
-     * 가상 지연만큼 기다린다. 지연이 타임아웃을 넘으면 <b>타임아웃만큼만</b> 기다린 뒤 던진다 —
-     * 실제 호출도 타임아웃에서 끊기지, 응답이 올 때까지 기다리지 않는다.
-     */
+    /** 가상 지연만큼 기다린다. 지연이 타임아웃을 넘으면 타임아웃만큼만 기다린 뒤 던진다 — 실제 호출도 타임아웃에서 끊기지, 응답이 올 때까지 기다리지 않는다. */
     private void simulateLatency(VoiceFile file) {
         long delay = latency.draw(file.target().kind());
         long timeout = latency.timeoutMs();
@@ -129,13 +111,7 @@ public class MockSttClient implements SttClient {
         pause(delay);
     }
 
-    /**
-     * 가상 지연만큼 잔다 — <b>중단 요청이 오면 바로 깬다.</b>
-     *
-     * <p>실제 처리 중인 건은 끝까지 가는 것이 원칙이지만, 이것은 가짜 대기다. 접견 180초를 다 기다리면
-     * [중지]가 3분 동안 먹지 않는 것처럼 보인다. 깬 건은 ANALYZE 실패로 남고 복호화 오디오는 보존되어
-     * 재처리가 STT 부터 이어 간다.</p>
-     */
+    /** 가상 지연만큼 잔다 — 중단 요청이 오면 바로 깬다. */
     private void pause(long ms) {
         long until = System.currentTimeMillis() + ms;
         try {

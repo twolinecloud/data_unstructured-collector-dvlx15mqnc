@@ -20,12 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
 
-/**
- * 성능 테스트 API — 시뮬레이터 4번 탭이 쓴다.
- *
- * <p><b>{@code /api/v1/mock/**} 아래에 둔다</b> — 공용 DB 에 SIM 데이터를 만들고 지우는 시험 기능이라
- * 운영에서는 다른 시뮬레이터 API 와 함께 인그레스·게이트웨이에서 막는다.</p>
- */
+/** 성능 테스트 API — 시뮬레이터 4번 탭이 쓴다. */
 @Tag(name = "10. 성능 시험 (Mock 전용)",
         description = "기본 부하 검증(4번 탭)·임계 성능 시험(5번 탭) — 실제 파이프라인을 N건(최대 300)으로 돌려 처리량·단계별 시간·자원을 잰다. STT 만 MOCK(건당 처리 시간 · 기본 고속 모드). 운영에서는 /api/v1/mock/** 를 차단한다")
 @RestController

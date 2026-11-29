@@ -23,20 +23,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
-/**
- * 에이전트 커넥터 <b>전송 보류 장부</b> — 클라우드 전송이 커넥터가 들고 있는 배치를 보낼 때 쓴다.
- *
- * <p>커넥터 전송 가드(T7 수동 확인 · 전송 중지 · 설정 없음)는 받은 음성 전사를 보내지 않고 장부에 올려 둔다(T2 SEND = WAIT).
- * 관리자가 [클라우드 전송]을 누르면 커넥터의 관리자 트리거가 장부의 배치를 보낸다 — 이 클라이언트는 그 두 API 만 부른다.</p>
- * <ul>
- *   <li>장부 목록: {@code GET {base}/api/v1/transmit/holds}</li>
- *   <li>전송 트리거: {@code POST {base}/api/v1/transmit/holds/{execId}/release}(헤더 {@code X-Requested-By}) —
- *       성공 · 실패 모두 200(본문 {@code success} 로 구분) · 404 장부에 없음 · 409 지금 전송 중</li>
- * </ul>
- *
- * <p>전송 트리거는 보낼 때까지 응답을 잡고 있어(학습셋 drop · 제논 수거) 읽기 제한을 따로 길게 둔다.
- * 수집기 내장 수신기(MOCK)일 때는 장부가 없다 — {@link #holds()} 가 null 이다.</p>
- */
+/** 에이전트 커넥터 전송 보류 장부 — 클라우드 전송이 커넥터가 들고 있는 배치를 보낼 때 쓴다. */
 @Log4j2
 @Component
 public class TransmitHoldClient {
@@ -72,11 +59,7 @@ public class TransmitHoldClient {
         return props.mode() == AgentConnectorProperties.Mode.REST && StringUtils.hasText(props.baseUrl());
     }
 
-    /**
-     * 장부에 올라 있는 배치 ID — 오래된 것부터.
-     *
-     * @return 실행 ID 집합. MOCK · 주소 없음 · 호출 실패면 null(장부를 모름 — 호출 측은 장부 배치를 보내지 않는다)
-     */
+    /** 장부에 올라 있는 배치 ID — 오래된 것부터. */
     public Set<String> holds() {
         if (!isEnabled()) {
             return null;
@@ -103,11 +86,7 @@ public class TransmitHoldClient {
         }
     }
 
-    /**
-     * 장부의 배치를 지금 보낸다. 커넥터가 T2 SEND 를 RUNNING → SUCCESS/FAIL 로 마감하고, 성공이면 장부를 지운다.
-     *
-     * @param requestedBy 요청자(커넥터 감사 로그 · T2 기록) — 관리자 ID
-     */
+    /** 장부의 배치를 지금 보낸다. */
     public Release release(String execId, String requestedBy) {
         if (!isEnabled()) {
             return new Release(0, false, null, "커넥터 미연동(MOCK 또는 주소 없음)", null);

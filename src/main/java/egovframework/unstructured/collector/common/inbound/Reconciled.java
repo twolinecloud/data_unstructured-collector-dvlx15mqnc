@@ -6,36 +6,21 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-/**
- * 배치 단위 대조 결과 — 회의 D3 의 '건수 대조'(계획서 2.3.2). 기대 목록의 <b>이름이 폴더에 있는가</b>로 맞추고, 건수는 그 결과로 보고한다.
- *
- * @param used       대조를 했나 — 브로커 방식은 건마다 요청하므로 하지 않는다({@link #notUsed()})
- * @param arrived    도착해 쓰기가 끝난 건 → 파일
- * @param failed     못 받은 건 → 사유(미도착 · 같은 이름 둘 이상 · 쓰기 안 끝남 · 폴더를 못 읽음). 개인정보 없이 DOC_ID · 이름만 쓴다
- * @param ambiguous  failed 중 같은 이름이 둘 이상인 건 수
- * @param unstable   failed 중 쓰기가 끝나지 않은 건 수(크기 0 · 크기가 계속 변함)
- * @param extras     마지막으로 읽은 폴더에서 기대 목록 어느 건에도 걸리지 않은 파일 수(대상 밖)
- * @param rounds     폴더를 본 횟수
- * @param waited     대조에 쓴 시간
- * @param canceled   중단 요청으로 멈췄나
- * @param doneMarker 보라미 끝 표식을 보고 기다림을 끊었나
- * @param index      마지막으로 읽은 폴더 — 정리(변경 없음 건의 파일 찾기)가 다시 쓴다. 못 읽었으면 null
- * @param unreadable 폴더를 못 읽었으면 그 사유(이때 받을 건 전부가 같은 사유로 failed 에 있다)
- */
+/** 배치 단위 대조 결과 — 회의 D3 의 '건수 대조'(계획서 2.3.2). */
 public record Reconciled(
-        boolean used,
+        boolean used,                      // 대조를 했나 — 브로커 방식은 건마다 요청하므로 하지 않는다({@link #notUsed()})
         InboundKind kind,
-        Map<InboundKey, Arrival> arrived,
-        Map<InboundKey, String> failed,
-        int ambiguous,
-        int unstable,
-        int extras,
-        int rounds,
-        Duration waited,
-        boolean canceled,
-        boolean doneMarker,
-        InboundIndex index,
-        String unreadable
+        Map<InboundKey, Arrival> arrived,  // 도착해 쓰기가 끝난 건 → 파일
+        Map<InboundKey, String> failed,    // 못 받은 건 → 사유(미도착 · 같은 이름 둘 이상 · 쓰기 안 끝남 · 폴더를 못 읽음)
+        int ambiguous,                     // failed 중 같은 이름이 둘 이상인 건 수
+        int unstable,                      // failed 중 쓰기가 끝나지 않은 건 수(크기 0 · 크기가 계속 변함)
+        int extras,                        // 마지막으로 읽은 폴더에서 기대 목록 어느 건에도 걸리지 않은 파일 수(대상 밖)
+        int rounds,                        // 폴더를 본 횟수
+        Duration waited,                   // 대조에 쓴 시간
+        boolean canceled,                  // 중단 요청으로 멈췄나
+        boolean doneMarker,                // 보라미 끝 표식을 보고 기다림을 끊었나
+        InboundIndex index,                // 마지막으로 읽은 폴더 — 정리(변경 없음 건의 파일 찾기)가 다시 쓴다
+        String unreadable                  // 폴더를 못 읽었으면 그 사유(이때 받을 건 전부가 같은 사유로 failed 에 있다)
 ) {
 
     /**
@@ -44,7 +29,12 @@ public record Reconciled(
      * @param size   대조 때 확인한 크기 — 확보 때 다시 보고 달라졌으면 쓰기가 끝나지 않은 것이다
      * @param copies 다른 날짜 폴더의 같은 이름(같은 문서를 다시 넣은 것) — 성공하면 같이 지운다
      */
-    public record Arrival(Path path, long size, String ext, List<Path> copies) {
+    public record Arrival(
+            Path path,
+            long size,          // 대조 때 확인한 크기 — 확보 때 다시 보고 달라졌으면 쓰기가 끝나지 않은 것이다
+            String ext,
+            List<Path> copies   // 다른 날짜 폴더의 같은 이름(같은 문서를 다시 넣은 것) — 성공하면 같이 지운다
+    ) {
 
         public Arrival {
             copies = copies == null ? List.of() : List.copyOf(copies);

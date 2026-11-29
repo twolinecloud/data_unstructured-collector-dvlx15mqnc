@@ -44,27 +44,7 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
-/**
- * 제논(GenOS) 음성 STT — 외부망 호출 가이드(2026-11-05 · 11-19판) 연동. 배치 STT 모드 {@code GENON} 의 구현이다.
- *
- * <p><b>11-19판</b>: 음성 API 주소가 {@code code_serving/1007/9956} 으로 바뀌고 한도가 256 MiB · 3900초로 늘었다
- * (주소 · 한도 · 시한은 {@link GenonSttProperties} 기본값). 요청 · 응답 모양은 그대로다.</p>
- *
- * <p><b>스위치가 두 겹이다</b> — 배치가 어느 STT 를 쓰는지는 {@code voice.stt.mode}(MOCK · NPU · GENON)가,
- * GENON 이 실제로 외부망을 부르는지는 이 클래스의 호출 모드(MOCK · REST, 기동값 {@code genon.stt.mode})가 정한다.
- * 둘 다 시뮬레이터가 재시작 없이 바꾼다.</p>
- *
- * <p><b>동시 1건</b> — 키 한도가 1이라 공정(fair) 세마포어로 줄을 세운다. 그래도 같은 키를 쓰는 다른 곳(다른 파드 ·
- * 사람)과 겹치면 제논이 <b>HTTP 200 본문</b>에 '동시 진행 한도' 오류(13040001 · retry_after_ms)를 실어 준다
- * (2026-11-06 실측). 상태 코드만 보면 성공으로 읽으므로 본문을 보고, 알려 준 시간만큼 기다렸다 다시 보낸다.</p>
- *
- * <p><b>내보내지 않는 것</b> — 원래 파일 이름(수용자 이름이 들어 있을 수 있다)은 보내지 않고 {@code audio.wav} 처럼
- * 내용 기준 이름만 붙인다. 전사 텍스트 · 키는 로그에 남기지 않는다(글자 수만). 주소는 기동 설정으로만 정한다 —
- * 런타임에 바꿀 수 있으면 토큰을 엉뚱한 곳으로 보낼 수 있다. 같은 까닭으로 리다이렉트도 따라가지 않는다.</p>
- *
- * <p>multipart 는 JDK HttpClient 로 직접 짠다 — 파일은 {@code ofFile} 로 흘려보내 메모리에 올리지 않고,
- * 길이를 알므로 Content-Length 를 붙여 보낸다.</p>
- */
+/** 제논(GenOS) 음성 STT — 외부망 호출 가이드(2026-11-05 · 11-19판) 연동. */
 @Log4j2
 @Component
 public class GenonSttClient implements SttClient {
@@ -129,23 +109,13 @@ public class GenonSttClient implements SttClient {
         return transcribe(audioFile, audioFile.getName(), null);
     }
 
-    /**
-     * 전사 — 업로드처럼 원래 이름 · MIME 이 따로 있을 때.
-     *
-     * @throws AudioValidationException 사전 검증 위반 — 보내지 않았다
-     * @throws GenonSttException        호출 실패
-     */
+    /** 전사 — 업로드처럼 원래 이름 · MIME 이 따로 있을 때. */
     public GenonCall transcribe(File audioFile, String fileName, String declaredMime) {
         AudioInspector.Check check = validate(audioFile.toPath(), fileName, declaredMime);
         return send(TRANSCRIBE, audioFile.toPath(), check, Map.of());
     }
 
-    /**
-     * 접견 · 전화 전처리 — {@code POST /audio/process}.
-     *
-     * @param contactType 접견 · 전화
-     * @param occurredAt  발생 시각 — KST 오프셋을 붙여 보낸다({@code 2026-11-06T10:00:00+09:00})
-     */
+    /** 접견 · 전화 전처리 — {@code POST /audio/process}. */
     public GenonCall processContactAudio(File audioFile, String contactId, String contactType, Instant occurredAt) {
         return processContactAudio(audioFile, audioFile.getName(), null, contactId, contactType, occurredAt);
     }
@@ -157,10 +127,7 @@ public class GenonSttClient implements SttClient {
         return send(PROCESS, audioFile.toPath(), check, fields);
     }
 
-    /**
-     * 사전 검증을 건너뛰고 보낸다 — <b>시뮬레이터가 '제논이 직접 거절하는지' 볼 때만</b> 쓴다.
-     * 검사 결과는 위반이 있어도 그대로 싣는다.
-     */
+    /** 사전 검증을 건너뛰고 보낸다 — 시뮬레이터가 '제논이 직접 거절하는지' 볼 때만 쓴다. */
     public GenonCall sendUnchecked(boolean process, File audioFile, String fileName, String declaredMime,
                                    String contactId, String contactType, Instant occurredAt) {
         Map<String, String> fields = process ? contactFields(contactId, contactType, occurredAt) : Map.of();
@@ -175,14 +142,19 @@ public class GenonSttClient implements SttClient {
 
     // ---------------------------------------------------------------- 긴 음원 — 나눠 보내고 잇기
 
-    /**
-     * 조각 하나의 호출 — 화면 진행 표시용. 전사 글은 싣지 않는다(글자 수만).
-     *
-     * @param no      보낸 순서(1 부터)
-     * @param resplit 제논이 길이 한도로 거절해 반으로 다시 나눈 조각인지
-     */
-    public record ChunkCall(int no, double startSec, double endSec, String mode, int httpStatus, long elapsedMs,
-                            long queuedMs, int attempts, int chars, boolean resplit) {
+    /** 조각 하나의 호출 — 화면 진행 표시용. */
+    public record ChunkCall(
+            int no,           // 보낸 순서(1 부터)
+            double startSec,
+            double endSec,
+            String mode,
+            int httpStatus,
+            long elapsedMs,
+            long queuedMs,
+            int attempts,
+            int chars,
+            boolean resplit   // 제논이 길이 한도로 거절해 반으로 다시 나눈 조각인지
+    ) {
     }
 
     /**
@@ -193,7 +165,12 @@ public class GenonSttClient implements SttClient {
      * @param durationSec 원래 음원 길이(초)
      * @param elapsedMs   나누기 · 조각 쓰기 · 보내기 · 잇기 전부
      */
-    public record LongTranscript(SttResult result, List<ChunkCall> chunks, double durationSec, long elapsedMs) {
+    public record LongTranscript(
+            SttResult result,        // 조각 전사를 순서대로 이은 결과 — 글은 조각마다 줄을 바꿔 잇고, 구간 시각은 원래 음원 기준이다
+            List<ChunkCall> chunks,  // 조각별 호출(나누지 않았으면 하나)
+            double durationSec,      // 원래 음원 길이(초)
+            long elapsedMs           // 나누기 · 조각 쓰기 · 보내기 · 잇기 전부
+    ) {
 
         public boolean split() {
             return chunks.size() > 1;
@@ -219,23 +196,7 @@ public class GenonSttClient implements SttClient {
     private record Todo(PcmWav.Piece piece, boolean resplit) {
     }
 
-    /**
-     * 긴 음원 전사 — {@code /audio/transcribe} 를 조각마다 차례로 불러 잇는다. 한도 안이면 한 번만 부른다.
-     *
-     * <p><b>나누는 것은 PCM 16bit WAV 뿐</b>이고 위반이 길이 · 크기 한도뿐일 때만이다. 조각은 {@link PcmWav#plan} 이 정한다
-     * (개수 최소 · 길이 고르게 · 경계는 가장 조용한 20ms). 조각 파일은 {@code workDir} 에 잠깐 썼다가 받자마자 지운다.
-     * 원래 이름은 이번에도 보내지 않는다(조각마다 {@code audio.wav}).</p>
-     *
-     * <p>옛 한도(600초) 때는 570초 통과 · 605초 거절(2026-11-09)이었고, 11-19판(3900초)에서는 605초 · 20분이 한 번에
-     * 통과했다(2026-11-20). 한도를 넘는 것만 나누므로 운영 상한 30분은 나누지 않는다. 제논이 한 조각을 길이 한도로 거절하면
-     * 그 조각만 반으로 나눠 다시 보낸다 — {@value #RESPLIT_MIN_SEC}초보다 짧은 조각이 거절되면 그대로 실패다.</p>
-     *
-     * @param wav      음원 — 이름은 보지 않고 내용으로 검사한다
-     * @param workDir  조각을 잠깐 쓸 폴더(없으면 만든다)
-     * @param listener 진행 알림 — null 이면 알리지 않는다
-     * @throws AudioValidationException 나눌 수 없는 위반(형식 · 빈 파일 · PCM 16bit 가 아닌 WAV) — 보내지 않았다
-     * @throws GenonSttException        호출 실패 — 나눴으면 메시지 앞에 {@code 조각 i/n} 이 붙는다(종류 · 코드는 그대로)
-     */
+    /** 긴 음원 전사 — {@code /audio/transcribe} 를 조각마다 차례로 불러 잇는다. */
     public LongTranscript transcribeLong(Path wav, Path workDir, ChunkListener listener) throws IOException {
         ChunkListener l = listener == null ? ChunkListener.NONE : listener;
         long t0 = System.nanoTime();
@@ -356,10 +317,7 @@ public class GenonSttClient implements SttClient {
 
     // ---------------------------------------------------------------- 배치(SttClient)
 
-    /**
-     * 배치 ANALYZE — 파일 이름은 믿지 않는다(ESB 파일은 {@code .DAT}). 내용(매직 넘버)으로만 검사하고 보낸다.
-     * 위반이면 {@link AudioValidationException} — 그 건의 ANALYZE 실패 사유가 된다.
-     */
+    /** 배치 ANALYZE — 파일 이름은 믿지 않는다(ESB 파일은 {@code .DAT}). */
     @Override
     public SttResult transcribe(VoiceFile file) {
         AudioInspector.Check check = validate(file.path(), null, null);
@@ -375,10 +333,7 @@ public class GenonSttClient implements SttClient {
         return "GENON";
     }
 
-    /**
-     * 제논 응답 → 배치 STT 결과. {@code start_ms · end_ms}(실수 · 밀리초)를 초로 바꾼다.
-     * 전처리 응답이면 {@code input.speech_results[0].segments} 를 읽는다. 전문이 비고 구간만 있으면 구간을 잇는다.
-     */
+    /** 제논 응답 → 배치 STT 결과. */
     public static SttResult toSttResult(GenonCall call) {
         JsonNode body = call.body();
         JsonNode arr = body.path("segments");
@@ -410,12 +365,7 @@ public class GenonSttClient implements SttClient {
         return callMode;
     }
 
-    /**
-     * 호출 모드를 바꾼다(MOCK · REST). 키가 없으면 REST 로 바꾸지 않는다 — 바꿔 놓고 전건 401 을 보는 것보다
-     * 여기서 이유를 말하는 편이 낫다.
-     *
-     * @return 바뀌기 전 값
-     */
+    /** 호출 모드를 바꾼다(MOCK · REST). */
     public String setCallMode(String value) {
         GenonSttProperties.Mode m;
         try {
@@ -491,12 +441,7 @@ public class GenonSttClient implements SttClient {
     public record Probe(Boolean reachable, Integer httpStatus, Boolean tokenValid, long elapsedMs, String message) {
     }
 
-    /**
-     * 연결 확인 — {@code GET /health}. 이 경로는 토큰을 검사한다(없으면 · 틀리면 401, 2026-11-06 실측)라
-     * 연결과 토큰을 한 번에 본다. 호출 모드와 상관없이 실제로 부른다(그게 이 버튼의 뜻이다).
-     *
-     * <p>진행 중인 호출이 있으면 건너뛴다 — 동시 1건 한도를 확인 요청이 잡아먹으면 진짜 호출이 '동시 한도' 를 맞는다.</p>
-     */
+    /** 연결 확인 — {@code GET /health}. */
     public Probe probe() {
         if (!permits.tryAcquire()) {
             return new Probe(null, null, null, 0, "진행 중인 호출이 있어 건너뜀 — 동시 1건 한도");
@@ -730,14 +675,7 @@ public class GenonSttClient implements SttClient {
         }
     }
 
-    /**
-     * MOCK — 네트워크 없이 제논과 같은 모양을 돌려준다. 대본을 재생 시간에 고르게 나눠 구간을 만든다.
-     *
-     * <p>전처리({@code /audio/process})는 2026-11-20 실응답(가이드 11-19판 · 합성 음성 22초 · 20분) 모양을 따른다 —
-     * 구간 {@code {start_ms, end_ms, segment_id:"SEG-0001", speaker:"UNKNOWN", text, words:[{word, start_ms, end_ms, score}]}},
-     * {@code prosody_status} 는 실값 중 '운율을 보지 않음'인 {@code skipped_short}(MOCK 은 운율을 보지 않는다).
-     * 커넥터 비식별이 {@code words[].word} 까지 가리므로 낱말 배열이 있어야 같은 경로를 시험한다.</p>
-     */
+    /** MOCK — 네트워크 없이 제논과 같은 모양을 돌려준다. */
     private GenonCall mock(String path, AudioInspector.Check check, Map<String, String> fields, long queuedMs) {
         long t0 = System.nanoTime();
         Double measured = check.info().durationSec();

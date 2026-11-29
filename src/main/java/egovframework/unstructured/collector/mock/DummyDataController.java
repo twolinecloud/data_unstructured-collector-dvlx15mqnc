@@ -20,12 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/**
- * 더미 데이터 생성 API — 용도(SIMULATOR / DASHBOARD) · 유형 · 대상일 · 건수 · 장애 시나리오.
- *
- * <p>초기화는 기존 경로 {@code DELETE /api/v1/mock/sim-data?target=SIMULATOR|DASHBOARD} 다(VoiceMockController).
- * dev/local 프로필에서만 빈이 생긴다 — 운영은 이 경로가 없다(404). 공개 프록시에서는 {@code /api/v1/mock/**} 를 막는다.</p>
- */
+/** 더미 데이터 생성 API — 용도(SIMULATOR / DASHBOARD) · 유형 · 대상일 · 건수 · 장애 시나리오. */
 @Tag(name = "9. 시뮬레이터 (Mock 전용)",
         description = "시연 반복을 위한 초기화·미리보기. 운영에서는 /api/v1/mock/** 를 차단한다")
 @Log4j2

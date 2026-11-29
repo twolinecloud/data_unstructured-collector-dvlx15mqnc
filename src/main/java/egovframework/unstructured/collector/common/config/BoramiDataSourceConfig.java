@@ -10,18 +10,7 @@ import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
 import javax.sql.DataSource;
 
-/**
- * 보라미 DataSource 두 개 + 라우터.
- *
- * <ul>
- *   <li>{@code h2DataSource} — 로컬 H2 Mock 보라미. <b>여기에만</b> Mock 스키마·필터 검증 행을 깐다.
- *       Spring 의 {@code spring.sql.init} 은 쓰지 않는다 — 그것은 기본(라우터) DataSource 에 걸려
- *       모드가 {@code 개발계 DB} 면 DROP TABLE 이 실DB 로 갈 수 있다.</li>
- *   <li>{@code directDataSource} — 개발계 borami-db(PostgreSQL) / 운영 보라미(Oracle).
- *       기동 시 붙어 보지 않고({@code initializationFailTimeout=-1}) 첫 사용 때 붙는다.</li>
- *   <li>{@code dataSource}(@Primary) — {@link BoramiDbRouter}. MyBatis·JdbcTemplate·트랜잭션이 이것을 쓴다.</li>
- * </ul>
- */
+/** 보라미 DataSource 두 개 + 라우터. */
 @Log4j2
 @Configuration
 public class BoramiDataSourceConfig {
@@ -74,10 +63,7 @@ public class BoramiDataSourceConfig {
         ds.setLeakDetectionThreshold(ms <= 0 ? 0L : Math.max(2_000L, ms));
     }
 
-    /**
-     * 선언 타입을 {@link BoramiDbRouter} 로 둔다 — {@code DataSource} 로 두면 이 빈이 만들어지기 전에 라우터를 타입으로
-     * 찾는 빈(DbKindDetector 등)이 '없음' 으로 실패한다. 생성 순서에 기대지 않게 한다(이관 때 패키지 순서가 바뀌며 드러났다).
-     */
+    /** 선언 타입을 {@link BoramiDbRouter} 로 둔다 — {@code DataSource} 로 두면 이 빈이 만들어지기 전에 라우터를 타입으로 찾는 빈(DbKindDetector 등)이 '없음' 으로 실패한다. */
     @Bean
     @Primary
     public BoramiDbRouter dataSource(VoiceModeState modeState,

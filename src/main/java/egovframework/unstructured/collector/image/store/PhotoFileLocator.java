@@ -15,24 +15,7 @@ import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.regex.Pattern;
 
-/**
- * 수용자 사진 파일 찾기 — 챗봇 연동 API({@code GET /api/v1/image/photos/{corrNo}/file})가 쓴다.
- *
- * <p>챗봇 백엔드 파드는 이 수집기의 PV 를 마운트하지 못한다. 그래서 매핑 테이블({@code TB_SRC_INMATE_PHOTO})의
- * 저장 경로를 이 서비스가 대신 읽어 내준다. 요청 값도 DB 의 경로도 그대로 믿지 않는다 — 세 겹으로 막는다.</p>
- * <ol>
- *   <li><b>교정번호</b> — 영숫자 1~20자({@code CORR_NO} 컬럼 길이)만. 점 · 슬래시 · 역슬래시 · {@code %} · 공백 같은
- *       특수문자가 들어갈 자리가 없어 {@code ..} 같은 상위 폴더 탐색은 형식 검사에서 끝난다 → DB 를 부르기 전에 거절</li>
- *   <li><b>저장 경로</b> — 매핑의 {@code photo_path} 를 {@link File#getCanonicalFile()} 로 풀어({@code ..} 정리)
- *       저장소 루트 아래, 그것도 <b>그 수용자 폴더 바로 아래</b>인지 본다. 저장 규칙({@link ImageFileStore#save})이
- *       {@code {루트}/{교정번호}/{교정번호}_{순번}.{확장자}} 이라 다른 수용자 폴더나 저장소 밖을 가리키면 내주지 않는다</li>
- *   <li><b>실제 위치</b> — {@link Path#toRealPath} 로 심볼릭 링크 · 정션까지 풀어 한 번 더 같은 검사를 한다.
- *       리눅스의 getCanonicalPath 는 링크를 풀지만 윈도는 풀지 않아, 수용자 폴더를 밖으로 잇는 정션이 1차를 통과했다
- *       (2026-10-28 확인). 그 뒤 일반 파일이 아니거나 없으면 없음</li>
- * </ol>
- *
- * <p>파일은 열지 않는다 — 크기 · 수정 시각만 읽어 ETag 를 만든다. 본문은 컨트롤러가 스트리밍한다(힙에 올리지 않음).</p>
- */
+/** 수용자 사진 파일 찾기 — 챗봇 연동 API({@code GET /api/v1/image/photos/{corrNo}/file})가 쓴다. */
 @Log4j2
 @Component
 @RequiredArgsConstructor
@@ -93,17 +76,18 @@ public class PhotoFileLocator {
      * @param lastModified 수정 시각(ms) — {@code Last-Modified}
      * @param etag         순번 · 수정 시각 · 크기로 만든 강한 ETag(따옴표 포함) — 파일을 읽지 않고 만든다
      */
-    public record PhotoFile(Path path, String contentType, long size, long lastModified, String etag) {}
+    public record PhotoFile(
+            Path path,           // 실제 경로(링크 · 정션까지 푼 것 — 저장소 루트의 그 수용자 폴더 바로 아래로 확인됨)
+            String contentType,  // {@code image/jpeg} · {@code image/png} 등
+            long size,
+            long lastModified,   // 수정 시각(ms) — {@code Last-Modified}
+            String etag          // 순번 · 수정 시각 · 크기로 만든 강한 ETag(따옴표 포함) — 파일을 읽지 않고 만든다
+    ) {}
 
     private final InmatePhotoRepository photos;
     private final ImageFileStore store;
 
-    /**
-     * 교정번호의 사진 파일을 찾는다.
-     *
-     * @throws Rejection 형식 오류 · 매핑 없음 · 파일 없음 · 경로 이탈 · 저장소 I/O 오류 · 모르는 형식
-     * @throws org.springframework.dao.DataAccessException 매핑 조회(Admin DB) 실패
-     */
+    /** 교정번호의 사진 파일을 찾는다. */
     public PhotoFile locate(String corrNo) {
         if (corrNo == null || !CORR_NO.matcher(corrNo).matches()) {
             throw new Rejection(Reason.INVALID_CORR_NO, "교정번호 형식 위반 — " + printable(corrNo));
@@ -137,8 +121,7 @@ public class PhotoFileLocator {
             if (!base.resolve(dirName).equals(file.getParent())) {
                 throw new Rejection(Reason.PATH_ESCAPE, "그 수용자 폴더 밖 경로 — " + corrNo + " → " + file);
             }
-            // 2차 — 실제 위치(심볼릭 링크 · 정션까지 해소). 윈도의 getCanonicalPath 는 링크 · 정션을 풀지 않아
-            //   수용자 폴더를 저장소 밖으로 잇는 정션이 1차를 통과했다(2026-10-28 확인) — 실제 경로로 한 번 더 본다
+            // 2차 — 실제 위치(심볼릭 링크 · 정션까지 해소).
             real = file.toRealPath();
             if (!baseReal.resolve(dirName).equals(real.getParent())) {
                 throw new Rejection(Reason.PATH_ESCAPE, "링크 · 정션으로 그 수용자 폴더 밖 — " + corrNo + " → " + file + " ⇒ " + real);
@@ -164,10 +147,7 @@ public class PhotoFileLocator {
         return new PhotoFile(real, contentType, size, modified, etag);
     }
 
-    /**
-     * 응답 형식 — 확장자(저장 규칙이 매직 넘버로 정한 것)를 먼저, 모르면 {@link Files#probeContentType}.
-     * 이미지 형식({@link ImageFormat})이 아니면 null — 저장소에 다른 파일이 놓여도 이미지가 아닌 형식으로는 내주지 않는다.
-     */
+    /** 응답 형식 — 확장자(저장 규칙이 매직 넘버로 정한 것)를 먼저, 모르면 {@link Files#probeContentType}. */
     static String contentTypeOf(Path file) {
         String name = file.getFileName().toString();
         int dot = name.lastIndexOf('.');

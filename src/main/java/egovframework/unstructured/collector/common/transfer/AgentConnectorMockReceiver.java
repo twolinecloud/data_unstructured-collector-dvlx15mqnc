@@ -24,27 +24,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.zip.GZIPInputStream;
 
-/**
- * <b>에이전트 커넥터 bypass 수신기 흉내(MOCK)</b> — 커넥터 없이도(로컬 · 시연) 전송 규약을 끝까지 검증하는 수신단.
- *
- * <p>에이전트 커넥터 {@code LearnTransferController}(학습셋 수신 → 제논 bypass)의 동작을 그대로 옮기고, 커넥터 시뮬레이터
- * '수신 헤더 6종 · 네트워크 예외 시나리오' 의 장부(유실 판정)를 붙였다. 실제 bypass API 가 하는 검사는 헤더 누락(400) · 멱등(200 duplicate)
- * 둘이다 — 본문을 풀지도 저장하지도 않는다. 아래의 해제 상한 · 본문 대조 · 마감 · 유실 판정은 송신단을 더 엄하게 확인하려고 이 흉내에만 있다.</p>
- * <ul>
- *   <li><b>멱등</b> — (X-Run-Id + X-Seq) 이미 받은 청크는 본문을 소비만 하고 200 + {@code duplicate:true}</li>
- *   <li><b>헤더 누락</b> — {@code X-Run-Id} · {@code X-Seq} 가 없으면 400</li>
- *   <li><b>해제 상한</b> — gzip 을 풀며 {@code agent-connector.mock-max-decompressed-bytes} 를 넘으면 413(압축 폭탄 방어)</li>
- *   <li><b>본문 검증</b> — JSON 을 흘려 읽으며(통째로 올리지 않는다) {@code header.runId} = X-Run-Id ·
- *       {@code payload} 건수 = X-Chunk-Cnt(이 청크의 레코드 수 — data-collector 규약) 를 대조, 어긋나면 400</li>
- *   <li><b>마감</b> — {@code X-Is-Last} 를 받았고 1 ~ 마지막 순번이 다 있고 레코드 합이 {@code X-Target-Cnt} 와 같으면 COMPLETE</li>
- *   <li><b>유실 판정</b> — 빈 순번이 있는 채로 {@code mock-gap-timeout-sec} 동안 조용하면 INGEST-GAP(스케줄러 · 시연은 즉시 스윕)</li>
- *   <li><b>장애 흉내</b> — {@link #setFault}: DOWN(전부 503) · FAIL_FROM_SEQ(그 순번부터 503). 전송 재처리 시나리오가 쓴다</li>
- * </ul>
- *
- * <p>MOCK 모드에서는 {@link AgentConnectorClient} 가 네트워크 없이 이 객체를 직접 부르고(본문 바이트 · 헤더는 REST 와 같다),
- * dev · local 에서는 {@code POST /api/v1/mock/agent-connector/transfer} 로도 열려 있어 REST 모드 · curl · 전송 시뮬레이션이 같은 수신단을 쓴다.
- * 본문은 저장하지 않는다 — 장부(순번 · 건수 · 바이트)와 앞 몇 건의 요약만 남는다.</p>
- */
+/** 에이전트 커넥터 bypass 수신기 흉내(MOCK) — 커넥터 없이도(로컬 · 시연) 전송 규약을 끝까지 검증하는 수신단. */
 @Log4j2
 @Component
 public class AgentConnectorMockReceiver {
@@ -423,10 +403,7 @@ public class AgentConnectorMockReceiver {
         return out;
     }
 
-    /**
-     * 유실 판정 — 빈 순번이 있거나 마지막 청크가 오지 않은 채 {@code idleSec} 이상 조용한 런을 INGEST-GAP 으로 닫는다.
-     * 운영 흉내는 {@code mock-gap-timeout-sec} 주기 스케줄, 시연은 {@code idleSec=0} 으로 즉시.
-     */
+    /** 유실 판정 — 빈 순번이 있거나 마지막 청크가 오지 않은 채 {@code idleSec} 이상 조용한 런을 INGEST-GAP 으로 닫는다. */
     public Map<String, Object> sweep(int idleSec) {
         LocalDateTime cut = LocalDateTime.now().minusSeconds(Math.max(0, idleSec));
         List<String> swept = new ArrayList<>();

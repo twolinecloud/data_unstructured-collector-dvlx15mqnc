@@ -180,7 +180,13 @@ public class SimInboundSync {
         }
     }
 
-    enum Fault { NONE, MISSING, ZERO_BYTE, TEMP_NAME, AMBIGUOUS }
+    enum Fault {
+        NONE,       // 정상
+        MISSING,    // 파일이 없다
+        ZERO_BYTE,  // 크기 0
+        TEMP_NAME,  // 쓰는 중인 이름(임시 이름)
+        AMBIGUOUS   // 같은 이름이 둘
+    }
 
     /** 로그 · 화면에 쓰는 장애 이름. */
     static final Map<String, String> FAULT_LABEL = Map.of(

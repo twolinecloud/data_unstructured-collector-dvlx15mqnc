@@ -43,7 +43,11 @@ public class BatchProgress {
     private volatile String inbound;
 
     /** 생산자-소비자에서 한 건이 머무는 구역. */
-    public enum Zone { ACQUIRE, QUEUE, STT }
+    public enum Zone {
+        ACQUIRE,  // 원천 파일 확보 중
+        QUEUE,    // STT 대기열
+        STT       // STT 처리 중
+    }
 
     public BatchProgress() {
         for (Zone z : Zone.values()) {

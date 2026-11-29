@@ -2,7 +2,11 @@ package egovframework.unstructured.collector.image.model;
 
 /** 이미지 형식 — 매직 넘버로 판별한다. */
 public enum ImageFormat {
-    JPG("jpg", "image/jpeg"), PNG("png", "image/png"), GIF("gif", "image/gif"), BMP("bmp", "image/bmp"), TIF("tif", "image/tiff");
+    JPG("jpg", "image/jpeg"),  // JPEG
+    PNG("png", "image/png"),   // PNG
+    GIF("gif", "image/gif"),   // GIF
+    BMP("bmp", "image/bmp"),   // BMP
+    TIF("tif", "image/tiff");  // TIFF
 
     private final String ext;
     private final String mediaType;

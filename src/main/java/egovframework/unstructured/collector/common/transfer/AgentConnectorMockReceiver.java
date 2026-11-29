@@ -30,7 +30,11 @@ import java.util.zip.GZIPInputStream;
 public class AgentConnectorMockReceiver {
 
     /** 장애 흉내. */
-    public enum FaultMode { UP, DOWN, FAIL_FROM_SEQ }
+    public enum FaultMode {
+        UP,             // 정상
+        DOWN,           // 전부 503
+        FAIL_FROM_SEQ   // 지정한 순번부터 503
+    }
 
     /** 수신 결과 — HTTP 상태와 응답 본문. */
     public record Ack(int status, Map<String, Object> body) {

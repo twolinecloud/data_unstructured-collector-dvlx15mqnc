@@ -27,10 +27,20 @@ import java.util.concurrent.ScheduledFuture;
 public class UnstructuredBatchScheduler {
 
     /** 반영 출처 — 상태 화면에 보인다. */
-    public enum Source { STARTUP, POLL, REFRESH, REFRESH_FETCH }
+    public enum Source {
+        STARTUP,        // 기동 직후 반영
+        POLL,           // 주기 폴링
+        REFRESH,        // 관리자 화면이 보낸 일정을 그대로 반영
+        REFRESH_FETCH   // 관리자 화면 새로고침 — 일정을 다시 받아 반영
+    }
 
     /** 반영 결과. */
-    public enum Apply { APPLIED, UNCHANGED, IGNORED, INVALID }
+    public enum Apply {
+        APPLIED,    // 새 일정을 반영했다
+        UNCHANGED,  // 달라진 것이 없다
+        IGNORED,    // 담당이 아니라 무시했다
+        INVALID     // 값이 올바르지 않아 반영하지 않았다
+    }
 
     private final AdminBatchScheduleClient client;
     private final UnstructuredBatchService service;

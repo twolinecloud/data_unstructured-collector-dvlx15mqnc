@@ -11,7 +11,10 @@ import java.util.function.Supplier;
 @Log4j2
 public class BoramiDbRouter extends AbstractRoutingDataSource {
 
-    public enum DbTarget { LOCAL_H2, DIRECT }
+    public enum DbTarget {
+        LOCAL_H2,  // 인메모리 H2 Mock 보라미
+        DIRECT     // 개발계 DB 직접 연결
+    }
 
     private static final ThreadLocal<DbTarget> OVERRIDE = new ThreadLocal<>();
 

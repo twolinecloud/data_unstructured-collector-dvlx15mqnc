@@ -56,7 +56,11 @@ public class ImagePerfService {
     private static final int DASHBOARD_MAX = 300;
 
     public enum Phase {
-        PREPARING("준비"), RUNNING("측정"), VERIFYING("검증"), DONE("완료"), FAILED("실패");
+        PREPARING("준비"),
+        RUNNING("측정"),
+        VERIFYING("검증"),
+        DONE("완료"),
+        FAILED("실패");
 
         private final String label;
 
@@ -71,7 +75,8 @@ public class ImagePerfService {
 
     /** NEW — 초기화 후 신규 실행 · RERUN — 기존 데이터로 재실행(멱등성). */
     public enum Mode {
-        NEW("신규 실행"), RERUN("재실행");
+        NEW("신규 실행"),
+        RERUN("재실행");
 
         private final String label;
 
@@ -86,7 +91,8 @@ public class ImagePerfService {
 
     /** 재실행 범위 — ALL: 전건 다시(UPSERT) · MISSING: 변경 없는 건은 건너뛰고 실패·누락분만(운영 배치와 같다). */
     public enum Scope {
-        ALL("전체 덮어쓰기(UPSERT)"), MISSING("실패·누락분만");
+        ALL("전체 덮어쓰기(UPSERT)"),
+        MISSING("실패·누락분만");
 
         private final String label;
 
@@ -101,7 +107,11 @@ public class ImagePerfService {
 
     /** 의도적 실패 지점 — RANDOM 은 수신·복호화·저장·매핑에 고르게 나눈다. */
     public enum FailStage {
-        RANDOM(null), ACQUIRE(ImageStage.ACQUIRE), DECRYPT(ImageStage.DECRYPT), SAVE(ImageStage.SAVE), MAP(ImageStage.MAP);
+        RANDOM(null),                 // 단계를 무작위로 고른다
+        ACQUIRE(ImageStage.ACQUIRE),  // 파일 수신(브로커) 단계에서 실패
+        DECRYPT(ImageStage.DECRYPT),  // 복호화 단계에서 실패
+        SAVE(ImageStage.SAVE),        // 저장 단계에서 실패
+        MAP(ImageStage.MAP);          // DB 매핑 단계에서 실패
 
         private final ImageStage stage;
 

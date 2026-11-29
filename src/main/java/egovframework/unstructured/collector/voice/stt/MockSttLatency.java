@@ -14,7 +14,10 @@ import java.util.concurrent.ThreadLocalRandom;
 @Component
 public class MockSttLatency {
 
-    public enum Mode { FIXED, RANGE }
+    public enum Mode {
+        FIXED,  // 고정 지연
+        RANGE   // 지연에 흔들림(jitter)을 준다
+    }
 
     /** 한 번에 적용되는 설정 — 여러 워커가 동시에 읽으므로 통째로 바꾼다. */
     private record Setting(Mode mode, long meetMs, long phoneMs, int jitterPercent, long timeoutMs, boolean fastForward,

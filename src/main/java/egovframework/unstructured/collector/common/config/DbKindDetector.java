@@ -17,7 +17,12 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 public class DbKindDetector {
 
-    public enum DbKind { H2, POSTGRESQL, ORACLE, UNKNOWN }
+    public enum DbKind {
+        H2,          // 로컬 Mock 보라미
+        POSTGRESQL,  // 개발계 borami-db
+        ORACLE,      // 운영 보라미
+        UNKNOWN      // 판별 불가
+    }
 
     private final BoramiDbRouter router;
     private final VoiceProperties props;

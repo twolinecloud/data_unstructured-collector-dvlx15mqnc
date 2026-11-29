@@ -16,8 +16,12 @@ public class ImageTrace {
 
     /** 단계 — 화면의 ①~⑤ 와 사후 검증. */
     public enum Step {
-        QUERY("① 최신 이미지 조회"), DOC_ID("② DOC_ID"), FILEKEY("③ FILEKEY"),
-        RECEIVE("④ 브로커 수신 · 복호화"), MAP("⑤ 저장 · DB 매핑 UPSERT"), VERIFY("검증");
+        QUERY("① 최신 이미지 조회"),
+        DOC_ID("② DOC_ID"),
+        FILEKEY("③ FILEKEY"),
+        RECEIVE("④ 브로커 수신 · 복호화"),
+        MAP("⑤ 저장 · DB 매핑 UPSERT"),
+        VERIFY("검증");
 
         private final String label;
 

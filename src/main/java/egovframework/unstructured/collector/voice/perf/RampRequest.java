@@ -37,11 +37,15 @@ public record RampRequest(
     /** +1 씩 1 → 64 까지도 한 번에 돌 수 있게 — 보통은 포화 판정이 먼저 멈춘다. */
     public static final int MAX_STEPS = 64;
 
-    public enum StepMode { ADD, MULTIPLY }
+    public enum StepMode {
+        ADD,       // +N 씩 늘린다
+        MULTIPLY   // ×N 으로 늘린다
+    }
 
     /** 늘릴 워커. */
     public enum Target {
-        STT("STT 처리 워커"), ACQUIRE("XVARM 확보 워커");
+        STT("STT 처리 워커"),
+        ACQUIRE("XVARM 확보 워커");
 
         private final String label;
 

@@ -66,10 +66,18 @@ public class PerfRunService {
     /** 임계 시험 도중 조기 종료 조건을 보는 간격. */
     private static final long MONITOR_MS = 500L;
 
-    public enum Kind { BASIC, RAMP }
+    public enum Kind {
+        BASIC,  // 기본 부하
+        RAMP    // 임계 성능(워커를 단계적으로 늘린다)
+    }
 
     public enum Phase {
-        PREPARING("준비"), RUNNING("측정"), VERIFYING("검증"), CLEANING("정리"), DONE("완료"), FAILED("실패");
+        PREPARING("준비"),
+        RUNNING("측정"),
+        VERIFYING("검증"),
+        CLEANING("정리"),
+        DONE("완료"),
+        FAILED("실패");
 
         private final String label;
 

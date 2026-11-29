@@ -230,32 +230,65 @@ public record VoiceProperties(
             @DefaultValue("false") boolean retainSourceFile
     ) {}
 
-    public enum SourceMode { MOCK, DIRECT_JDBC, ESB_HTTP2DB }
+    public enum SourceMode {
+        MOCK,         // 내부 Mock 보라미(H2)
+        DIRECT_JDBC,  // 개발계 DB 직접 조회
+        ESB_HTTP2DB   // ESB 연계 서버 경유(HTTP2DB)
+    }
 
     /** XVARM 연동 — MOCK_DEV(개발계 DB 에 우리가 만든 테이블) / REAL(실 XVARM DB·공통파일 테이블). */
-    public enum XvarmMode { MOCK_DEV, REAL }
+    public enum XvarmMode {
+        MOCK_DEV,  // 개발계 DB 에 우리가 만든 테이블
+        REAL       // 실 XVARM DB · 공통파일 테이블
+    }
 
-    public enum BrokerMode { MOCK, REST }
+    public enum BrokerMode {
+        MOCK,  // 내부 Mock 브로커
+        REST   // 실 브로커 REST 호출
+    }
 
     /** 원천 파일 확보 — BROKER(건마다 XVARM 브로커 추출 · 지금) / SYNCED(보라미 동기화 폴더 대조 · 2단계). */
-    public enum AcquireMode { BROKER, SYNCED }
+    public enum AcquireMode {
+        BROKER,  // 건마다 XVARM 브로커 추출(지금)
+        SYNCED   // 보라미 동기화 폴더 대조(2단계)
+    }
 
     /** 대상 조회의 XVARM 표 — TRACE(LEFT JOIN 으로 FILEKEY · 브로커에 필요) / NONE(붙이지 않음). */
-    public enum XvarmJoin { NONE, TRACE }
+    public enum XvarmJoin {
+        NONE,   // XVARM 표를 붙이지 않는다
+        TRACE   // LEFT JOIN 으로 FILEKEY 를 가져온다(브로커에 필요)
+    }
 
     /** 동기화 파일 이름 규칙(Q-a) — DOC_ID · ORIGINAL(녹취 파일명) · MANIFEST(보라미 목록 파일). */
-    public enum InboundNaming { DOC_ID, ORIGINAL, MANIFEST }
+    public enum InboundNaming {
+        DOC_ID,    // 문서 ID 로 된 파일명
+        ORIGINAL,  // 녹취 원본 파일명
+        MANIFEST   // 보라미 목록 파일로 이름을 잇는다
+    }
 
     /** 동기화 파일을 지우는 때 — SUCCESS(처리 성공 뒤) · NEVER(지우지 않음). */
-    public enum DeleteAfter { SUCCESS, NEVER }
+    public enum DeleteAfter {
+        SUCCESS,  // 처리 성공 뒤 지운다
+        NEVER     // 지우지 않는다
+    }
 
     /** 전화 파일 연계 — MOCK(내부 더미 생성) / ESB(연계 프로바이더가 떨궈 주기를 대기). */
-    public enum PhoneMode { MOCK, ESB }
+    public enum PhoneMode {
+        MOCK,  // 내부 더미 생성
+        ESB    // 연계 프로바이더가 떨궈 주기를 기다린다
+    }
 
-    public enum DecryptMode { SKIP, REAL }
+    public enum DecryptMode {
+        SKIP,  // 복호화하지 않는다
+        REAL   // 실제 복호화
+    }
 
     /**
      * MOCK(고정 대본) / NPU(온프레미스 · 사양 미확정) / GENON(제논 GenOS 음성 API — 실호출 여부는 {@code genon.stt.mode}).
      */
-    public enum SttMode { MOCK, NPU, GENON }
+    public enum SttMode {
+        MOCK,   // 고정 대본
+        NPU,    // 온프레미스(사양 미확정)
+        GENON   // 제논 GenOS 음성 API(실호출 여부는 genon.stt.mode)
+    }
 }

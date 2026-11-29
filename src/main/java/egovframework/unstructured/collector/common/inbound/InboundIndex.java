@@ -39,7 +39,11 @@ public final class InboundIndex {
         }
     }
 
-    public enum Status { FOUND, MISSING, AMBIGUOUS }
+    public enum Status {
+        FOUND,      // 찾았다
+        MISSING,    // 없다
+        AMBIGUOUS   // 같은 폴더에 같은 이름이 둘 이상이다
+    }
 
     /**
      * 찾은 결과.

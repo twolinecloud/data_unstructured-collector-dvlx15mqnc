@@ -26,7 +26,11 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class InmatePhotoRepository {
 
-    public enum MapResult { INSERTED, UPDATED, STALE }
+    public enum MapResult {
+        INSERTED,  // 새 행을 넣었다
+        UPDATED,   // 기존 행을 갱신했다
+        STALE      // 더 최신 사진이 이미 있어 덮지 않았다
+    }
 
     /** 매핑 한 행. */
     public record PhotoRow(String corrNo, int imageSn, String imageCmmnFileId, String docId, String fileKey,

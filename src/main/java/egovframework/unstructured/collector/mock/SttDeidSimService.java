@@ -46,7 +46,10 @@ import java.util.stream.Stream;
 @Profile({"dev", "local"})
 public class SttDeidSimService {
 
-    public enum Mode { SIM, REAL }
+    public enum Mode {
+        SIM,   // 모의 호출
+        REAL   // 실제 호출(제논 · 커넥터)
+    }
 
     /** 11번 탭 프리셋 — 길이와 뜻. */
     public enum Preset {
@@ -74,7 +77,8 @@ public class SttDeidSimService {
     }
 
     public enum Kind {
-        MEET("접견"), PHONE("전화");
+        MEET("접견"),
+        PHONE("전화");
 
         private final String label;
 
@@ -88,7 +92,15 @@ public class SttDeidSimService {
     }
 
     /** 화면 단계 — 표시 순서. */
-    public enum Stage { QUEUED, GENERATE, STT, MERGE, DEID, STORE, DONE }
+    public enum Stage {
+        QUEUED,    // 대기
+        GENERATE,  // 샘플 음성 생성
+        STT,       // 음성 인식
+        MERGE,     // 전사 병합
+        DEID,      // 비식별
+        STORE,     // 적재
+        DONE       // 완료
+    }
 
     /** 비식별 적재 폴더 — ROOT 기준. */
     public static final String RESULT_DIR = "mock/stt_deid/results";

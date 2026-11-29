@@ -29,7 +29,13 @@ import java.util.concurrent.atomic.AtomicReference;
 public class UnstructuredJobRunner {
 
     /** 실행 종류 — 상태 표기·로그용. 잠금은 종류와 무관하게 하나다. */
-    public enum Kind { SCHEDULE, RUN, REPROCESS, CLOUD_SEND, SIM_HOLD }
+    public enum Kind {
+        SCHEDULE,    // 정기 실행
+        RUN,         // 바로 실행
+        REPROCESS,   // 긴급 재처리
+        CLOUD_SEND,  // 클라우드 전송
+        SIM_HOLD     // 보류 시뮬레이션
+    }
 
     /** 배치가 log-collector 채번 execId 를 받자마자 알려 준다 — 접수 응답·상태에 실린다. */
     @FunctionalInterface
@@ -210,7 +216,11 @@ public class UnstructuredJobRunner {
         executor.shutdownNow();
     }
 
-    enum Status { RUNNING, DONE, FAILED }
+    enum Status {
+        RUNNING,  // 실행 중
+        DONE,     // 끝남
+        FAILED    // 실패
+    }
 
     /** 작업 한 건. */
     public static final class Job {

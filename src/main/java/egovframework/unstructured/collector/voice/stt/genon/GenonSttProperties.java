@@ -23,5 +23,8 @@ public record GenonSttProperties(
 ) {
 
     /** MOCK — 네트워크 없이 제논과 같은 모양을 돌려준다 · REST — 실제로 부른다. */
-    public enum Mode { MOCK, REST }
+    public enum Mode {
+        MOCK,  // 내부 Mock STT
+        REST   // 제논 REST 실호출
+    }
 }

@@ -44,7 +44,10 @@ public record RiskWf9Properties(
 ) {
 
     /** MOCK — 네트워크 없이 가이드의 최종 응답 예시({@code {"findings":[],"reviews":[]}})를 돌려준다 · REST — 실제로 부른다. */
-    public enum PortalMode { MOCK, REST }
+    public enum PortalMode {
+        MOCK,  // 네트워크 없이 가이드 예시 빈 결과
+        REST   // Code Serving 실호출
+    }
 
     /** 서빙 ID · 리비전 — 숫자만(경로에 그대로 붙으므로 {@code /} · {@code ..} 따위가 끼지 않게). */
     private static final Pattern DIGITS = Pattern.compile("[0-9]{1,12}");

@@ -184,7 +184,11 @@ public class InboundCleaner {
         return null;
     }
 
-    private enum Result { DELETED, GONE, FAILED }
+    private enum Result {
+        DELETED,  // 지웠다
+        GONE,     // 그새 없어졌다
+        FAILED    // 지우지 못했다(경고만)
+    }
 
     /** 지운다 — 그새 없어졌으면 GONE. 실패는 경고만. */
     private static Result delete(InboundKind kind, Path p, String why) {

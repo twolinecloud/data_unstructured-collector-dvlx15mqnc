@@ -253,7 +253,10 @@ public class UnstructuredBatchService {
     }
 
     /** 처리 방식 — 긴급 재처리(보류분 전송 + 실패 건 다시 돌기) · 클라우드 전송(보내기만). */
-    enum PendingMode { REPROCESS, CLOUD_SEND }
+    enum PendingMode {
+        REPROCESS,   // 긴급 재처리 — 보류분 전송 + 실패 건 다시 돌기
+        CLOUD_SEND   // 클라우드 전송 — 보내기만
+    }
 
     /** 순차 체인의 음성 배치 한 건 처리 — 긴급 재처리 · 클라우드 전송이 같이 쓴다. */
     String processPending(String id, PendingMode mode, ResumeMode reopenMode, LocalDateTime from, LocalDateTime to,

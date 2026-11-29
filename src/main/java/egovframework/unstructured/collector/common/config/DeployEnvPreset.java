@@ -17,7 +17,10 @@ import java.util.Map;
 @Component
 public class DeployEnvPreset {
 
-    public enum Kind { LOCAL, K8S }
+    public enum Kind {
+        LOCAL,  // 로컬 실행
+        K8S     // 쿠버네티스 배포
+    }
 
     public static final String ROOT_WINDOWS = "C:/k8s/unstructured_collector";
     public static final String ROOT_LINUX = "/k8s/unstructured_collector";

@@ -21,5 +21,8 @@ public record AgentConnectorProperties(
         @DefaultValue("60") int mockGapTimeoutSec                     // 내장 수신기 유실 판정 — 마지막 청크를 받고도 빈 순번이 이만큼 안 채워지면 INGEST-GAP
 ) {
 
-    public enum Mode { MOCK, REST }
+    public enum Mode {
+        MOCK,  // 내부 Mock 수신
+        REST   // 실 커넥터 REST 호출
+    }
 }

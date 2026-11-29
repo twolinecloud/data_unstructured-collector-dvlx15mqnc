@@ -29,7 +29,12 @@ public class HealthProbeService {
     private static final long CACHE_MS = 3_000L;
 
     /** 배지 상태 — 화면의 초록/빨강/회색에 그대로 대응한다. */
-    public enum State { UP, DOWN, OFF, UNKNOWN }
+    public enum State {
+        UP,       // 정상
+        DOWN,     // 이상
+        OFF,      // 쓰지 않음(Mock · 미설정)
+        UNKNOWN   // 판단 불가
+    }
 
     private final DbKindDetector db;
     private final egovframework.unstructured.collector.common.broker.RestXvarmBrokerClient restBroker;

@@ -14,29 +14,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
-/**
- * 제논 STT 사전 검증 — 포맷 · 크기 · 재생 시간을 <b>보내기 전에</b> 본다.
- *
- * <p>제논도 같은 한도로 거절한다(2026-11-06 옛 한도 20 MiB · 600초 때 실측: 20.5 MiB → 400 {@code audio_size_limit_exceeded},
- * 실제 601초 → 400 {@code audio_duration_limit_exceeded}, 텍스트 → 400 {@code unsupported_audio_format} — 11-19판 한도는 256 MiB · 3900초).
- * 그래도 앞에서 막는 까닭은 둘이다 — 큰 파일을 외부망으로 다 올린 뒤에야 거절을 받으면 동시 1건 한도의 차례를
- * 그만큼 잡아먹고, 실패 사유도 제논 코드보다 "몇 초라서 안 됨" 이 읽기 쉽다.</p>
- *
- * <p><b>재생 시간은 디코딩하지 않고 헤더로 잰다</b> — WAV 는 fmt · data 청크, MP3 는 첫 프레임 헤더(Xing · Info ·
- * VBRI 가 있으면 프레임 수, 없으면 고정 비트레이트로 나눔), M4A 는 moov/mvhd. WAV 의 data 청크가 파일보다 길다고
- * 적혀 있으면(잘린 파일) <b>실제 남은 바이트로 잰다</b> — 제논도 실제 길이로 판정했다(헤더만 610초인 1초 파일 → 200).</p>
- *
- * <p><b>못 재면 막지 않는다</b>(경고만) — 길이 판정은 제논이 다시 한다. 막는 것은 확실히 넘는 것뿐이다.</p>
- */
+/** 제논 STT 사전 검증 — 포맷 · 크기 · 재생 시간을 보내기 전에 본다. */
 public final class AudioInspector {
 
     /** 보낼 수 있는 포맷 — 가이드 기준 WAV · MP3 · M4A. */
     public static final Set<String> FORMATS = Set.of("wav", "mp3", "m4a");
 
-    /**
-     * 받는 MIME — 브라우저 · OS 가 붙이는 이름이 제각각이라 넓게 받는다.
-     * 비었거나 {@code application/octet-stream} 이면 '모름' 으로 보고 내용(매직 넘버)으로 가린다.
-     */
+    /** 받는 MIME — 브라우저 · OS 가 붙이는 이름이 제각각이라 넓게 받는다. */
     public static final Set<String> MIME_OK = Set.of(
             "audio/wav", "audio/x-wav", "audio/wave", "audio/vnd.wave", "audio/x-pn-wav",
             "audio/mpeg", "audio/mp3", "audio/mpeg3", "audio/x-mpeg-3", "audio/x-mp3",
@@ -60,8 +44,17 @@ public final class AudioInspector {
      * @param channels     채널 수. 모르면 null
      * @param codec        코덱 표기(pcm_s16le · mp3 · …). 모르면 null
      */
-    public record Info(String format, String extension, String mime, long sizeBytes, Double durationSec,
-                       String durationFrom, Integer sampleRate, Integer channels, String codec) {
+    public record Info(
+            String format,        // 내용(매직 넘버)으로 본 포맷 — wav · mp3 · m4a · mp4 · ogg · unknown
+            String extension,     // 파일 이름의 확장자(소문자 · 점 없이)
+            String mime,          // 넘어온 MIME(소문자 · 매개변수 뗌)
+            long sizeBytes,       // 파일 크기
+            Double durationSec,   // 재생 시간(초)
+            String durationFrom,  // 무엇으로 쟀는지
+            Integer sampleRate,   // 표본 빈도(Hz)
+            Integer channels,     // 채널 수
+            String codec          // 코덱 표기(pcm_s16le · mp3 · …)
+    ) {
     }
 
     /** 위반 · 경고 한 줄 — {@code code} 는 화면 · 테스트가 가르는 값이고 {@code message} 는 사람이 읽는다. */
@@ -75,7 +68,13 @@ public final class AudioInspector {
      *                   SIZE_LIMIT_EXCEEDED · DURATION_LIMIT_EXCEEDED
      * @param warnings   보내기는 한다 — FORMAT_MISMATCH · MIME_UNKNOWN · CONTAINER_BRAND · DURATION_UNKNOWN · HEADER_TRUNCATED
      */
-    public record Check(Info info, List<Issue> violations, List<Issue> warnings, long maxBytes, int maxDurationSec) {
+    public record Check(
+            Info info,
+            List<Issue> violations,  // 하나라도 있으면 보내지 않는다
+            List<Issue> warnings,    // 보내기는 한다
+            long maxBytes,
+            int maxDurationSec
+    ) {
 
         public Check {
             violations = List.copyOf(violations);
@@ -103,10 +102,7 @@ public final class AudioInspector {
             return (ext != null && ext.matches("[a-z0-9]{1,5}")) ? ext : "bin";
         }
 
-        /**
-         * 제논으로 보낼 파일 이름 — <b>원래 이름은 외부로 내보내지 않는다</b>(수용자 이름 · 교정번호가 들어 있을 수 있고,
-         * ESB 파일은 {@code .DAT} 라 확장자도 틀린다). 내용으로 정한 확장자만 붙인다.
-         */
+        /** 제논으로 보낼 파일 이름 — 원래 이름은 외부로 내보내지 않는다(수용자 이름 · 교정번호가 들어 있을 수 있고, ESB 파일은 {@code .DAT} 라 확장자도 틀린다). */
         public String uploadName() {
             return "audio." + sendFormat();
         }
@@ -134,15 +130,7 @@ public final class AudioInspector {
         }
     }
 
-    /**
-     * 검사한다. 예외를 던지지 않는다 — 읽지 못한 것도 위반(FILE_UNREADABLE)으로 돌려준다.
-     *
-     * @param file           검사할 파일
-     * @param fileName       원래 파일 이름(확장자 검사용). 배치처럼 이름을 믿을 수 없으면 null — 확장자 검사를 건너뛴다
-     * @param mime           넘어온 MIME. 모르면 null — MIME 검사를 건너뛴다
-     * @param maxBytes       크기 상한. 넘으면(초과) 막는다 — 같으면 통과
-     * @param maxDurationSec 재생 시간 상한(초). 넘으면 막는다 — 같으면 통과
-     */
+    /** 검사한다. 예외를 던지지 않는다 — 읽지 못한 것도 위반(FILE_UNREADABLE)으로 돌려준다. */
     public static Check check(Path file, String fileName, String mime, long maxBytes, int maxDurationSec) {
         List<Issue> bad = new ArrayList<>();
         List<Issue> warn = new ArrayList<>();
@@ -229,10 +217,7 @@ public final class AudioInspector {
 
     // ------------------------------------------------------------------ WAV
 
-    /**
-     * RIFF 청크를 따라가며 fmt · fact · data 를 찾는다. data 는 대개 마지막이지만 LIST 등이 앞에 끼는 파일이 많아
-     * 44 바이트 고정 헤더로 가정하지 않는다.
-     */
+    /** RIFF 청크를 따라가며 fmt · fact · data 를 찾는다. */
     static Dur wav(SeekableByteChannel ch, long size) throws IOException {
         long pos = 12;
         int fmtTag = -1;
@@ -376,10 +361,7 @@ public final class AudioInspector {
         }
     }
 
-    /**
-     * ID3v2 를 건너뛰고 첫 프레임을 찾는다. <b>다음 프레임 자리에도 동기가 맞아야</b> 믿는다 — 태그 · 앨범 그림 안의
-     * 우연한 0xFFE 를 프레임으로 읽으면 길이가 터무니없이 나온다.
-     */
+    /** ID3v2 를 건너뛰고 첫 프레임을 찾는다. */
     static Dur mp3(SeekableByteChannel ch, long size) throws IOException {
         long start = 0;
         for (int guard = 0; guard < 4; guard++) {   // 태그가 둘 붙은 파일도 있다

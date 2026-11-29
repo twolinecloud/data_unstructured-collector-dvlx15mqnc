@@ -9,29 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 
-/**
- * STT MOCK 의 <b>가상 지연</b>과 <b>타임아웃</b> — NPU 변환 시간을 흉내 낸다.
- *
- * <p><b>접견·전화를 따로 둔다.</b> 음성 길이가 다르다 — 전화는 평균 통화 5분(변환 약 120초),
- * 접견은 평균 15분(변환 약 180초). 같은 지연을 주면 워커가 어느 트랙에 묶이는지가 보이지 않는다.</p>
- *
- * <p>기본은 {@code voice.stt.mock-latency-ms}(기본 0 — 지금까지처럼 즉시 응답, 두 트랙 같은 값)다.
- * 성능 시험이 도는 동안만 {@link #apply} 로 덮어쓰고 끝나면 {@link #clear} 로 되돌린다.</p>
- *
- * <ul>
- *   <li><b>고정</b> — 트랙마다 매 건 같은 지연</li>
- *   <li><b>범위</b> — 트랙 기준값의 {@code ±jitter%} 안에서 건마다 균등 난수(예: 180초 ±50% → 90~270초)</li>
- *   <li><b>타임아웃</b> — 뽑힌 지연이 이 값을 넘으면 <b>타임아웃 시간만큼만 기다린 뒤</b>
- *       {@link SttTimeoutException}. 실제 NPU 호출의 읽기 타임아웃({@code RestTemplateConfig})과 따로 논다</li>
- * </ul>
- *
- * <p><b>고속 모드(Fast-Forward, 성능 시험 기본)</b> — 뽑은 처리 시간만큼 <b>기다리지 않고</b> 바로 돌려준다.
- * 대신 그 시간을 {@code PerfStageMeter} 에 가상 시간으로 적어 두고, 성능 시험 리포트가 워커 수로 나눠
- * 총 소요에 더한다. 300건 × 180초를 실제로 기다리지 않고 워커 수별 처리량을 볼 수 있다. 타임아웃을 넘은 건은
- * 기다리지 않고 바로 {@link SttTimeoutException} — 타임아웃 설정이 곧 '에러 주입' 이 된다.</p>
- *
- * <p>NPU 모드에서는 쓰지 않는다 — 실제 응답 시간이 곧 지연이다.</p>
- */
+/** STT MOCK 의 가상 지연과 타임아웃 — NPU 변환 시간을 흉내 낸다. */
 @Log4j2
 @Component
 public class MockSttLatency {
@@ -51,12 +29,7 @@ public class MockSttLatency {
         this.current = base;
     }
 
-    /**
-     * 성능 시험 설정을 건다.
-     *
-     * @param jitterPercent 범위일 때 기준값 대비 ± 폭(0~100). 고정이면 무시한다
-     * @param timeoutMs     0 이하면 타임아웃을 흉내 내지 않는다
-     */
+    /** 성능 시험 설정을 건다. */
     public void apply(Mode mode, long meetMs, long phoneMs, int jitterPercent, long timeoutMs) {
         apply(mode, meetMs, phoneMs, jitterPercent, timeoutMs, false);
     }

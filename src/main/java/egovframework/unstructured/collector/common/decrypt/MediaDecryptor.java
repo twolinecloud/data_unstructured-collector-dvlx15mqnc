@@ -15,22 +15,7 @@ import java.security.GeneralSecurityException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/**
- * 음성 파일 복호화 — <b>AES/CBC/PKCS5Padding</b>.
- *
- * <p>XVARM 은 파일을 임시 폴더로 <b>내려받기만</b> 하고 복호화는 화면의 R플레이어가 한다
- * (2026-09-11 회의). 배치로 처리하려면 그 로직이 백엔드에 있어야 한다 — 이 클래스가 그 자리다.
- * 참조 구현({@code rvs-media-decryptor.html})과 같은 규약이다: <b>파일 전체가 한 덩어리로
- * 암호화</b>돼 있고 헤더도 청크 구분도 없다.</p>
- *
- * <p><b>왜 CipherInputStream 을 쓰지 않는가</b>: 그 클래스는 {@code close()} 에서 나는
- * {@code BadPaddingException} 을 <b>삼킨다</b>. 키가 틀리면 예외 대신 <b>잘린 파일</b>이 남고,
- * 배치는 성공으로 끝난 뒤 STT 가 깨진 오디오를 받는다 — 원인을 찾기 가장 어려운 모양이다.
- * 그래서 {@code update}/{@code doFinal} 을 직접 돌린다. 스트리밍은 그대로 유지된다
- * (접견 파일이 건당 5MB · 배치당 1,300건이라 통째로 메모리에 올릴 수 없다).</p>
- *
- * <p><b>이 클래스는 키를 로그에 남기지 않는다.</b> {@link #describe()} 도 길이와 알고리즘만 말한다.</p>
- */
+/** 음성 파일 복호화 — AES/CBC/PKCS5Padding. */
 public final class MediaDecryptor {
 
     /** 스트리밍 버퍼. 작으면 호출이 잦고 크면 파드 메모리를 먹는다 — 64KB 면 둘 다 아니다. */
@@ -53,24 +38,7 @@ public final class MediaDecryptor {
 
     // ── 생성 ──────────────────────────────────────────────────────────────
 
-    /**
-     * 키 파일({@code rvs_key.txt})에서 만든다.
-     *
-     * <p>형식은 {@code key=value} 한 줄씩이다.</p>
-     * <pre>
-     *   secretkey=...
-     *   iv=0000000000000000
-     *   algorithm=AES
-     *   ciphermode=CBC
-     *   padding=PKCS5Padding
-     *   charset=UTF-8
-     * </pre>
-     *
-     * <p>값은 {@code trim} 한다 — 파일 끝의 개행이나 편집기가 남긴 공백 한 칸이 키에 섞이면
-     * 길이가 달라져 {@code InvalidKeyException} 이 나거나, 더 나쁘게는 조용히 다른 키가 된다.</p>
-     *
-     * @throws IllegalStateException 파일이 없거나 필수 항목이 빠졌을 때 — <b>무엇이 빠졌는지</b> 말한다
-     */
+    /** 키 파일({@code rvs_key.txt})에서 만든다. */
     public static MediaDecryptor fromKeyFile(Path keyFile) {
         if (keyFile == null || !Files.isRegularFile(keyFile)) {
             throw new IllegalStateException("복호화 키 파일이 없습니다 — " + keyFile
@@ -100,13 +68,7 @@ public final class MediaDecryptor {
                 Charset.forName(p.getOrDefault("charset", "UTF-8")));
     }
 
-    /**
-     * 값으로 직접 만든다(테스트·다른 경로용).
-     *
-     * <p><b>키와 IV 는 문자열의 바이트 그대로 쓴다</b> — Base64 도 16진수도 아니다.
-     * 참조 구현이 {@code TextEncoder().encode()} 로 그렇게 한다. 여기서 규약이 어긋나면
-     * 복호화는 "성공" 하는데 내용이 쓰레기가 된다.</p>
-     */
+    /** 값으로 직접 만든다(테스트·다른 경로용). */
     public static MediaDecryptor of(String secretKey, String ivText,
                                     String algorithm, String cipherMode, String padding, Charset charset) {
         byte[] k = secretKey.getBytes(charset);
@@ -116,8 +78,7 @@ public final class MediaDecryptor {
                     "AES 키 길이가 맞지 않습니다 — %d바이트 (16·24·32 중 하나여야 합니다). 키 앞뒤 공백이나 개행을 확인하십시오"
                             .formatted(k.length));
         }
-        // CBC 의 IV 는 블록 길이와 같아야 한다. 16이 아니면 InvalidAlgorithmParameterException 이
-        // 나는데, 그 메시지만으로는 '키 파일의 iv 값' 을 봐야 한다는 것을 알기 어렵다.
+        // CBC 의 IV 는 블록 길이와 같아야 한다.
         if ("CBC".equalsIgnoreCase(cipherMode) && v.length != 16) {
             throw new IllegalStateException(
                     "IV 길이가 맞지 않습니다 — %d바이트 (CBC 는 16바이트여야 합니다)".formatted(v.length));
@@ -133,15 +94,7 @@ public final class MediaDecryptor {
 
     // ── 복호화 ────────────────────────────────────────────────────────────
 
-    /**
-     * 파일을 풀어 {@code dest} 에 쓴다.
-     *
-     * <p><b>임시 파일에 쓴 뒤 옮긴다.</b> 도중에 실패했을 때 반쯤 쓴 파일이 목적지에 남으면
-     * 다음 단계가 그것을 정상 산출물로 집어 간다. 끝까지 성공한 것만 제자리에 놓는다.</p>
-     *
-     * @return 쓴 바이트 수(복호화 후 크기)
-     * @throws GeneralSecurityException 키·IV 가 맞지 않거나 입력이 암호문이 아닐 때
-     */
+    /** 파일을 풀어 {@code dest} 에 쓴다. */
     public long decryptToFile(Path src, Path dest) throws IOException, GeneralSecurityException {
         Files.createDirectories(dest.getParent());
         Path tmp = dest.resolveSibling(dest.getFileName() + ".part");
@@ -159,13 +112,7 @@ public final class MediaDecryptor {
         return written;
     }
 
-    /**
-     * 스트림을 풀어 쓴다.
-     *
-     * <p>{@code update} 로 흘려보내다 마지막에 {@code doFinal} 로 패딩을 확인한다. 키가 틀리면
-     * 거기서 {@code BadPaddingException} 이 <b>실제로 던져진다</b> — 이것이 CipherInputStream 을
-     * 쓰지 않는 이유다.</p>
-     */
+    /** 스트림을 풀어 쓴다. {@code update} 로 흘려보내다 마지막에 {@code doFinal} 로 패딩을 확인한다. */
     public long decryptStream(InputStream in, OutputStream out) throws IOException, GeneralSecurityException {
         Cipher cipher = Cipher.getInstance(transformation);
         cipher.init(Cipher.DECRYPT_MODE, key, iv);

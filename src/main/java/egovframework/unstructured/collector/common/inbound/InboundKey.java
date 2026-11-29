@@ -5,23 +5,14 @@ import egovframework.unstructured.collector.common.model.VoiceTarget;
 
 import java.util.Locale;
 
-/**
- * 동기화 폴더에서 <b>찾을 파일 하나</b> — DB 조회 결과로 만든다(계획서 2.3.1).
- *
- * <p>이름 규칙({@code voice.inbound.naming})에 따라 찾는 이름이 다르다.</p>
- * <ul>
- *   <li>{@code DOC_ID}(기본): 확장자를 뺀 이름(stem) = 공통파일 {@code DOC_ID}. 대소문자는 가리지 않는다</li>
- *   <li>{@code ORIGINAL}: 원본 파일명 그대로 — 접견은 녹취 파일명({@code TARE_FILE_NM}), 사진은 공통파일 {@code FILE_NM}</li>
- * </ul>
- *
- * @param kind         접견 · 사진 — 어느 폴더에서 찾나
- * @param docId        공통파일 DOC_ID(= XVARM ELEMENTID). 없으면 찾을 수 없다
- * @param originalName 원본 파일명 — ORIGINAL 규칙에서 찾는 이름
- * @param ext          기대 확장자(소문자 · 점 없이) — 공통파일 {@code FILE_NM} 에서 얻는다. 다르면 경고만 남긴다(형식은 매직 넘버로 본다)
- * @param bizKey       건을 가리는 키(기록용) — 접견 녹취 키({@code TARE_FILE_NO}) · 사진 {@code 교정번호#순번}.
- *                     같은 DOC_ID 를 두 건이 써도 키가 갈린다
- */
-public record InboundKey(InboundKind kind, String docId, String originalName, String ext, String bizKey) {
+/** 동기화 폴더에서 찾을 파일 하나 — DB 조회 결과로 만든다(계획서 2.3.1). */
+public record InboundKey(
+        InboundKind kind,     // 접견 · 사진 — 어느 폴더에서 찾나
+        String docId,         // 공통파일 DOC_ID(= XVARM ELEMENTID)
+        String originalName,  // 원본 파일명 — ORIGINAL 규칙에서 찾는 이름
+        String ext,           // 기대 확장자(소문자 · 점 없이) — 공통파일 {@code FILE_NM} 에서 얻는다
+        String bizKey         // 건을 가리는 키(기록용) — 접견 녹취 키({@code TARE_FILE_NO}) · 사진 {@code 교정번호#순번}
+) {
 
     /** 접견 한 건 — 확장자는 공통파일 원본명(없으면 녹취 파일명)에서. */
     public static InboundKey meet(VoiceTarget t) {
@@ -54,12 +45,7 @@ public record InboundKey(InboundKind kind, String docId, String originalName, St
         return docId + ".*";
     }
 
-    /**
-     * 보라미가 이 건을 폴더에 넣을 때의 이름 — 동기화 폴더 흉내(시뮬레이터)가 쓴다.
-     * DOC_ID 규칙이면 {@code {DOC_ID}.{확장자}}(공통파일 원본명에 확장자가 없으면 {@code fallbackExt}) · ORIGINAL 이면 원본명.
-     *
-     * @return 찾을 수 없는 건 · 경로 글자({@code / \ ..})가 섞인 이름이면 null(폴더 밖에 쓰지 않는다)
-     */
+    /** 보라미가 이 건을 폴더에 넣을 때의 이름 — 동기화 폴더 흉내(시뮬레이터)가 쓴다. */
     public String placedName(InboundNaming naming, String fallbackExt) {
         if (naming == InboundNaming.MANIFEST || !searchable(naming)) {
             return null;

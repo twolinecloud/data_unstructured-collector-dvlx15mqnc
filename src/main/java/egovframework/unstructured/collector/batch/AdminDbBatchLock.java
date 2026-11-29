@@ -15,17 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/**
- * {@link BatchLock} — Admin DB(PostgreSQL) {@code pg_try_advisory_lock}. data-collector {@code BatchScheduler} 와 같은 방식이고
- * 키만 다르다(정형 {@code 42120001} · 비정형 {@code 42120002} — 같은 Admin DB 라 키가 같으면 서로를 막는다).
- *
- * <p><b>배치가 도는 동안 연결 하나를 쥐고 있다</b> — advisory lock 은 세션에 붙기 때문이다. 그래서 이미지 매핑 풀({@code AdminDb})이
- * 아니라 전용 풀을 쓴다: 매핑 풀은 누수 감지(30초)가 켜져 있어 몇 분짜리 배치마다 경고가 찍힌다. 다 쓴 연결은 풀에 돌려주지 않고
- * <b>버린다</b>(evict) — 세션이 닫혀 잠금이 확실히 풀리고, 풀에 남은 세션이 잠금을 쥐고 있는 일이 없다. 파드가 배치 도중 죽어도
- * 연결이 끊기면 DB 가 잠금을 푼다.</p>
- *
- * <p>Admin DB 가 PostgreSQL 이 아니면(로컬 H2) 잠금을 쓰지 않는다 — H2 에는 advisory lock 이 없다.</p>
- */
+/** {@link BatchLock} — Admin DB(PostgreSQL) {@code pg_try_advisory_lock}. */
 @Log4j2
 @Component
 public class AdminDbBatchLock implements BatchLock, DisposableBean {

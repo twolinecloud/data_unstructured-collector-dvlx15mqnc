@@ -23,21 +23,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
-/**
- * 비정형 배치 실행기 — <b>스케줄 · 바로 실행 · 긴급 재처리가 같은 단일 스레드와 같은 잠금을 쓴다.</b>
- *
- * <p>data-collector {@code AsyncBatchJobRunner} · {@code ReprocessJobRunner} 와 같은 생각이다.
- * 배치(수 분~수십 분)를 HTTP 요청 스레드에서 돌리면 admin-api 호출이 타임아웃(기본 3초)난다 → 접수 즉시 돌려주고
- * 백그라운드에서 돌린다. 동시에 한 건만 — 실행 중에 또 오면 {@link AlreadyRunningException}(컨트롤러가 409).</p>
- *
- * <p><b>실행기 밖의 배치도 본다</b>: 시뮬레이터·기존 수동 API({@code /api/v1/voice/**} · {@code /api/v1/image/**})·성능 시험은
- * 요청 스레드에서 동기로 돈다. 그것이 돌고 있으면 같은 대상·같은 수신 폴더를 동시에 건드리게 되므로 역시 거절한다.</p>
- *
- * <p><b>파드 간 잠금</b>({@link BatchLock}, 2026-10-08): 프로세스 안 잠금({@code synchronized})에 더해 접수할 때
- * Admin DB advisory lock 을 잡고 배치가 끝나면 푼다(data-collector 와 같은 방식). 롤링 배포 중 옛 파드가 돌리고 있으면
- * 새 파드는 잠금을 못 잡아 거절된다({@code kind=OTHER_POD}). 실행기 밖의 동기 API(시뮬레이터 · 수동 API · 성능 시험)는
- * 이 잠금을 쓰지 않는다 — 사람이 직접 부르는 시험용이다.</p>
- */
+/** 비정형 배치 실행기 — 스케줄 · 바로 실행 · 긴급 재처리가 같은 단일 스레드와 같은 잠금을 쓴다. */
 @Log4j2
 @Component
 public class UnstructuredJobRunner {
@@ -115,12 +101,7 @@ public class UnstructuredJobRunner {
         this.lock = lock;
     }
 
-    /**
-     * 접수 — 실행 중(이 실행기든 바깥이든 · 다른 파드든)이면 {@link AlreadyRunningException}. 아니면 백그라운드로 넘기고 즉시 돌아온다.
-     * 파드 간 잠금은 여기서 잡고, 배치가 끝나면(성공 · 실패 모두) 백그라운드 스레드가 푼다.
-     *
-     * @param detail 상태에 함께 보일 값(창 · 원배치 · 재처리 단계 등)
-     */
+    /** 접수 — 실행 중(이 실행기든 바깥이든 · 다른 파드든)이면 {@link AlreadyRunningException}. */
     public synchronized Job submit(Kind kind, String triggerBy, Map<String, Object> detail, Task task) {
         // 409 본문 message 는 관리 화면 토스트에 그대로 뜬다(admin-api 가 중계) — 화면용 짧은 안내만, 실행 ID · 원인은 detail 로 로그에
         Job cur = current.get();
@@ -170,10 +151,7 @@ public class UnstructuredJobRunner {
         return lock.describe();
     }
 
-    /**
-     * 접수 뒤 실제 execId(로그 컬렉터 채번) 발행을 {@code awaitMs} 까지 기다린다 — data-collector {@code submitAwaitExecId} 와 같다.
-     * 배치는 시작하자마자 T1 을 열어 execId 를 받으므로 보통 수십~수백 ms 면 온다. 못 받으면 handle 로 응답한다.
-     */
+    /** 접수 뒤 실제 execId(로그 컬렉터 채번) 발행을 {@code awaitMs} 까지 기다린다 — data-collector {@code submitAwaitExecId} 와 같다. */
     public Job submitAndAwaitExecId(Kind kind, String triggerBy, Map<String, Object> detail, Task task, long awaitMs) {
         Job job = submit(kind, triggerBy, detail, task);
         try {
@@ -293,10 +271,7 @@ public class UnstructuredJobRunner {
             return execId != null ? execId : handle;
         }
 
-        /**
-         * execId 출처 — {@code COLLECTOR}(로그 컬렉터 채번 · T1 적재됨) · {@code LOCAL}(컬렉터 미연동 — 로컬 임시 ID)
-         * · {@code HANDLE}(아직 발행 전 — 접수 handle).
-         */
+        /** execId 출처 — {@code COLLECTOR}(로그 컬렉터 채번 · T1 적재됨) · {@code LOCAL}(컬렉터 미연동 — 로컬 임시 ID) · {@code HANDLE}(아직 발행 전 — 접수 handle). */
         public String execIdSource() {
             if (execId == null) {
                 return "HANDLE";

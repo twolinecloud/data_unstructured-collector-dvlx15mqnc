@@ -9,16 +9,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import java.util.Locale;
 
-/**
- * 기본 부하 검증(4번 탭) 한 회차의 조건.
- *
- * <p>비운 값은 {@link #withDefaults()} 가 화면 기본값으로 채운다 — 접견 150 · 전화 150(합 300, 일일 한도) ·
- * 기 STT 3% · XVARM 확보 워커 1 · STT 처리 워커 31 · 건당 STT 처리 시간 접견 180,000ms / 전화 120,000ms(고정) ·
- * 타임아웃 없음 · 고속 모드.</p>
- *
- * <p><b>워커가 둘인 이유</b>: 확보(I/O)와 STT(연산)를 한 워커가 다 하면 워커를 늘릴 때 확보 요청도 같이 늘어
- * 브로커가 밀리고 확보 대기가 폭증한다. 확보 워커가 받아 둔 파일을 STT 워커가 곧바로 집어 간다({@link Workers}).</p>
- */
+/** 기본 부하 검증(4번 탭) 한 회차의 조건. */
 @Schema(description = "기본 부하 검증 조건")
 public record PerfRequest(
         @Schema(description = "시나리오 이름 — 이력에 그대로 남는다", example = "A 순수 처리량") String scenario,
@@ -75,11 +66,7 @@ public record PerfRequest(
                 Boolean.TRUE.equals(realSleep));
     }
 
-    /**
-     * 범위를 확인한다 — 어긋나면 {@link IllegalArgumentException}(화면에는 400 과 이 문구).
-     *
-     * @param maxFilesPerRun 배치 1회 처리 상한({@code voice.batch.max-files-per-run}) — 넘으면 일부만 처리된다
-     */
+    /** 범위를 확인한다 — 어긋나면 {@link IllegalArgumentException}(화면에는 400 과 이 문구). */
     public void validate(int maxFilesPerRun) {
         validateData(meetCount, phoneCount, sttPercent, maxFilesPerRun);
         validateWorkers("XVARM 확보 워커", acquireWorkers);

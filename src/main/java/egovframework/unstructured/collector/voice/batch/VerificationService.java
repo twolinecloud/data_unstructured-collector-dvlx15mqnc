@@ -19,26 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
-/**
- * 장애·재처리 검증 패널 — <b>DB 에 무엇이 남았고 디스크에 무엇이 남았는가</b>를 한 장으로.
- *
- * <p>배치 응답만 보면 "성공 9 · 실패 1" 까지는 알지만, 그 결과가 <b>실제로</b> 로그 테이블과
- * PV 에 어떻게 남았는지는 따로 DB 툴과 터미널을 열어야 확인할 수 있었다. 재처리 시나리오의
- * 요점이 "실패한 건의 중간 산출물이 남아 있다가 재처리 후 사라진다" 인데, 그걸 눈으로 보려면
- * 세 군데를 오가야 했다.</p>
- *
- * <p>여기서 네 가지를 같이 돌려준다.</p>
- * <ol>
- *   <li><b>DB</b> — 로그 컬렉터 {@code GET /api/v1/logs/batches/{execId}} 를 통해 T1·T2(3단계 COLLECT·ANALYZE·SEND)·T4,
- *       {@code …/file-procs} 로 <b>T4 단계별 이력</b>(파일마다 끝난 단계 {@code STEP_TYPE_CD}).
- *       이 서비스는 로그 DB 에 직접 붙지 않는다(적재도 조회도 컬렉터 API 로만). 클라우드 전송·비식별화가 빠져
- *       (2026-10-01) T5(비식별·전송 로그)는 더 남지 않는다.</li>
- *   <li><b>PV 파일</b> — 복호화 보존물·전사 보존물. 성공한 건은 에이전트 커넥터 전송 뒤 지워지므로(Purge) 실패한 건만 남는다.</li>
- *   <li><b>에이전트 커넥터</b> — 이 배치가 보낸 수신증(메모리).</li>
- *   <li><b>손으로 확인할 명령</b> — 위를 조회한 것과 같은 SQL 과 {@code ls}/{@code cat} 명령.
- *       화면 숫자를 믿지 못하겠으면 그대로 복사해 DB 툴·터미널에서 돌려 보면 된다.</li>
- * </ol>
- */
+/** 장애·재처리 검증 패널 — DB 에 무엇이 남았고 디스크에 무엇이 남았는가를 한 장으로. */
 @Service
 @RequiredArgsConstructor
 public class VerificationService {
@@ -142,12 +123,7 @@ public class VerificationService {
         return m;
     }
 
-    /**
-     * T4 단계별 이력 — 로그 컬렉터 T4 행의 {@code STEP_TYPE_CD}(V16)를 그대로 읽는다.
-     *
-     * <p>DB 에 V16 이 아직 없으면(컬렉터가 {@code stepColumn=false}) 실패 행은 ERR_STACK 의 {@code [단계]}, 성공 행은 마지막 단계
-     * {@code SEND} 로 <b>추정</b>해 채우고 {@code source=ERR_STACK} 으로 표시한다. T4 조회 API 가 없는 옛 컬렉터면 {@code available=false}.</p>
-     */
+    /** T4 단계별 이력 — 로그 컬렉터 T4 행의 {@code STEP_TYPE_CD}(V16)를 그대로 읽는다. */
     public Map<String, Object> t4Steps(String execId) {
         Map<String, Object> m = new LinkedHashMap<>();
         if (!logCollector.isEnabled() || !StringUtils.hasText(execId)) {

@@ -6,11 +6,7 @@ import org.springframework.context.annotation.Configuration;
 
 import java.time.LocalDateTime;
 
-/**
- * 운영 선별 테스트 조건({@link SourceTestFilter})을 기동 때 환경 변수에서 한 번 읽는다.
- *
- * <p>로그 수준으로 상태가 바로 보이게 한다 — 꺼짐 INFO · 적용 WARN(운영에서 눈에 띄게) · 오류 ERROR.</p>
- */
+/** 운영 선별 테스트 조건({@link SourceTestFilter})을 기동 때 환경 변수에서 한 번 읽는다. */
 @Log4j2
 @Configuration
 public class SourceTestFilterConfig {

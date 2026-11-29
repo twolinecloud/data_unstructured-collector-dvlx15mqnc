@@ -20,20 +20,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 
-/**
- * STT 중간 산출물 보관소 — {@code {ROOT}/stt_temp/{execId}/}.
- *
- * <p><b>왜 따로 두나</b>: SEND(최종 저장)가 깨졌을 때 STT 를 다시 돌리는 것은 낭비다. NPU 호출이
- * 이 파이프라인에서 가장 비싼 구간인데, 디스크가 찼다는 이유로 1,300건을 다시 인식시킬 이유가 없다.
- * ANALYZE 를 통과한 결과를 여기 적어 두면 SEND 만 이어서 재시도할 수 있다.</p>
- *
- * <p><b>성공하면 지운다.</b> 최종 저장까지 끝난 건의 중간 산출물은 원본이 두 벌 남는 것이고,
- * 그 안에는 성명·주민등록번호가 그대로 들어 있다. 실패했을 때만 남긴다.</p>
- *
- * <p><b>배치 폴더로 가르되 찾을 때는 가로지른다.</b> 재처리는 새 EXEC_ID 로 도는데 보존물은
- * 실패한 배치의 EXEC_ID 아래 있다. 그래서 키로 찾을 때는 {@code stt_temp} 전체를 훑어
- * <b>가장 최근 것</b>을 쓴다 — 어느 배치에서 끊겼는지 사람이 기억해 입력하지 않아도 되게.</p>
- */
+/** STT 중간 산출물 보관소 — {@code {ROOT}/stt_temp/{execId}/}. */
 @Log4j2
 @Component
 @RequiredArgsConstructor
@@ -55,12 +42,7 @@ public class SttTempStore {
 
     // ── 쓰기 ──────────────────────────────────────────────────────────────
 
-    /**
-     * ANALYZE 통과 직후 — 전사 결과를 남긴다(Whisper 모양 그대로).
-     *
-     * <p>쓰기에 실패해도 <b>배치를 실패시키지 않는다</b>. 이것은 재시도를 빠르게 하려는 보조 수단이지
-     * 산출물이 아니다. 없으면 재처리가 STT 부터 다시 하면 된다.</p>
-     */
+    /** ANALYZE 통과 직후 — 전사 결과를 남긴다(Whisper 모양 그대로). */
     public Optional<Path> save(String execId, VoiceTarget target, SttResult stt, long audioBytes) {
         Path file = dir(execId).resolve(safe(target.shortId()) + ".json");
         Map<String, Object> m = new LinkedHashMap<>();
@@ -100,11 +82,7 @@ public class SttTempStore {
 
     // ── 읽기 ──────────────────────────────────────────────────────────────
 
-    /**
-     * 이 대상의 보존된 전사 결과를 찾는다.
-     *
-     * @param fromExecId 특정 배치에서만 찾으려면 지정. 비면 {@code stt_temp} 전체에서 가장 최근 것
-     */
+    /** 이 대상의 보존된 전사 결과를 찾는다. */
     public Optional<SttResult> find(VoiceTarget target, String fromExecId) {
         String name = safe(target.shortId()) + ".json";
         Optional<Path> hit = (fromExecId == null || fromExecId.isBlank())
@@ -262,12 +240,7 @@ public class SttTempStore {
         return n;
     }
 
-    /**
-     * 파일명이 조건에 맞는 보존물만 지운다 — 용도별 초기화가 서로의 보존물을 건드리지 않게. 비게 된 배치 폴더도 치운다.
-     *
-     * @param fileName 보존물 파일명({@code meet-DMY-MEET-….json}) 조건
-     * @return 지운 파일 수
-     */
+    /** 파일명이 조건에 맞는 보존물만 지운다 — 용도별 초기화가 서로의 보존물을 건드리지 않게. */
     public int clearMatching(java.util.function.Predicate<String> fileName) {
         Path root = root();
         if (!Files.isDirectory(root)) {

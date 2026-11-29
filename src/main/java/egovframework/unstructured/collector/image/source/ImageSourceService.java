@@ -18,24 +18,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * 보라미에서 수집할 수용자 사진을 고른다 — <b>3단계 조회</b>. 원천 DB 는 음성과 같은 라우터(로컬 H2 / 개발계 / 운영)다.
- *
- * <ol>
- *   <li><b>최신 이미지</b> — {@code TB_IRIM_BSIF_DS} 에서 {@code IMAGE_SE_CD='1'}(사진) 중 수용자별 {@code IMAGE_SN} 최대 1건의
- *       {@code IMAGE_CMMN_FILE_ID}. 수용자 순으로 페이지를 넘긴다</li>
- *   <li><b>문서ID</b> — {@code TB_SMSM_CMFI_BS} 에서 {@code CMMN_FILE_ID = IMAGE_CMMN_FILE_ID} 의 {@code DOC_ID}</li>
- *   <li><b>FILEKEY</b> — {@code ASYSCONTENTELEMENT} 에서 {@code ELEMENTID = DOC_ID} 의 {@code FILEKEY}
- *       ({@code voice.source.xvarm-join=TRACE} 일 때만 · {@code NONE} 이면 XVARM 표를 읽지 않는다)</li>
- * </ol>
- *
- * <p>2·3단계는 페이지마다 한 번에(IN 목록 + LEFT JOIN) 묻는다 — 건마다 묻지 않는다. 없는 건은 비운 채 돌려주고,
- * 배치가 그 건을 실패로 남긴다(조용히 빠뜨리지 않는다) — DOC_ID 가 없으면 늘, FILEKEY 가 없으면 FILEKEY 가 필요한
- * 확보 방식(브로커)에서만 'FILEKEY 추출' 실패다.</p>
- *
- * <p>SQL 은 Oracle 12c+ · PostgreSQL · H2 에서 같은 문장이 돌게 쓴다({@code ROW_NUMBER() OVER} ·
- * {@code OFFSET 0 ROWS FETCH NEXT … ROWS ONLY} · {@code CORR_NO} 키셋 커서). 조회만 하고 트랜잭션을 열지 않는다 — 문장마다 커넥션을 빌렸다 곧 돌려준다.</p>
- */
+/** 보라미에서 수집할 수용자 사진을 고른다 — 3단계 조회. */
 @Log4j2
 @Service
 @RequiredArgsConstructor
@@ -56,7 +39,11 @@ public class ImageSourceService {
      * @param corrNoPrefix 이 접두의 수용자만 — 시뮬레이션 데이터({@code SIMIMG…}). 비우면 실제 수집이라 SIM 행을 뺀다
      * @param limit        이번 실행의 최대 수용자 수 — 비우면(또는 0 이하) 상한 없이 끝까지. 청크 크기와 다르다
      */
-    public record Selection(List<String> corrNos, String corrNoPrefix, Integer limit) {
+    public record Selection(
+            List<String> corrNos,  // 이 수용자들만(비우면 전체)
+            String corrNoPrefix,   // 이 접두의 수용자만 — 시뮬레이션 데이터({@code SIMIMG…})
+            Integer limit          // 이번 실행의 최대 수용자 수 — 비우면(또는 0 이하) 상한 없이 끝까지
+    ) {
 
         public static Selection all(Integer limit) {
             return new Selection(null, null, limit);
@@ -66,18 +53,11 @@ public class ImageSourceService {
     /** IN 목록 한 묶음 — Oracle IN 1,000개 제한보다 작게. */
     static final int IN_BATCH = 500;
 
-    /**
-     * 수용상태로 거르지 않는 합성 데이터 접두 — 6번 탭 SIM({@code SIMIMG}) · 대시보드 더미({@code DMYIMG}). 둘 다 수용자기본
-     * ({@code TB_IRIM_PRBS_BS})에는 <b>일부러 쓰지 않는다</b>(정형 수집기가 그 표를 읽는다 · {@code DummyDataService}). 운영에는 없다.
-     */
+    /** 수용상태로 거르지 않는 합성 데이터 접두 — 6번 탭 SIM({@code SIMIMG}) · 대시보드 더미({@code DMYIMG}). */
     static final List<String> SYNTHETIC_PREFIXES = java.util.Arrays.stream(egovframework.unstructured.collector.mock.DummyTarget.values())
             .map(egovframework.unstructured.collector.mock.DummyTarget::imagePrefix).distinct().toList();
 
-    /**
-     * 1단계 — 수용자별 최신 사진을 청크로 읽는 커서. {@link Cursor#next()} 가 0건을 돌려줄 때까지 부른다.
-     *
-     * @param chunkSize 한 번에 읽을 수용자 수({@code image.chunk-size})
-     */
+    /** 1단계 — 수용자별 최신 사진을 청크로 읽는 커서. */
     public Cursor open(Selection sel, int chunkSize) {
         Selection eff = applyTestFilter(sel);
         Cursor c = new Cursor(eff, Math.max(1, chunkSize));
@@ -87,17 +67,7 @@ public class ImageSourceService {
         return c;
     }
 
-    /**
-     * 운영 선별 테스트 조건을 조회 조건에 겹친다. 조건이 없으면 받은 그대로.
-     *
-     * <ul>
-     *   <li>교정번호 — 요청 목록이 없으면 테스트 목록, 있으면 둘의 교집합(비면 0건)</li>
-     *   <li>상한 — 요청 상한과 테스트 상한 중 작은 쪽</li>
-     *   <li>기관코드 — SQL 에서 수용자기본({@code CORR_INSTT_CD})으로 건다({@link #queryLatest})</li>
-     *   <li>기간 — <b>사진에는 적용하지 않는다</b>(사진 테이블 변경일시 기준 미확정 · 전산과 협의 ③). 그래서 기간만 주면
-     *       현재 수용자 전원을 훑게 되므로 조회를 막는다 — 사진도 선별하려면 기관 · 교정번호 · 상한 중 하나를 함께</li>
-     * </ul>
-     */
+    /** 운영 선별 테스트 조건을 조회 조건에 겹친다. */
     Selection applyTestFilter(Selection sel) {
         testFilter.requireValid();
         if (!testFilter.active()) {
@@ -124,17 +94,7 @@ public class ImageSourceService {
         return out;
     }
 
-    /**
-     * {@code CORR_NO} 키셋 커서 — {@code CORR_NO > 마지막 교정번호} 오름차순으로 청크 크기만큼씩.
-     *
-     * <p><b>커서가 {@code CORR_NO} 하나로 충분한 이유</b>: 원장 {@code TB_IRIM_BSIF_DS} 는 PK 가 {@code (CORR_NO, IMAGE_SN)} 이라
-     * 한 수용자에 사진이 여러 장 있다. 그러나 조회는 {@code ROW_NUMBER() OVER (PARTITION BY CORR_NO ORDER BY IMAGE_SN DESC) = 1} 로
-     * <b>수용자당 최신 1행</b>만 남긴 뒤 정렬·자르기를 한다 — 결과에서 {@code CORR_NO} 는 유일하다. 커서 조건은 안쪽(파티션 전)에 걸지만
-     * 파티션 키가 같은 {@code CORR_NO} 라 수용자 단위로 통째로 빠지거나 남는다(한 수용자의 사진이 청크 경계에서 갈리지 않는다).
-     * 수집 대상은 수용자당 최신 사진 1장이라 '나머지 사진'은 원래 받지 않는다.</p>
-     *
-     * <p>{@code corrNos} 를 준 수동 실행은 목록을 {@value #IN_BATCH} 개씩 차례로 묻는다(목록이 유한하다 — 목록을 다 돌면 0건).</p>
-     */
+    /** {@code CORR_NO} 키셋 커서 — {@code CORR_NO > 마지막 교정번호} 오름차순으로 청크 크기만큼씩. */
     public final class Cursor {
 
         private final Selection sel;
@@ -255,8 +215,7 @@ public class ImageSourceService {
             sql.append(" AND B.CORR_NO IN (:corrNos)");
             p.addValue("corrNos", corrNos);
         }
-        // 현재 수용자만 — 수용자기본(CORR_NO 1:1)의 수용상태. JOIN 대신 EXISTS: 수용자기본에 같은 CORR_NO 가 여럿이어도 사진 행이
-        //   불어나지 않는다(커서 유일성 유지). 합성 데이터(SIM·DMY)는 수용자기본에 없으므로 거르지 않는다
+        // 현재 수용자만 — 수용자기본(CORR_NO 1:1)의 수용상태.
         List<String> codes = activeStatusCodes();
         if (!codes.isEmpty() && !(prefixed && isSynthetic(prefix))) {
             String exists = "EXISTS (SELECT 1 FROM " + tables.irimPrbsBs() + " P"
@@ -329,12 +288,7 @@ public class ImageSourceService {
         return out;
     }
 
-    /**
-     * 2·3단계 — 문서ID · FILEKEY(· 파일명 · 암호화 여부)를 채운다. 없는 건은 비운 채 돌려준다.
-     *
-     * <p>XVARM 조인({@code voice.source.xvarm-join})이 {@code NONE} 이면 3단계를 건너뛴다 — XVARM 표를 읽지 않고 FILEKEY 는
-     * 비운다(2026-11-28 XVARM 제거 1단계 · 동기화 방식은 DOC_ID 로 찾는다).</p>
-     */
+    /** 2·3단계 — 문서ID · FILEKEY(· 파일명 · 암호화 여부)를 채운다. */
     public List<ImageTarget> attachFileKeys(List<ImageTarget> latest) {
         List<String> ids = latest.stream().map(ImageTarget::imageCmmnFileId).filter(s -> s != null && !s.isBlank())
                 .distinct().toList();

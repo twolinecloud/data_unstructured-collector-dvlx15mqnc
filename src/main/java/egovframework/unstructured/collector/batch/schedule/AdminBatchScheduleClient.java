@@ -11,12 +11,7 @@ import org.springframework.web.client.RestClient;
 import java.net.http.HttpClient;
 import java.util.Optional;
 
-/**
- * admin-api 배치 스케줄 설정 조회 — {@code GET {admin}/api/batch-schedules/{유형}}. data-collector {@code AdminBatchScheduleClient} 와 같은 규약.
- *
- * <p>DB 를 직접 읽지 않는다 — 설정의 주인은 admin-api 이고, 관리 화면이 보는 값(응답 {@code result})을 그대로 쓴다.
- * base-url 이 비면 비활성(조회 시 empty). 조회 실패도 empty — 스케줄러가 지금 스케줄을 유지한다.</p>
- */
+/** admin-api 배치 스케줄 설정 조회 — {@code GET {admin}/api/batch-schedules/{유형}}. */
 @Log4j2
 @Component
 public class AdminBatchScheduleClient {
@@ -74,13 +69,7 @@ public class AdminBatchScheduleClient {
         }
     }
 
-    /**
-     * admin 응답 {@code result} → 설정. {@code schedVal} 이 없거나 JSON null 이면 <b>null</b> 로 둔다.
-     *
-     * <p>{@code asText()} 는 JSON null 을 문자열 {@code "null"} 로 돌려준다. scheduledValue 가 필수값에서 빠졌으므로
-     * (2026-10-12 회의 결정) 사용 N 설정에는 값이 안 올 수 있고, 그걸 {@code "null"} 이라는 시각으로 들고 있으면
-     * 상태 화면에 그대로 찍힌다.</p>
-     */
+    /** admin 응답 {@code result} → 설정. */
     static BatchSchedule toSchedule(JsonNode r) {
         String schedVal = r.hasNonNull("schedVal") ? r.get("schedVal").asText() : null;
         return new BatchSchedule(r.path("dataTypeCd").asText(), r.path("activeYn").asText(),

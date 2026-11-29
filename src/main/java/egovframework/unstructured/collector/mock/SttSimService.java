@@ -30,14 +30,7 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.UUID;
 
-/**
- * 음성 STT 시뮬레이션(11번 탭) — 제논 호출 · 사전 검증 · 경계 샘플. dev · local 전용.
- *
- * <p><b>샘플은 PV 에 만든다</b>({@code {ROOT}/mock/stt_samples}) — 20MB 짜리를 레포에 담지 않는다. 합성 낭독 22초만
- * 레포 자산을 복사해 온다. 업로드 파일은 {@code {ROOT}/mock/stt_upload} 에 잠깐 두고 호출이 끝나면 지운다.</p>
- *
- * <p><b>원래 파일 이름은 화면에만 돌려준다</b> — 로그에도, 제논에도 남기지 않는다(수용자 이름이 들어 있을 수 있다).</p>
- */
+/** 음성 STT 시뮬레이션(11번 탭) — 제논 호출 · 사전 검증 · 경계 샘플. */
 @Log4j2
 @Service
 @Profile({"dev", "local"})
@@ -165,15 +158,7 @@ public class SttSimService {
 
     // ---------------------------------------------------------------- 호출
 
-    /**
-     * 제논을 부른다 — 업로드 파일 또는 생성 샘플 하나.
-     *
-     * @param api            transcribe · process
-     * @param occurredAt     process 의 발생 시각. {@code 2026-11-06T10:00}(KST 로 봄) · 오프셋 붙은 ISO 둘 다 받는다. 비면 지금
-     * @param skipValidation 사전 검증을 건너뛰고 보낸다 — 제논이 직접 거절하는지 볼 때만
-     * @throws egovframework.unstructured.collector.voice.stt.genon.AudioValidationException 사전 검증 위반(보내지 않음)
-     * @throws egovframework.unstructured.collector.voice.stt.genon.GenonSttException         제논 호출 실패
-     */
+    /** 제논을 부른다 — 업로드 파일 또는 생성 샘플 하나. */
     public Map<String, Object> call(MultipartFile file, String sample, String api, String contactId,
                                     String contactType, String occurredAt, boolean skipValidation) throws IOException {
         boolean process = isProcess(api);

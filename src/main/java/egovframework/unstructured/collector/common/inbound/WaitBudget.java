@@ -4,15 +4,12 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 
-/**
- * 대기 예산 — <b>배치 하나가 같이 쓴다</b>(계획서 2.3.1). 사진은 청크(2,000명)마다 대조하지만 마감 시각은 하나라서, 첫 청크가 기다린
- * 만큼 뒤 청크는 덜 기다린다(전체 상한 = {@code reconcile.budget-min}).
- *
- * @param deadline  이 시각이 지나면 더 기다리지 않는다
- * @param interval  미도착이 있을 때 다시 볼 간격({@code reconcile.interval-sec})
- * @param maxRounds 한 번 대조에서 폴더를 볼 최대 횟수 — 1 이면 한 번 보고 끝(재처리 · 주기 배치)
- */
-public record WaitBudget(Instant deadline, Duration interval, int maxRounds) {
+/** 대기 예산 — 배치 하나가 같이 쓴다(계획서 2.3.1). */
+public record WaitBudget(
+        Instant deadline,   // 이 시각이 지나면 더 기다리지 않는다
+        Duration interval,  // 미도착이 있을 때 다시 볼 간격({@code reconcile.interval-sec})
+        int maxRounds       // 한 번 대조에서 폴더를 볼 최대 횟수 — 1 이면 한 번 보고 끝(재처리 · 주기 배치)
+) {
 
     public WaitBudget {
         interval = interval == null || interval.isNegative() ? Duration.ZERO : interval;

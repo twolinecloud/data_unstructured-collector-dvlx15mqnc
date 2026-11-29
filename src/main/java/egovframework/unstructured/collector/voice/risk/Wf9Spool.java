@@ -28,25 +28,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
-/**
- * WF9 스풀 — 배치가 <b>전사 비식별 직후</b> 가린 WF9 입력 문서와 작업 정보를 넣고, 작업자가 꺼내 처리한 뒤 지운다.
- *
- * <pre>
- * {spool}/{jobId}/job.json     작업 정보({@link Wf9Job})
- * {spool}/{jobId}/doc.json     가린 WF9 입력 문서({@link Wf9TextDocument} — 구간 글 · 시각 · 운율/음향 not_run)
- * {spool}/.tmp-…               넣는 중(다 쓰고 나서 이름을 바꿔 한 번에 보이게 한다)
- * </pre>
- *
- * <p><b>2026-11-27 음성 사본 폐지</b> — 예전에는 복호화 직후 음성 사본을 넣고 작업자가 제논 전처리({@code audio/process})로 보냈다.
- * 그 길은 원본 음성이 외부망으로 나가므로 걷어냈다. 이제 스풀에는 <b>커넥터가 실제로 가린 전사</b>만 들어간다:
- * 비식별 모드가 {@link #DEIDENT_MODE} 가 아니면(MOCK · BYPASS · 단계 꺼짐) 넣지 않는다 — 가리지 않은 글이 WF9 로 갈 길을 막는다.</p>
- *
- * <p><b>2026-11-27 전송 뒤 호출</b> — 넣는 때는 그대로(비식별 직후)지만, 작업자는 그 배치의 클라우드 전송(T2 SEND)이
- * SUCCESS 가 된 뒤에야 꺼내 부른다({@link RiskWf9Properties#afterSend()}). 그동안 가린 문서는 스풀에 남는다.</p>
- *
- * <p><b>배치를 멈추지 않는다</b> — {@link #offer} 는 예외를 던지지 않고, 넣지 못하면 경고만 남긴다.
- * 문서는 배치 산출물과 같은 PVC · 권한에 두고, 성공 · 포기 즉시 지운다.</p>
- */
+/** WF9 스풀 — 배치가 전사 비식별 직후 가린 WF9 입력 문서와 작업 정보를 넣고, 작업자가 꺼내 처리한 뒤 지운다. */
 @Log4j2
 @Component
 public class Wf9Spool {
@@ -99,13 +81,7 @@ public class Wf9Spool {
 
     // ------------------------------------------------------------------ 넣기(배치 스레드)
 
-    /**
-     * 가린 전사로 WF9 입력 문서를 만들어 넣는다 — <b>예외를 던지지 않는다</b>(배치 결과에 영향 없음).
-     *
-     * @param masked    본 배치 DEIDENT 단계가 돌려준 전사(가린 전문 · 구간)
-     * @param deidMode  그 비식별의 모드 — {@link #DEIDENT_MODE} 일 때만 넣는다
-     * @return 넣었으면 true
-     */
+    /** 가린 전사로 WF9 입력 문서를 만들어 넣는다 — 예외를 던지지 않는다(배치 결과에 영향 없음). */
     public boolean offer(String execId, VoiceTarget target, SttResult masked, String deidMode, boolean testRun) {
         if (!props.enabled() || target == null) {
             return false;

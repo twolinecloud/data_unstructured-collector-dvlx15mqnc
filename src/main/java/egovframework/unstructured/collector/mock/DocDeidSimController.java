@@ -31,23 +31,7 @@ import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
-/**
- * 문서 비식별 시뮬레이션(9번 탭) 뒷단. dev · local 전용.
- *
- * <p>하는 일은 셋이다.</p>
- * <ol>
- *   <li><b>시험 문서 제공</b> — 레포에 담긴 고정 자산 목록·단건·zip. hwp · hwpx 는 한글 COM 이
- *       필요해 클러스터에서 만들 수 없어 <b>미리 만들어 담아 둔다</b>.</li>
- *   <li><b>커넥터 중계</b> — AI-R 자격증명·프로파일은 커넥터만 가진다. 화면이 AI-R 을 직접
- *       부르면 401 이다. 그래서 수집기가 얇게 중계한다(화면이 수집기에서 열리든 admin-fe
- *       사본에서 열리든 같게 동작해야 한다).</li>
- *   <li><b>경로 A · B 선택</b> — A=AI-R 파일 API, B=커넥터가 추출 후 텍스트 API.
- *       pdf · hwp 는 A 가 HTTP 500 이라 B 만 된다.</li>
- * </ol>
- *
- * <p>중계는 <b>커넥터 응답을 그대로</b> 내려준다. 커넥터가 이미 AI-R 실패를 200 으로 감싸
- * {@code airStatus}·{@code elapsedMs} 를 담아 주므로, 여기서 다시 가공하면 측정값이 흐려진다.</p>
- */
+/** 문서 비식별 시뮬레이션(9번 탭) 뒷단. */
 @Log4j2
 @Tag(name = "9-3. 문서 비식별 시뮬레이션 (dev·local)",
         description = "시험 문서 제공(단건·zip) · 커넥터 문서 검출 중계(경로 A/B)")
@@ -191,8 +175,7 @@ public class DocDeidSimController {
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(up.getBody());
         } catch (HttpStatusCodeException e) {
-            // 커넥터가 4xx·5xx 를 주면 상태·본문을 그대로 넘긴다. 503 으로 뭉개면
-            //   '동시 한계에 걸렸다' 와 '커넥터가 죽었다' 를 화면에서 구분할 수 없다.
+            // 커넥터가 4xx·5xx 를 주면 상태·본문을 그대로 넘긴다.
             return ResponseEntity.status(e.getStatusCode())
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(e.getResponseBodyAsString());

@@ -22,17 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 
-/**
- * WF9 위험 대화 샘플(dev · local) — 이미 있는 배치(T1)에 <b>가상 위험 대화 한 건</b>을 얹어 실제 WF9 경로로 보낸다(2026-11-27).
- *
- * <p>MOCK STT 대본에는 위험 발언이 없어 WF9 가 FINDING 을 돌려주지 않는다. 화면('AI 접견 및 전화통화 중 발견된 주요 사항(최근 30일)')
- * 확인에는 특정 수용자(교정번호)의 FINDING 이 필요하므로, 지어낸 위험 대화를 본 배치와 <b>같은 길</b>로 태운다:
- * 커넥터 음성 비식별(실호출 · 그 배치 T5 한 행) → 가린 전사로 스풀 → 작업자 전송 확인 문(그 배치 T2 SEND SUCCESS) → 제논 WF9
- * → 로그 컬렉터 {@code tb_contact_risk_signal} 적재 → T1 폐기 완료. 수동 전송 배치면 [클라우드 전송] 전까지 WF9 를 부르지 않는다.</p>
- *
- * <p>녹음 ID 는 {@code SIMWF9-…} 이라 실제 녹음과 겹치지 않는다. 지우기 = {@link #remove} (그 녹음의 신호 행을 0건으로 통째 교체).
- * 대화 내용은 지어낸 것이며 실제 인물 · 번호가 없다.</p>
- */
+/** WF9 위험 대화 샘플(dev · local) — 이미 있는 배치(T1)에 가상 위험 대화 한 건을 얹어 실제 WF9 경로로 보낸다(2026-11-27). */
 @Log4j2
 @Service
 @Profile({"dev", "local"})
@@ -57,7 +47,13 @@ public class Wf9SampleSimService {
      * @param contactDtm 접견 · 통화 일시(KST · 비우면 지금보다 10분 전) — 화면은 최근 30일만 보인다
      * @param lines      대화 줄(비우면 {@link #DEFAULT_LINES})
      */
-    public record Request(String execId, String corrNo, String kind, LocalDateTime contactDtm, List<String> lines) {}
+    public record Request(
+            String execId,             // 얹을 배치(T1) — 있어야 한다
+            String corrNo,             // 교정번호(예: 화면에서 볼 수용자)
+            String kind,               // MEET(기본) · PHONE
+            LocalDateTime contactDtm,  // 접견 · 통화 일시(KST · 비우면 지금보다 10분 전) — 화면은 최근 30일만 보인다
+            List<String> lines         // 대화 줄(비우면 {@link #DEFAULT_LINES})
+    ) {}
 
     private final LogCollectorClient logCollector;
     private final VoiceDeidentClient voiceDeident;

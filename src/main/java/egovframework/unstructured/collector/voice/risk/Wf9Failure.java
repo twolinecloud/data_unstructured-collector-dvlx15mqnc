@@ -1,11 +1,6 @@
 package egovframework.unstructured.collector.voice.risk;
 
-/**
- * WF9 작업 한 건의 실패 — 어느 단계에서, 다시 하면 풀릴 수 있는지.
- *
- * <p><b>메시지에는 단계 · 상태 코드 · 오류 코드 · 예외 이름만 싣는다.</b> 전사 · 가린 문서 · WF9 응답 · 복원한 내용 ·
- * 상대 서버 본문은 싣지 않는다 — 이 메시지가 그대로 운영 로그에 남는다.</p>
- */
+/** WF9 작업 한 건의 실패 — 어느 단계에서, 다시 하면 풀릴 수 있는지. */
 public class Wf9Failure extends RuntimeException {
 
     /** 실패한 단계. */

@@ -1,11 +1,6 @@
 package egovframework.unstructured.collector.image.model;
 
-/**
- * 이미지 형식 — <b>매직 넘버</b>로 판별한다. XVARM 파일명(확장자)은 믿지 않는다.
- *
- * <p>복호화 결과가 여기서 판별되지 않으면 복호화가 틀린 것이다(키가 다르거나, 암호화되지 않은 파일을 복호화했다).
- * 그런 파일을 사진으로 저장·매핑하면 화면에 깨진 사진이 걸리므로 그 건은 실패로 남긴다.</p>
- */
+/** 이미지 형식 — 매직 넘버로 판별한다. */
 public enum ImageFormat {
     JPG("jpg", "image/jpeg"), PNG("png", "image/png"), GIF("gif", "image/gif"), BMP("bmp", "image/bmp"), TIF("tif", "image/tiff");
 
@@ -26,12 +21,7 @@ public enum ImageFormat {
         return mediaType;
     }
 
-    /**
-     * 저장 파일 확장자로 형식을 찾는다 — 저장소는 매직 넘버로 판별한 {@link #ext()} 를 확장자로 쓴다({@code ImageFileStore.save}).
-     * 대소문자는 가리지 않고 {@code jpeg} · {@code tiff} 표기도 받는다.
-     *
-     * @return 형식. 모르는 확장자면 null
-     */
+    /** 저장 파일 확장자로 형식을 찾는다 — 저장소는 매직 넘버로 판별한 {@link #ext()} 를 확장자로 쓴다({@code ImageFileStore.save}). */
     public static ImageFormat fromExt(String ext) {
         if (ext == null) {
             return null;

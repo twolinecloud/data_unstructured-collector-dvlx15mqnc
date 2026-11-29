@@ -24,30 +24,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
-/**
- * 키 표식 기반 장애 — 더미 키에 박힌 시나리오({@link FailureScenario})대로 <b>그 단계에서 한 번만</b> 실패시킨다.
- *
- * <p><b>왜 한 번만인가</b>: 시나리오의 요점은 "실패 → 해당 모드 재처리 → 성공" 이다. 데이터 성질(파일 누락·손상)로 실패시키면
- * 재처리도 똑같이 실패한다. 그래서 처음 닿을 때만 실패시키고 소진 표시를 남긴다 — 재처리(같은 키)는 통과한다.</p>
- *
- * <p><b>어디서 부르나</b> — 개발계 실제 경로(브로커 REST·DUMMY · 전화 MOCK · STT MOCK · 에이전트 커넥터 MOCK)에서 정말 실패하는 자리.</p>
- * <ul>
- *   <li>COLLECT — 접견: 브로커 추출 요청 직전(수집기 · 개발계 DUMMY 어댑터는 FILEKEY 가 없어도 무음 WAV 를 만들어 줘 메타만으로는 실패하지 않는다)
- *       · 전화: Mock 전화 파일 연계 · 이미지: 브로커 수신 직전</li>
- *   <li>ANALYZE — Mock STT(HTTP 500 흉내) · 이미지: 복호화 직후(이미지 확인 실패)</li>
- *   <li>SEND — 에이전트 커넥터 전송 런에 쌓기 직전({@code AgentConnectorClient.precheck} — 그 건만 503 흉내, 청크는 멈추지 않는다 · MOCK/REST 공통)
- *       · 이미지: Admin DB 매핑(커밋 전 롤백)</li>
- * </ul>
- *
- * <p><b>소진 표시는 PV 파일에도 남긴다</b>(2026-10-03) — {@code {ROOT}/mock/scenario_faults.json}.
- * 예전에는 메모리에만 있어서 실패와 재처리 사이에 파드가 다시 뜨면(개발계는 dev 머지마다 재배포) 재처리에서 한 번 더 실패했다.
- * 이제 기동할 때 파일을 읽어 "이미 한 번 실패한 키" 를 그대로 기억한다. 표시가 생기거나 지워질 때마다 파일 전체를 새로 쓴다
- * (임시 파일에 쓰고 바꿔 끼운다 — 쓰다 죽어도 반쯤 쓴 파일이 남지 않는다). 파일을 읽거나 쓰지 못해도 배치는 멈추지 않는다
- * (경고만 남기고 메모리로 계속). 더미 초기화 · {@code DELETE /api/v1/mock/sim-data/scenario-faults} 가 지우면 파일에서도 빠지고,
- * 하나도 남지 않으면 파일을 지운다.</p>
- *
- * <p><b>운영 프로필에서는 아무 일도 하지 않는다</b> — 형식이 맞는 키도 실패시키지 않고 파일도 읽거나 쓰지 않는다.</p>
- */
+/** 키 표식 기반 장애 — 더미 키에 박힌 시나리오({@link FailureScenario})대로 그 단계에서 한 번만 실패시킨다. */
 @Log4j2
 @Component
 public class ScenarioFaults {
@@ -102,12 +79,7 @@ public class ScenarioFaults {
         return active;
     }
 
-    /**
-     * 이 키가 이 단계의 장애 표식을 달았고 아직 한 번도 실패하지 않았으면 {@code true} — 그리고 소진 표시를 남긴다(메모리 + 파일).
-     *
-     * @param stage 지금 지나는 단계
-     * @param key   음성 대상 키(TARE_FILE_NO · VRFC_ESTL_ID) 또는 이미지 교정번호
-     */
+    /** 장애 시나리오 1회 소진 — 키가 해당 단계 표식을 달았고 아직 실패한 적 없으면 {@code true} 로 답하고 소진 표시를 남긴다. */
     public boolean failOnce(FailureScenario stage, String key) {
         if (!active || key == null || FailureScenario.ofKey(key).filter(s -> s == stage).isEmpty()) {
             return false;
@@ -125,11 +97,7 @@ public class ScenarioFaults {
         return consumed.containsKey(stage.name() + "|" + key);
     }
 
-    /**
-     * 소진 표시를 지운다 — 다음 실행에서 다시 한 번 실패한다. 더미 초기화가 그 용도의 키만 지운다. 지운 게 있으면 파일도 새로 쓴다.
-     *
-     * @return 지운 건수
-     */
+    /** 소진 표시를 지운다 — 다음 실행에서 다시 한 번 실패한다. */
     public int forget(Predicate<String> key) {
         int before = consumed.size();
         consumed.keySet().removeIf(k -> key.test(k.substring(k.indexOf('|') + 1)));
@@ -196,10 +164,7 @@ public class ScenarioFaults {
         }
     }
 
-    /**
-     * 지금 표시 전체를 파일로 — 임시 파일에 쓰고 바꿔 끼운다. 실패해도 경고만(배치는 계속).
-     * 초기화로 표시가 하나도 남지 않으면 파일을 지운다(2026-10-05 — 한 용도만 초기화하면 다른 용도의 표시는 남는다).
-     */
+    /** 지금 표시 전체를 파일로 — 임시 파일에 쓰고 바꿔 끼운다. */
     private synchronized void save() {
         Path f = path();
         if (f == null) {

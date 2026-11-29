@@ -13,29 +13,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
-/**
- * WF9 에 보내기 전 입력 규격 검사 — 커넥터가 가린 문서({@code {function, input: {contact_records, speech_results}}})를 본다.
- *
- * <p>기준: <b>대시보드 AI API 연동 가이드 v4(11-25) 6장 '접견 · 전화 분석(Workflow 9)' · 7장 '전사 · 운율 · 음향 상태와 반환값'</b>.</p>
- * <ul>
- *   <li>{@code contact_records} 와 {@code speech_results} 는 <b>같은 contact_id 집합</b> — 기록 ID 는 요청 안에서, 발화 ID 는
- *       같은 기록 안에서 겹치지 않는다</li>
- *   <li>{@code contact_type} 은 접견 · 전화, {@code occurred_at} 은 발생 일시 문자열(ISO-8601 — 오프셋 없으면 경고)</li>
- *   <li>모든 시간은 같은 음원 시작점 기준 밀리초 — <b>0 이상 유한 수 · start_ms &lt; end_ms</b>(구간 · 낱말 · 운율 · 음향 사건)</li>
- *   <li>화자는 INMATE · OTHER · UNKNOWN 만 — 미확인을 수용자로 바꾸지 않는다(그대로 둔다)</li>
- *   <li>선택 필드: {@code words}(word 글 · 시각 쌍은 함께 넣거나 생략 · score 0~1 또는 null) · {@code low_confidence}(true/false/null) ·
- *       {@code prosody_events}(feature · direction · level_z 수 또는 null) · {@code audio_events}(event_type · score 0~1 또는 null) ·
- *       {@code duration_ms}(수 또는 null)</li>
- *   <li>상태: prosody_status ∈ {@link #PROSODY_STATUSES} · audio_status ∈ {@link #AUDIO_STATUSES} — 생략 시 not_run</li>
- * </ul>
- *
- * <p><b>위반</b>(제논도 거절할 입력)은 {@link Wf9Failure.Stage#INPUT} 으로 바로 포기한다 — 외부망으로 보내지 않는다.
- * <b>빠진 값</b>은 가이드의 기본값으로 채운다(문서를 그 자리에서 고친다): {@code function} · {@code segments}([]) ·
- * {@code segment_id}(SEG-0001… · 겹치지 않게) · {@code speaker}(UNKNOWN) · {@code text}("") · {@code prosody_events}/{@code audio_events}([]) ·
- * {@code prosody_status}/{@code audio_status}(not_run) · 숫자 글로 온 구간 시각(수로).</p>
- *
- * <p>메시지 · 보고에는 <b>경로와 규칙만</b> 싣는다(값 · 전사 글은 싣지 않는다).</p>
- */
+/** WF9 에 보내기 전 입력 규격 검사 — 커넥터가 가린 문서({@code {function, input: {contact_records, speech_results}}})를 본다. */
 final class Wf9InputGuard {
 
     static final String FUNCTION = "contact_risk_analysis";
@@ -319,11 +297,7 @@ final class Wf9InputGuard {
         }
     }
 
-    /**
-     * ms 구간 — 둘 다 있어야 하고 0 이상 유한 수 · start_ms &lt; end_ms.
-     *
-     * @param coerceText 숫자 글을 수로 바꿔 채운다(발화 구간만 — 사건은 그대로 엄격히)
-     */
+    /** ms 구간 — 둘 다 있어야 하고 0 이상 유한 수 · start_ms &lt; end_ms. */
     private static void span(ObjectNode o, String at, boolean coerceText, Set<String> filled) {
         double s = ms(o, "start_ms", at, coerceText, filled);
         double e = ms(o, "end_ms", at, coerceText, filled);

@@ -17,19 +17,7 @@ import java.util.Map;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
-/**
- * <b>Admin DB</b> 접속 — 수용자 사진 매핑({@code TB_SRC_INMATE_PHOTO})을 적재하는 곳.
- *
- * <p><b>왜 스프링 빈 DataSource 가 아닌가</b>: 이 서비스의 기본 DataSource·JdbcTemplate·트랜잭션 매니저는 보라미 라우터
- * 하나를 전제로 자동 구성된다. 두 번째 DataSource·JdbcTemplate·트랜잭션 매니저를 빈으로 올리면 자동 구성이 물러나
- * 시딩·조회가 엉뚱한 DB 로 갈 수 있다. 그래서 풀·JdbcTemplate·트랜잭션을 이 안에만 둔다.</p>
- *
- * <p><b>트랜잭션은 짧게</b>: {@link #inTx} 로만 연다 — 파일 수신·복호화·저장 같은 I/O 는 절대 안에 넣지 않는다.
- * 매핑 한 건 = UPSERT 한 문장(PostgreSQL {@code ON CONFLICT} · H2 는 행 잠금 + INSERT/UPDATE)뿐이라 수 ms 에
- * 커넥션을 돌려준다. 워커가 풀보다 많으면 잠깐 줄을 설 뿐 고갈되지 않는다 — 리포트의 풀 대기 지표로 본다.</p>
- *
- * <p>풀은 {@link SourcePoolPeak} 에 붙인다 — 성능 리포트의 Hikari 최고 연결 수 · 종료 후 반납 현황에 같이 잡힌다.</p>
- */
+/** Admin DB 접속 — 수용자 사진 매핑({@code TB_SRC_INMATE_PHOTO})을 적재하는 곳 — ⚠ 트랜잭션은 짧게: {@link #inTx} 로만 연다 — 파일 수신·복호화·저장 같은 I/O 는 절대 안에 넣지 않는다. */
 @Log4j2
 @Component
 public class AdminDb implements DisposableBean {
@@ -89,10 +77,7 @@ public class AdminDb implements DisposableBean {
         return jdbc;
     }
 
-    /**
-     * 짧은 트랜잭션 하나 — {@code work} 가 끝나면 커밋하고, 예외(Error 포함)면 롤백한다. 어느 쪽이든 이 메서드가
-     * 돌아오기 전에 커넥션은 풀에 반납된다 — 트랜잭션이 이 메서드 밖으로 새지 않는다.
-     */
+    /** 짧은 트랜잭션 하나 — {@code work} 가 끝나면 커밋하고, 예외(Error 포함)면 롤백한다. */
     public <T> T inTx(Supplier<T> work) {
         return tx.execute(status -> work.get());
     }
@@ -110,10 +95,7 @@ public class AdminDb implements DisposableBean {
         return url;
     }
 
-    /**
-     * 연결 · 테이블 확인 — 화면과 상태 API 가 쓴다. 실패해도 예외 대신 사유를 싣는다.
-     * 매핑 테이블이 없으면 DDL({@code db/admin/V1__tb_src_inmate_photo.sql}) 적용이 필요하다는 뜻이다.
-     */
+    /** 연결 · 테이블 확인 — 화면과 상태 API 가 쓴다. */
     public Map<String, Object> probe() {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("url", url);

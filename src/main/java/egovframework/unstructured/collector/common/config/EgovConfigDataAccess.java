@@ -10,12 +10,7 @@ import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 
 import javax.sql.DataSource;
 
-/**
- * 전자정부 표준프레임워크 데이터 접근(psl-dataaccess) 설정 — 커넥터와 동일한 표준 패턴.
- *
- * <p>eGov {@link MapperConfigurer} 는 이름이 {@code sqlSession} 인 SqlSessionFactory 빈을
- * 쓰도록 기본 설정되어 있어, 그 이름으로 직접 정의한다.</p>
- */
+/** 전자정부 표준프레임워크 데이터 접근(psl-dataaccess) 설정 — 커넥터와 동일한 표준 패턴. */
 @Configuration
 public class EgovConfigDataAccess {
 

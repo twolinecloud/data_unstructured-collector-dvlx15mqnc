@@ -26,23 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.time.Duration;
 import java.util.Map;
 
-/**
- * 수용자 사진 파일 제공 — 챗봇 연동.
- *
- * <p>챗봇 백엔드 파드는 이 수집기의 PV 를 마운트하지 못한다. 그래서 이미지 수집이 PV 에 저장하고 Admin DB
- * ({@code TB_SRC_INMATE_PHOTO})에 매핑한 사진을 이 API 가 파일 그대로 내준다. 클러스터 안에서만 부른다
- * (서비스는 ClusterIP · Ingress 없음).</p>
- * <ul>
- *   <li>본문은 {@link FileSystemResource} 로 스트리밍한다 — 사진을 {@code byte[]} 로 힙에 올리지 않는다</li>
- *   <li>{@code Cache-Control: private, max-age=3600} · {@code ETag} · {@code Last-Modified} — 같은 사진을 다시 부르면
- *       클라이언트 캐시가 받고, 캐시가 지난 뒤에도 {@code If-None-Match} 가 맞으면 304(파일을 열지 않는다)</li>
- *   <li>{@code X-Content-Type-Options: nosniff} — 선언한 이미지 형식으로만 해석하게</li>
- *   <li>오류 본문은 {@code {message}} 하나 — 짧은 안내만, 경로 같은 내부 값은 서버 로그에만</li>
- * </ul>
- *
- * <p>JSON 컨트롤러({@link ImageController} — 클래스 단위 {@code produces=application/json})와 나눈 이유:
- * 이 API 는 이미지를 내므로 {@code Accept: image/*} 요청도 받아야 하고, 오류는 그때도 JSON 으로 내야 한다.</p>
- */
+/** 수용자 사진 파일 제공 — 챗봇 연동. */
 @Log4j2
 @Tag(name = "2-1. 수용자 사진 파일(챗봇 연동)",
         description = "이미지 수집이 PV 에 저장한 수용자 사진을 파일로 내준다 — 챗봇 백엔드는 PV 를 직접 읽지 못한다")

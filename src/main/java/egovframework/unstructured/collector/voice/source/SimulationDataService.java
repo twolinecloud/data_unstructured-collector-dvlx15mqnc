@@ -29,28 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
-/**
- * 시뮬레이션 데이터 — <b>DB 메타(보라미·XVARM) + 물리 더미 음성 파일</b>을 한 번에 만들고 지운다.
- *
- * <p><b>구성 (접견 7 · 전화 7 = 14건)</b>
- * <ul>
- *   <li><b>일배치용 10건</b>(트랙별 5) — 어제 <b>00:00:00~23:59:59</b> 에 고르게. 첫 건과 마지막 건이 일배치 창
- *       {@code [어제 00:00, 오늘 00:00)} 의 양 끝에 놓여 경계까지 같이 본다.</li>
- *   <li><b>주기배치용 4건</b>(트랙별 2) — 접견 <b>지금-6분 / -18분</b>, 전화 <b>지금-4분 / -16분</b>.
- *       주기배치는 10분마다 돌지만 창은 20분({@code voice.batch.periodic-lag-min})이라,
- *       뒤엣것은 <b>10분 창만 봤다면 놓쳤을 지연 건</b>이다 — 20분 창이 실제로 주워 오는지 보는 표본.</li>
- * </ul>
- * 접견은 4단(re·im·sm·xvarm) 1:1:1:1, 전화는 im 통화내역 + im 특이수용자 1:1 로
- * 조인이 서는 유효 메타를 넣고, DB 의 파일명과 1:1 인 경량 더미 파일(0~1KB)을 XVARM 원본 스토리지에 쓴다.</p>
- *
- * <p><b>같은 코드가 H2(로컬)와 개발계 PostgreSQL 을 상대한다.</b> 테이블명은 {@link BoramiTableNames} 가 스키마를 붙여 주고,
- * 값은 전부 바인딩({@code ?})이라 DB 문법 차이가 없다. 스펙의 NOT NULL 컬럼(테이블 정의서 기준)을 모두 채운다 —
- * 개발계 실제 테이블에는 H2 Mock 보다 컬럼이 많기 때문이다. 개발계에 없는 두 테이블(공통파일기본·XVARM)은
- * XVARM 모드가 {@code MOCK_DEV} 일 때 {@link #ensureXvarmMockTables()} 가 먼저 만든다.</p>
- *
- * <p><b>식별</b>: 우리가 넣은 행은 전부 {@code SIM} 접두다 (교정번호 {@code SIM…}, 녹취 {@code SIM-MEET-nnn}, 통화 {@code SIM-PHONE-nnn},
- * 공통파일 {@code SIMCMFInnnn}, 문서 {@code SIMDOCnnnn}). 초기화는 이 접두만 지우므로 운영·다른 사람 데이터는 건드리지 않는다.</p>
- */
+/** 시뮬레이션 데이터 — DB 메타(보라미·XVARM) + 물리 더미 음성 파일을 한 번에 만들고 지운다. */
 @Log4j2
 @Service
 @RequiredArgsConstructor
@@ -59,13 +38,7 @@ public class SimulationDataService {
     /** 시연 기본 — 트랙별 일배치 5건(어제 하루) + 주기배치 2건(10분 창 1 · 10~20분 1) = 7건, 합계 14건. */
     public static final int DAILY_PER_KIND = 5;
     public static final int PERIODIC_PER_KIND = 2;
-    /**
-     * 주기배치용 2건을 <b>지금부터 몇 분 전</b>에 둘지 — 트랙별.
-     *
-     * <p>앞엣것은 10분 창 안, 뒤엣것은 10~20분 사이다. 주기배치는 10분마다 돌면서 <b>20분</b>
-     * ({@code voice.batch.periodic-lag-min})을 훑으므로, 뒤엣것은 "10분 창만 봤다면 놓쳤을 건"이다.
-     * 접견·전화를 서로 다른 분에 두어 로그에서 어느 트랙의 건인지 바로 읽힌다.</p>
-     */
+    /** 주기배치용 2건을 지금부터 몇 분 전에 둘지 — 트랙별. */
     private static final Map<VoiceKind, int[]> PERIODIC_OFFSET_MIN = Map.of(
             VoiceKind.MEET, new int[] {6, 18},
             VoiceKind.PHONE, new int[] {4, 16});
@@ -73,19 +46,9 @@ public class SimulationDataService {
     private static final long DAY_SECONDS = 24L * 60 * 60;
     public static final int MEET_COUNT = DAILY_PER_KIND + PERIODIC_PER_KIND;
     public static final int PHONE_COUNT = DAILY_PER_KIND + PERIODIC_PER_KIND;
-    /**
-     * 이 건수를 넘는 대용량 시딩은 더미 파일을 쓰지 않는다(파이프라인은 브로커·Mock 이 만든 파일을 쓴다).
-     *
-     * <p>성능 테스트 상한({@link #PERF_MAX_TOTAL})과 같게 둔다 — 브로커가 {@code REST} 면 이 원본을 그대로
-     * 가져가므로, 더미가 없으면 201번째 건부터 원본이 없어 실패한다.</p>
-     */
+    /** 대용량 시딩의 더미 파일 상한 — 넘으면 더미 파일을 쓰지 않는다(성능 테스트 상한과 같게 둔다). */
     public static final int FILE_LIMIT = 300;
-    /**
-     * 성능 테스트 한 번에 만드는 최대 건수 — 운영 일일 처리 한도(300건)와 같다.
-     *
-     * <p>이 건수까지는 <b>개발계 공용 DB 에도</b> 만든다. 원천 조회·Hikari 가 실측이어야 성능 테스트가
-     * 의미가 있기 때문이다. SIM 접두라 초기화가 지울 수 있고, 성능 테스트는 끝나면 스스로 지운다.</p>
-     */
+    /** 성능 테스트 한 번에 만드는 최대 건수 — 운영 일일 처리 한도(300건)와 같다. */
     public static final int PERF_MAX_TOTAL = 300;
     /** 이 번호의 전화 건은 "보라미가 이미 STT 를 가지고 있는" 시나리오(계획서 Q1). */
     public static final int PHONE_WITH_SOURCE_STT = 3;
@@ -140,21 +103,12 @@ public class SimulationDataService {
 
     // ── 생성 ──────────────────────────────────────────────────────────────
 
-    /**
-     * Clean &amp; Seed — 기존 SIM 행·더미 파일을 지운 뒤 시연 기본 10건(트랙별 일배치 3 + 주기 2)을 새로 만든다.
-     *
-     * @return 결과 요약(테이블별 행 수 · 파일 목록 · 폴더)
-     */
+    /** Clean &amp; Seed — 기존 SIM 행·더미 파일을 지운 뒤 시연 기본 10건(트랙별 일배치 3 + 주기 2)을 새로 만든다. */
     public Map<String, Object> seed() {
         return seed(DAILY_PER_KIND, DAILY_PER_KIND);
     }
 
-    /**
-     * Clean &amp; Seed — 일배치용 건수를 지정한다(대용량 시험). 주기배치용 2·2 는 늘 같다.
-     *
-     * <p><b>대용량(기본 10건 초과)은 로컬 H2 에서만</b> 허용한다 — 개발계 DB 에 수천 행을 넣으면 남의 시험을 방해한다.
-     * {@link #FILE_LIMIT} 을 넘으면 더미 파일은 쓰지 않는다.</p>
-     */
+    /** Clean &amp; Seed — 일배치용 건수를 지정한다(대용량 시험). */
     public Map<String, Object> seed(int dailyMeet, int dailyPhone) {
         boolean bulk = dailyMeet > DAILY_PER_KIND || dailyPhone > DAILY_PER_KIND;
         if (bulk && !db.isH2()) {
@@ -165,27 +119,12 @@ public class SimulationDataService {
                 i -> i == PHONE_WITH_SOURCE_STT && dailyPhone >= PHONE_WITH_SOURCE_STT);
     }
 
-    /**
-     * 성능 테스트용 Clean &amp; Seed — <b>정확히 접견 {@code meet} · 전화 {@code phone} 건</b>을 어제 하루
-     * ({@code [어제 00:00, 오늘 00:00)})에 고르게 만든다. 주기배치용 건은 만들지 않는다.
-     *
-     * <p>어제에 두는 이유: 주기배치(당일 00:00~지금)가 켜져 있어도 성능 테스트 데이터를 집어 가지 않는다.</p>
-     *
-     * <p>합계 {@link #PERF_MAX_TOTAL} 건까지는 개발계 공용 DB 에도 만든다(일반 대용량 시딩은 H2 전용).</p>
-     */
+    /** 성능 테스트용 Clean &amp; Seed — 정확히 접견 {@code meet} · 전화 {@code phone} 건을 어제 하루 ({@code [어제 00:00, 오늘 00:00)})에 고르게 만든다. */
     public Map<String, Object> seedPerf(int meet, int phone) {
         return seedPerf(meet, phone, 0);
     }
 
-    /**
-     * 위와 같되, 전화 중 {@code sttPercent}% 에 <b>보라미 기존 STT</b>({@code TELP_STT_FLPTH_NM})를 채운다.
-     *
-     * <p>수집기는 그 건의 복호화·STT 를 건너뛰고 기존 텍스트를 쓴다(Bypass). 그 건들은 순식간에 끝나
-     * 다른 워커의 긴 STT 와 나란히 저장·T4 적재에 닿는다 — 동시 처리의 경합을 보는 표본이다.
-     * 경로만 채우면 수집기가 파일을 못 찾아 일반 경로로 돌아가므로 더미 텍스트 파일도 같이 쓴다.</p>
-     *
-     * <p>고르는 방법: 반올림한 건수를 전화 번호 전체에 고르게 편다(예: 150건 3% → 5건, 16·46·76·106·136번).</p>
-     */
+    /** 성능 시험용 시딩 — 전화 중 {@code sttPercent}% 는 보라미 기존 STT 를 채워 STT 를 건너뛰게(Bypass) 한다. */
     public Map<String, Object> seedPerf(int meet, int phone, int sttPercent) {
         if (meet + phone > PERF_MAX_TOTAL) {
             throw new IllegalArgumentException("성능 테스트 데이터는 최대 " + PERF_MAX_TOTAL + "건이다: " + (meet + phone));
@@ -439,12 +378,7 @@ public class SimulationDataService {
 
     // ── XVARM MOCK 테이블 ──────────────────────────────────────────────────
 
-    /**
-     * 개발계 PostgreSQL 에 누락된 공통파일기본·XVARM 테이블을 만든다(CREATE … IF NOT EXISTS).
-     * XVARM 모드가 REAL 이거나 H2(스키마 스크립트가 이미 만든다)면 건너뛴다.
-     *
-     * @return 무엇을 했는지 한 줄
-     */
+    /** 개발계 PostgreSQL 에 누락된 공통파일기본·XVARM 테이블을 만든다(CREATE … IF NOT EXISTS). */
     public String ensureXvarmMockTables() {
         return ensureXvarmMockTables(null);
     }
@@ -508,17 +442,7 @@ public class SimulationDataService {
         jdbc.batchUpdate(sql, rows);
     }
 
-    /**
-     * 시딩에 쓴 SQL 을 <b>화면에 보여 주기 위해</b> 모아 둔다.
-     *
-     * <p><b>여기서 만드는 문자열은 표시 전용이다 — 실행되는 SQL 이 아니다.</b> 실제 실행은 끝까지
-     * 바인딩({@code ?})이고, 이 클래스는 읽는 사람이 DBeaver 에 그대로 붙여 넣어 대조할 수 있도록
-     * 값만 끼워 넣은 사본을 만든다. 그래서 문자열 값은 따옴표를 겹쳐 이스케이프한다 — SQL 주입 경로가
-     * 아니라 <b>보이는 문장이 실제로 실행된 것과 달라지지 않게</b> 하려는 것이다.</p>
-     *
-     * <p>같은 형태의 문장은 <b>테이블 종류별로 한 번만</b> 싣는다 — 14건이면 INSERT 만 40문장이 되는데
-     * 전부 실으면 응답이 붓고 콘솔이 잠긴다. 생략한 건수는 요약 주석으로 알린다.</p>
-     */
+    /** 시딩에 쓴 SQL 을 화면에 보여 주기 위해 모아 둔다. */
     private static final class SqlTrace {
 
         private static final java.time.format.DateTimeFormatter TS_FMT =
@@ -551,12 +475,7 @@ public class SimulationDataService {
             groups.values().stream().reduce((a, b) -> b).ifPresent(g -> g.note = note);
         }
 
-        /**
-         * 화면에 뿌릴 줄을 만든다 — <b>테이블 종류별 대표 1건</b> 과 요약 주석.
-         *
-         * <p>14건이면 INSERT 만 네 테이블에 흩어져 40문장이 나온다. 전부 찍으면 콘솔이 잠기고
-         * 정작 "어느 테이블에 무엇이 들어갔나" 가 안 읽힌다. 형태가 같은 문장은 한 번만 보이면 된다.</p>
-         */
+        /** 화면에 뿌릴 줄을 만든다 — 테이블 종류별 대표 1건 과 요약 주석. */
         void into(Map<String, Object> out) {
             List<String> lines = new ArrayList<>();
             for (Group g : groups.values()) {
@@ -574,11 +493,7 @@ public class SimulationDataService {
             out.put("sqlTruncated", total > groups.size());
         }
 
-        /**
-         * 묶음 키 — 동사와 테이블명까지만 자른다.
-         * {@code INSERT INTO x (…) VALUES (…)} → {@code INSERT INTO x},
-         * {@code DELETE FROM x WHERE …} → {@code DELETE FROM x}. 나머지(DDL 등)는 문장 전체가 키다.
-         */
+        /** 묶음 키 — 동사와 테이블명까지만 자른다. */
         private static String key(String one) {
             for (String verb : new String[] {"INSERT INTO ", "DELETE FROM ", "UPDATE "}) {
                 if (one.regionMatches(true, 0, verb, 0, verb.length())) {
@@ -629,29 +544,7 @@ public class SimulationDataService {
 
     // ── 내부 ──────────────────────────────────────────────────────────────
 
-    /**
-     * i 번째 건의 발생 시각.
-     *
-     * <p><b>일배치용(1~daily)</b>은 <b>어제 00:00:00 ~ 23:59:59</b> 에 고르게 편다. 첫 건과 마지막 건이
-     * 창의 양 끝에 정확히 놓이므로 일배치 창 {@code [어제 00:00, 오늘 00:00)} 의 경계 포함/제외까지 같이 본다.
-     * 예전에는 09:10 부터 10분 간격이라 하루의 앞뒤가 비어 있었다.</p>
-     *
-     * <p><b>주기배치용(그 뒤 2건)</b>은 {@link #PERIODIC_OFFSET_MIN} 대로 <b>10분 창 안 1건 · 10~20분 사이 1건</b>
-     * 이다. 주기배치는 10분마다 돌지만 창은 20분({@code periodic-lag-min})이라, 뒤엣것은 <b>10분 창만 봤다면
-     * 놓쳤을 지연 건</b>이 된다 — 20분 창이 실제로 주워 오는지 확인하는 표본이다. 트랙마다 분을 다르게 둬서
-     * 로그에서 접견·전화가 섞이지 않는다.</p>
-     *
-     * <p><b>자정 직후에도 두 창이 섞이지 않게</b> — 주기 창은 {@code [min(지금-lag, 당일 00:00), 지금)} 이라 자정 직후에는
-     * 어제 끝자락까지 거슬러 간다. 그대로 두면 00:15 에 ① 주기용 '지금-18분'(어제 23:57)이 어제 일배치 창으로 넘어가고
-     * ② 일배치용 마지막 건(23:59:59)이 주기 창에 걸린다. 2026-09-30 Jenkins 빌드(00:15 UTC)가 이것으로 8건 실패했다 —
-     * 빌드 에이전트는 UTC 라 <b>한국 시각 09:00~09:20 푸시가 매일</b> 걸렸다. 그래서</p>
-     * <ul>
-     *   <li>일배치용은 {@code 지금 - guardMin} 보다 앞에서 끝낸다 — 끝이 당겨지는 것은 자정 직후뿐이다</li>
-     *   <li>주기용은 당일 00:00 아래로 내려가지 않는다 — 오래된 건이 먼저인 순서는 초 단위로 지킨다</li>
-     * </ul>
-     *
-     * @param guardMin 주기 창이 자정 너머로 거슬러 갈 수 있는 최대 분(lag) + 여유
-     */
+    /** i 번째 건의 발생 시각. */
     static LocalDateTime occurredAt(LocalDateTime now, int i, int daily, VoiceKind kind, int guardMin) {
         LocalDateTime today = now.toLocalDate().atStartOfDay();
         if (i <= daily) {
@@ -696,13 +589,7 @@ public class SimulationDataService {
     /** 녹취파일경로명({@code TARE_FLPTH_NM}) 컬럼 길이 — 테이블 정의서 VARCHAR(100). */
     public static final int TARE_FLPTH_MAX = 100;
 
-    /**
-     * 경로를 컬럼 길이에 맞춘다 — 넘치면 <b>뒤쪽</b>(폴더 이름이 보이는 쪽)만 남기고 앞에 {@code …} 를 붙인다.
-     *
-     * <p>데이터 루트가 깊으면(예: 사용자 임시 폴더 아래) 접견 원본 폴더 경로가 100자를 넘어 시딩 INSERT 가 통째로 실패했다
-     * (2026-10-02 로컬 검증). 이 컬럼은 이력(T4 FILE_PATH) · 전송 메타에 적히는 표시용이고, 파이프라인은 파일을
-     * XVARM {@code FILEKEY}(1000자)와 수신 폴더로 찾으므로 잘라도 동작은 같다.</p>
-     */
+    /** 경로를 컬럼 길이에 맞춘다 — 넘치면 뒤쪽(폴더 이름이 보이는 쪽)만 남기고 앞에 {@code …} 를 붙인다. */
     public static String fitPath(String path, int max) {
         if (path == null || path.length() <= max) {
             return path;
@@ -726,21 +613,7 @@ public class SimulationDataService {
         return n == null ? 0 : n;
     }
 
-    /**
-     * XVARM 원본 스토리지의 더미 파일 — <b>메타가 말하는 그대로 만든다.</b>
-     *
-     * <p><b>왜 실제 오디오이고, 왜 실제로 암호화하나</b>: 예전에는 한 줄짜리 텍스트를 썼다.
-     * 브로커가 {@code MOCK} 일 때는 원본을 보지 않고 자기가 오디오를 만들어 떨구므로 그래도
-     * 파이프라인이 돌았다. 그런데 브로커가 {@code REST} 면 <b>이 파일을 그대로 가져간다</b> —
-     * 메타는 {@code CMMN_FILE_ENC_YN='Y'} 인데 내용은 평문 텍스트라, 복호화를 REAL 로 올리는
-     * 순간 평문에 AES 를 걸다가 {@code IllegalBlockSizeException} 으로 죽었다.
-     * 시뮬레이션 데이터는 메타와 앞뒤가 맞아야 한다.</p>
-     *
-     * <p>키를 못 읽으면 <b>평문으로 둔다</b>. 시딩이 키 문제로 실패하면 화면에서 원인을 찾기
-     * 어렵다 — 복호화 단계가 "암호문이 아니다" 라고 말하게 두는 편이 훨씬 읽기 쉽다.</p>
-     *
-     * @param encrypted 이 건의 메타가 '암호화됨' 인가. 참이고 복호화 모드가 REAL 이면 실제로 암호화한다
-     */
+    /** XVARM 원본 스토리지의 더미 파일 — 메타가 말하는 그대로 만든다. */
     private Map<String, Object> writeDummy(Path file, String kind, String key, boolean encrypted) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("path", slash(file));

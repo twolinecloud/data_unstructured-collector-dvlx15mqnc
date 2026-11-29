@@ -27,12 +27,7 @@ import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/**
- * 에이전트 커넥터 전송 — 내장 수신기(MOCK) · 전송 시뮬레이션 · 전송 재처리 시나리오. dev · local 전용.
- *
- * <p>시뮬레이터 7번 탭 '에이전트 커넥터 전송 시뮬레이션' 이 쓴다. 에이전트 커넥터 시뮬레이터의 '대용량 gzip 연동 시험'(표준 양식 · A/B/C ·
- * 수신 헤더 시나리오)과 '긴급 재처리(PPP 전송)'(전 청크 실패 · 부분 전송 실패 → 정상화 → 재처리 이어달리기)를 같은 순서로 옮겼다.</p>
- */
+/** 에이전트 커넥터 전송 — 내장 수신기(MOCK) · 전송 시뮬레이션 · 전송 재처리 시나리오. */
 @Log4j2
 @Tag(name = "9. 에이전트 커넥터 전송 시뮬레이션 (dev·local)",
         description = "data-collector 와 같은 전송 양식(gzip · chunked · X-Run-Id/X-Seq/X-Is-Last/X-Target-Cnt/X-Chunk-Cnt/X-Data-Type) — "

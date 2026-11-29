@@ -8,19 +8,7 @@ import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicLong;
 
-/**
- * 장애 주입(Chaos) — 일부러 실패와 지연을 섞는다.
- *
- * <p><b>무엇을 증명하려는가</b>: 파일 1건이 깨져도 배치가 죽지 않고 <b>failCnt 만 올리며
- * 끝까지 도는가</b>. 1,300건을 도는 배치에서 한 건 때문에 전체가 멈추면 나머지 1,299건을
- * 다시 처리해야 한다. {@code VoiceCollectService.processOne} 이 건별로 예외를 가두고 있는데,
- * 그게 실제로 동작하는지는 <b>진짜 예외를 던져 봐야</b> 알 수 있다.</p>
- *
- * <p><b>기본은 꺼져 있다.</b> 켜져 있는 줄 모르고 시연하면 실패 건수를 버그로 오해한다.
- * 상태 조회({@code /api/v1/voice/status})와 시뮬레이터 화면에 항상 노출한다.</p>
- *
- * <p>실패·지연 판정은 독립이다 — 한 건이 지연되면서 실패할 수도 있다(실제 장애가 그렇다).</p>
- */
+/** 장애 주입(Chaos) — 일부러 실패와 지연을 섞는다. */
 @Log4j2
 @Component
 public class FaultInjector {
@@ -48,11 +36,7 @@ public class FaultInjector {
     private final AtomicLong injectedFailures = new AtomicLong();
     private final AtomicLong injectedDelays = new AtomicLong();
 
-    /**
-     * 이 지점에서 장애를 주입할지 판정하고, 해당되면 지연시키거나 예외를 던진다.
-     *
-     * @throws InjectedFaultException 실패로 판정된 경우
-     */
+    /** 장애 주입 지점 — 주입 대상이면 지연시키거나 예외를 던진다. */
     public void maybeInject(Stage stage) {
         if (!enabled) {
             return;

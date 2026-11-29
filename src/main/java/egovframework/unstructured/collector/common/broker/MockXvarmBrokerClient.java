@@ -17,23 +17,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 
-/**
- * XVARM 브로커 Mock — 실제 추출 대신 <b>재생 가능한 더미 WAV 파일</b>을 수신 디렉터리에 만든다.
- *
- * <p>ESB 파일 동기화까지 한꺼번에 흉내 낸다. 브로커가 보라미 임시 폴더에 떨구고 ESB 가 우리
- * 스토리지로 옮겨 주는 두 단계를, Mock 에서는 "수신 디렉터리에 바로 생성"으로 줄인다 —
- * 그래야 {@code FileArrivalWatcher} 가 실제와 같은 방식으로 파일을 집어 갈 수 있다.</p>
- *
- * <p><b>복호화 스위치가 REAL 이면 암호화해서 떨군다.</b> 실제 XVARM 원본은 암호화돼 있는데
- * Mock 이 평문을 주면, 시뮬레이터에서 복호화를 REAL 로 올리는 순간 접견이 <b>전건 실패</b>한다
- * (평문을 복호화하려 드니 당연히 깨진다). 그러면 복호화 스위치를 Mock 환경에서 켜 볼 수가 없다.
- * 대상이 {@code CMMN_FILE_ENC_YN='Y'} 이고 키가 준비돼 있을 때만 암호화한다 — 'N' 인 건은
- * 그대로 둬야 복호화 통과(Noop) 경로도 같이 확인된다.</p>
- *
- * <p><b>파일명을 표준 A 규약대로 만든다.</b> 수신 파일은
- * {@code 'R'_인터페이스ID_송신도메인_수신도메인_송신일시+난수.DAT} 형식이라
- * <b>원본 확장자가 사라진다</b>. 개발 중에 이 함정을 못 보고 지나가지 않도록 Mock 도 {@code .DAT} 로 만든다.</p>
- */
+/** XVARM 브로커 Mock — 실제 추출 대신 재생 가능한 더미 WAV 파일을 수신 디렉터리에 만든다. */
 @Log4j2
 @Component
 @RequiredArgsConstructor
@@ -69,11 +53,7 @@ public class MockXvarmBrokerClient implements XvarmBrokerClient {
         }
     }
 
-    /**
-     * 파일 단건 — XVARM 원본 스토리지에 {@code fileKey} 경로의 파일이 있으면 그것을 받은 그대로 옮긴다.
-     * 시뮬레이션 데이터 생성이 그 경로에 더미 사진을 써 둔다(사진 평문 정책 {@code image.decrypt=SKIP} 이면 평문).
-     * 없으면 더미 사진을 만들어 떨군다 — 예전 동작({@code image.decrypt=ENC_YN})에 복호화 REAL 이면 암호화해서.
-     */
+    /** 파일 단건 — XVARM 원본 스토리지에 {@code fileKey} 경로의 파일이 있으면 그것을 받은 그대로 옮긴다. */
     @Override
     public ExtractResult extractFile(FileRequest req) {
         String requestId = "MOCKREQ-" + req.requestId();
@@ -94,21 +74,12 @@ public class MockXvarmBrokerClient implements XvarmBrokerClient {
         }
     }
 
-    /**
-     * 접견 녹음 본문 — {@link #extract} 가 떨구는 것과 같은 더미(복호화 REAL · 암호화 대상이면 암호화).
-     * 동기화 폴더 흉내({@code SimInboundSync})가 보라미 대신 폴더에 넣을 때 쓴다 — 두 방식의 파일이 같아야 비교가 된다.
-     */
+    /** 접견 녹음 본문 — {@link #extract} 가 떨구는 것과 같은 더미(복호화 REAL · 암호화 대상이면 암호화). */
     public byte[] meetBody(VoiceTarget target) {
         return maybeEncrypt(SilentWav.of(dataset.wavSeconds()), target);
     }
 
-    /**
-     * 사진 본문 — 시뮬레이션 · 더미 원본과 같은 더미 사진({@code SampleImage.jpeg(교정번호)} · SIM 검증이 이 해시를 본다).
-     * 예전 동작({@code image.decrypt=ENC_YN})에 복호화 REAL 이고 공통파일이 암호화로 적힌 건만 암호화한다.
-     *
-     * @param seed      더미 사진을 만들 씨앗 — 교정번호
-     * @param encrypted 공통파일 {@code CMMN_FILE_ENC_YN} 이 암호화인가
-     */
+    /** 사진 본문 — 시뮬레이션 · 더미 원본과 같은 더미 사진({@code SampleImage.jpeg(교정번호)} · SIM 검증이 이 해시를 본다). */
     public byte[] photoBody(String seed, boolean encrypted) {
         return maybeEncrypt(egovframework.unstructured.collector.common.util.SampleImage.jpeg(seed),
                 encrypted && imageProps.decrypt() == ImageProperties.Decrypt.ENC_YN);
@@ -144,13 +115,7 @@ public class MockXvarmBrokerClient implements XvarmBrokerClient {
         }
     }
 
-    /**
-     * 복호화가 REAL 이고 이 건이 암호화 대상이면 실제로 암호화해 준다.
-     *
-     * <p>키를 못 읽으면 <b>평문 그대로 둔다</b> — 여기서 예외를 던지면 복호화 문제가 브로커 실패로
-     * 둔갑해 원인을 엉뚱한 곳에서 찾게 된다. 복호화 단계가 "암호문이 아니다" 라고 말하게 두는 편이
-     * 훨씬 읽기 쉽다.</p>
-     */
+    /** 복호화가 REAL 이고 이 건이 암호화 대상이면 실제로 암호화해 준다. */
     private byte[] maybeEncrypt(byte[] plain, VoiceTarget target) {
         if (modeState.decrypt() != VoiceProperties.DecryptMode.REAL || !target.encrypted()) {
             return plain;

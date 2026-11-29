@@ -31,27 +31,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * 제논 WF9(접견·전화 위험 신호 분석) — Code Serving 을 바로 부른다. {@code POST {servingBaseUrl}/{servingId}/{servingRev}/run}
- * SSE 를 {@code end} 까지 읽는다.
- *
- * <p>2026-11-25 전환(대시보드 AI API 연동 가이드 v4 · 제논 메일 11-25): 예전엔 genportal 에 공통 계정으로 로그인해 받은 토큰으로
- * {@code /chat} 을 불렀다. 이제 서빙별 <b>AuthKey</b> 를 {@code Authorization: Bearer} 로 싣고 서빙 주소를 바로 부른다 — 로그인 · 토큰
- * 캐시 · 401 재로그인이 없다. 본문 {@code {endpoint, message, file_ids: []}} 과 응답({@code data: {"event": …, "data": …}} 줄 ·
- * {@code token} 이어 붙이기 · {@code result.text} 우선 · {@code end})은 그대로다.</p>
- *
- * <ul>
- *   <li><b>AuthKey 는 로그 · 예외 메시지에 남기지 않는다.</b> 리다이렉트를 따라가지 않는다(키가 다른 곳으로 가지 않게)</li>
- *   <li>보내는 {@code message} 는 커넥터가 가린 문서다 — 게이트웨이가 요청 본문을 남길 수 있어 가린 문서만 보내고,
- *       이 클래스는 본문을 로그에 남기지 않는다(크기 · 주소만)</li>
- *   <li>상대 오류 본문은 <b>코드 낱말만</b> 꺼낸다 — 설명 글은 보낸 문서 조각을 되풀이할 수 있다</li>
- *   <li>응답 전체(SSE end 까지)에 시한을 둔다 — 넘으면 읽던 흐름을 닫고 다시 하기로 넘긴다</li>
- * </ul>
- *
- * <p>상태 코드 — {@link #permanentStatus}: 400 · 413 · 415 · 422 는 같은 입력이면 다시 보내도 같아 바로 포기한다.
- * 401 · 403(AuthKey) · 404(서빙 ID · 리비전)는 설정을 고치면 풀리므로 다시 하기로 두고 메시지에 무엇을 볼지 적는다.
- * 408 · 429 · 5xx · 그 밖도 다시 하기.</p>
- */
+/** 제논 WF9(접견·전화 위험 신호 분석) — Code Serving 을 바로 부른다. */
 @Log4j2
 @Component
 public class GenonPortalClient {
@@ -117,12 +97,7 @@ public class GenonPortalClient {
         return props.servingRunUrl();
     }
 
-    /**
-     * WF9 한 번 — 답(글)을 돌려준다.
-     *
-     * @param message 커넥터가 가린 전처리 문서의 JSON 문자열({@link Wf9InputGuard} 를 지난 것)
-     * @throws Wf9Failure PORTAL — 400 · 413 · 415 · 422(SSE error 사건 포함)는 다시 하지 않는다
-     */
+    /** WF9 한 번 — 답(글)을 돌려준다. */
     public String wf9(String message) {
         if (props.portalMode() == RiskWf9Properties.PortalMode.MOCK) {
             return MOCK_RESULT;
@@ -195,7 +170,6 @@ public class GenonPortalClient {
         long leftMs = Math.max(1, limitSec * 1000L - (System.nanoTime() - t0) / 1_000_000);
         InputStream in = res.body();
         // 시한 감시 — 흐름을 닫고 읽는 스레드에 끼어든다(막힌 읽기는 닫기만으로 깨지 않을 수 있다).
-        //   다 읽은 뒤에는 끼어들지 않게 잠금 안에서 '끝남'을 먼저 본다
         Thread reader = Thread.currentThread();
         Object lock = new Object();
         AtomicBoolean done = new AtomicBoolean();
@@ -232,10 +206,7 @@ public class GenonPortalClient {
         }
     }
 
-    /**
-     * 같은 입력이면 다시 보내도 같은 결과인 상태 — 바로 포기한다. 400(형식) · 413(너무 큼) · 415(형식) · 422(입력 규격).
-     * 401 · 403 · 404 는 설정(AuthKey · 서빙 ID · 리비전)을 고치면 풀리므로 넣지 않는다.
-     */
+    /** 영구 실패 상태 — 400 · 413 · 415 · 422 는 다시 보내도 같은 결과라 바로 포기한다. */
     static boolean permanentStatus(int status) {
         return status == 400 || status == 413 || status == 415 || status == 422;
     }
@@ -269,12 +240,7 @@ public class GenonPortalClient {
     /** SSE 를 읽은 결과 — 답 글과 받은 이벤트 수. */
     record Sse(String text, int events) {}
 
-    /**
-     * SSE 를 {@code end} 까지 읽는다. 사건은 빈 줄로 끝나고, 한 사건의 {@code data:} 줄이 여럿이면 줄바꿈으로 잇는다.
-     * {@code data} 가 JSON 이 아니면 그 사건은 버린다. {@code [DONE]} 만 있는 사건도 끝으로 본다.
-     *
-     * @throws Wf9Failure end 없이 끝남 · 빈 답 · {@code error} 사건
-     */
+    /** SSE 를 {@code end} 까지 읽는다. */
     Sse read(BufferedReader r) throws IOException {
         StringBuilder tokens = new StringBuilder();
         String[] result = {null};
@@ -356,13 +322,7 @@ public class GenonPortalClient {
     /** 코드 낱말로 받아 줄 모양 — 영문으로 시작하는 짧은 낱말(설명 글 · 원문은 여기 맞지 않는다). */
     private static final Pattern REASON_WORD = Pattern.compile("[A-Za-z][A-Za-z0-9_.\\-]{0,39}");
 
-    /**
-     * {@code error} 사건 → 실패. HTTP 는 200 인 채 SSE 안에서 온다.
-     * 실측(2026-11-20 가이드 11-19판): {@code {"code": 422, "message": "입력 형식이 올바르지 않습니다.\n\n(코드 422·invalid_input)"}}.
-     *
-     * <p>메시지에는 <b>코드와 사유 낱말만</b> 싣는다 — 설명 글은 보낸 문서 조각을 되풀이할 수 있어 싣지 않는다.
-     * 판정은 HTTP 오류와 같다({@link #permanentStatus}) — 코드가 없거나 그 밖이면 다시 하기로 넘긴다.</p>
-     */
+    /** {@code error} 사건 → 실패. */
     static Wf9Failure errorEvent(JsonNode d) {
         int code = codeOf(d);
         String reason = reasonOf(d);
@@ -373,10 +333,7 @@ public class GenonPortalClient {
         return Wf9Failure.retry(Wf9Failure.Stage.PORTAL, msg);
     }
 
-    /**
-     * 숫자 코드 — {@code code} · {@code status} · {@code status_code} (숫자 또는 숫자 글) → 없으면 설명 끝 {@code (코드 NNN·…)}.
-     * {@code error} 가 객체면 그 안도 본다. 없으면 -1.
-     */
+    /** 숫자 코드 — {@code code} · {@code status} · {@code status_code} (숫자 또는 숫자 글) → 없으면 설명 끝 {@code (코드 NNN·…)}. */
     static int codeOf(JsonNode d) {
         if (d == null || !d.isObject()) {
             return -1;
@@ -399,10 +356,7 @@ public class GenonPortalClient {
         return m.find() ? Integer.parseInt(m.group(1)) : -1;
     }
 
-    /**
-     * 사유 낱말 — 설명 끝 {@code (코드 NNN·reason)} 의 reason → 없으면 {@code error} · {@code error_code} · {@code errorCode} ·
-     * {@code type} 중 낱말 모양인 것(예 {@code invalid_token}). 설명 글 · 원문은 돌려주지 않는다. 없으면 null.
-     */
+    /** 응답에서 사유 낱말만 뽑는다 — 설명 끝 {@code (코드 NNN·reason)} 의 reason, 없으면 {@code error} · {@code type} 등 낱말 모양인 값. */
     static String reasonOf(JsonNode d) {
         if (d == null || !d.isObject()) {
             return null;

@@ -16,17 +16,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
-/**
- * 동기화 폴더를 <b>한 번 읽은 결과</b> — 폴더 목록(READDIR)으로 만든 이름별 파일 표(계획서 2.3.2 '한 번 보기').
- * 대조기는 기대 목록 전체를 이 인덱스 하나로 맞춘다. 건마다 폴더를 보지 않는다.
- *
- * <p><b>같은 이름이 둘 이상이면</b>:</p>
- * <ul>
- *   <li>같은 폴더에 둘(확장자만 다른 두 파일 등) — 어느 것이 그 문서인지 모른다 → {@link Status#AMBIGUOUS}(그 건 실패)</li>
- *   <li>날짜 폴더가 달라 하나씩 — 보라미가 다른 날 다시 넣은 같은 문서다 → 가장 늦게 쓴 것을 고르고 나머지는 사본으로 둔다
- *       (성공하면 사본까지 지운다)</li>
- * </ul>
- */
+/** 동기화 폴더를 한 번 읽은 결과 — 폴더 목록(READDIR)으로 만든 이름별 파일 표(계획서 2.3.2 '한 번 보기'). */
 public final class InboundIndex {
 
     /** 파일 하나 — 읽은 순간의 크기 · 수정 시각. */
@@ -58,7 +48,12 @@ public final class InboundIndex {
      * @param copies    FOUND — 다른 날짜 폴더에 있는 같은 이름(같은 문서를 다시 넣은 것)
      * @param conflicts AMBIGUOUS — 같은 폴더에 있는 같은 이름 전부
      */
-    public record Lookup(Status status, Entry chosen, List<Entry> copies, List<Entry> conflicts) {
+    public record Lookup(
+            Status status,
+            Entry chosen,           // FOUND — 고른 파일
+            List<Entry> copies,     // FOUND — 다른 날짜 폴더에 있는 같은 이름(같은 문서를 다시 넣은 것)
+            List<Entry> conflicts   // AMBIGUOUS — 같은 폴더에 있는 같은 이름 전부
+    ) {
 
         static Lookup missing() {
             return new Lookup(Status.MISSING, null, List.of(), List.of());
@@ -132,10 +127,7 @@ public final class InboundIndex {
         return pick(table.getOrDefault(key.lookupName(naming), List.of()));
     }
 
-    /**
-     * 이 건의 이름에 걸린 파일 전부 — 같은 폴더 · 다른 날짜 폴더 모두. 끝난 건을 지울 때 쓴다({@link InboundCleaner}).
-     * 규칙이 쓰는 이름이 비었거나 {@code MANIFEST} 면 빈 목록.
-     */
+    /** 건 하나의 이름에 걸린 파일 전부 — 같은 폴더 · 다른 날짜 폴더 모두(끝난 건을 지울 때 쓴다). */
     public List<Entry> named(InboundKey key, InboundNaming naming) {
         if (key == null || naming == InboundNaming.MANIFEST || !key.searchable(naming)) {
             return List.of();

@@ -12,21 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.zip.GZIPOutputStream;
 
-/**
- * 전이중(full-duplex) HTTP POST — 요청 본문을 쓰는 <b>동안</b> 응답을 동시에 읽어 교착을 막는다.
- *
- * <p>수신 엔진은 요청을 읽으면서 응답(성공 Ack뿐 아니라 413·abort 같은 에러도)을 흘린다. 다 쓰고 나서
- * 읽는 동기 클라이언트는, 서버가 업로드 도중 응답을 먼저 던지는 순간 <b>소켓 버퍼가 차서 교착</b>난다
- * (양쪽이 서로를 기다림). 그래서 읽기 스레드를 <b>본문 쓰기 전에 먼저</b> 띄워 응답을 계속 비운다
- * — 수신단 참조 구현(StreamingHttpClient)과 동일 전략.
- *
- * <p>gzip + {@code Transfer-Encoding: chunked}(Content-Length 없이 흘려보냄). 평문 http(클러스터 내부
- * 파드↔파드라 TLS 불필요), 요청당 1소켓({@code Connection: close}). 순차 전송({@link AgentConnectorClient})과 짝.
- *
- * <p><b>출처</b>: data-collector {@code pipeline.predict.StreamingHttpClient}(2026-10 dev) 를 <b>그대로</b> 옮겼다 —
- * 전송 양식(gzip · chunked · 유실검증 헤더 · 2xx 판정)을 정형과 하나로 맞추기 위해서다(2026-10-05 지시).
- * 바꾼 것은 패키지와 공개 범위(전송 시뮬레이션이 다른 패키지에서 쓴다)뿐이다.</p>
- */
+/** 전이중(full-duplex) HTTP POST — 요청 본문을 쓰는 동안 응답을 동시에 읽어 교착을 막는다. */
 public final class StreamingHttpClient {
 
     /** 본문을 평문으로 써 넣는 생성기. gzip 은 이 클라이언트가 씌운다. */
@@ -45,13 +31,7 @@ public final class StreamingHttpClient {
     private StreamingHttpClient() {
     }
 
-    /**
-     * gzip(옵션) + chunked 로 POST 하면서 응답을 동시에 읽는다.
-     *
-     * @param headers   추가 헤더(X-Run-Id·X-Seq 등). Host·Transfer-Encoding·Connection 은 여기서 채운다
-     * @param gzip      본문 gzip 압축 여부
-     * @param tailBytes 응답에서 남겨 둘 꼬리 크기(summary 는 맨 뒤 → 꼬리만 파싱)
-     */
+    /** gzip(옵션) + chunked 로 POST 하면서 응답을 동시에 읽는다. */
     public static Result post(String host, int port, String path, Map<String, String> headers, boolean gzip,
                        BodyWriter body, int connectTimeoutMs, int soTimeoutMs, int tailBytes) {
         int[] status = { -1 };

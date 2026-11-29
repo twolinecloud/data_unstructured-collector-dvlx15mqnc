@@ -4,15 +4,7 @@ import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
-/**
- * 무음 WAV 바이트 생성기 — Mock 구간에서 "진짜 오디오 파일"이 필요할 때 쓴다.
- *
- * <p>0 바이트 더미 파일을 쓰지 않는 이유: 파일 크기 안정성 판정·포맷 판별(매직 넘버)·
- * STT 전송 같은 하류 로직이 <b>실제 파일처럼 동작하는지</b> 확인해야 하기 때문이다.
- * 빈 파일로 테스트하면 그 코드들이 검증되지 않은 채로 남는다.</p>
- *
- * <p>16kHz · 모노 · 16bit PCM — STT 엔진이 흔히 요구하는 형식이다.</p>
- */
+/** 무음 WAV 바이트 생성기 — Mock 구간에서 "진짜 오디오 파일"이 필요할 때 쓴다. */
 public final class SilentWav {
 
     private static final int SAMPLE_RATE = 16_000;

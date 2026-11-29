@@ -8,18 +8,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * <b>잔존 주입(시뮬레이터 전용)</b> — 고른 더미 키의 MOCK STT 전사에 <b>가상 전화번호를 한글로 읽은 줄</b>을 하나 덧붙인다(2026-11-26).
- *
- * <p>커넥터 음성 비식별(마스킹 엔진)은 숫자 표기만 가리므로 이 줄은 그대로 남고, 커넥터의 잔존 재검증이 그 파일을 격리한다
- * (T5 FAIL · RECONCILE · residual_pii_log · 응답 본문 없음 → 수집기 DEIDENT 실패 · 전송 제외). 개발계 E2E 확인용이다.</p>
- *
- * <ul>
- *   <li>키 표식(CF · AF · SF · DF)과 달리 '한 번만' 이 아니다 — 전사 내용이라 재처리(보관 전사 · FROM_SEND)도 다시 격리된다</li>
- *   <li>{@link ScenarioFaults#isActive()} 가 꺼진 환경(운영)에서는 MOCK STT 가 이 목록을 보지 않는다</li>
- *   <li>메모리에만 둔다 — 재기동하면 비고, 비식별 실패 시뮬레이터의 정리(cleanup)도 비운다</li>
- * </ul>
- */
+/** 잔존 주입(시뮬레이터 전용) — 고른 더미 키의 MOCK STT 전사에 가상 전화번호를 한글로 읽은 줄을 하나 덧붙인다(2026-11-26). */
 @Log4j2
 @Component
 public class ResidualInjection {

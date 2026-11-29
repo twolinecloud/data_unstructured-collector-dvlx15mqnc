@@ -8,27 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/**
- * 임계 성능 시험(5번 탭) — <b>워커 램프업</b> 조건.
- *
- * <p>시작 워커부터 단계마다 워커를 늘려 <b>같은 건수</b>를 처리한다. 건수가 같으니 단계 총 소요(=응답 시간)가
- * 바로 비교된다 — 짧아지는 동안은 워커를 늘리는 것이 효과가 있고, 더 짧아지지 않으면 어딘가(브로커·NFS·DB)가
- * 포화된 것이다.</p>
- *
- * <p><b>늘릴 워커</b>({@code rampTarget}) — 워커가 둘이라({@link Workers}) 한쪽만 늘리고 다른 쪽은 고정한다.</p>
- * <ul>
- *   <li>{@code STT}(기본) — STT 처리 워커를 늘린다. XVARM 확보 워커는 {@code acquireWorkers}(기본 1)로 고정</li>
- *   <li>{@code ACQUIRE} — XVARM 확보 워커를 늘린다. STT 처리 워커는 {@code sttWorkers}(기본 31)로 고정 —
- *       브로커(추출 스레드 4개)·NFS 가 버티는 확보 동시성을 찾는다</li>
- * </ul>
- *
- * <p><b>조기 종료</b></p>
- * <ul>
- *   <li>최저 응답 시간(단계 총 소요)을 기록한 뒤 {@code patience} 번 연속 그보다 빨라지지 않으면 — 포화</li>
- *   <li>확보 시간(브로커 = XVARM 확보 대기 · 동기화 폴더 = 대조 끝난 폴더에서 집기)이 {@code acquireLimitSec} 초를 넘으면 — 단계 도중이라도 즉시</li>
- *   <li>STT 에러·타임아웃이 한 건이라도 나면 — 단계 도중이라도 즉시({@code stopOnSttError})</li>
- * </ul>
- */
+/** 임계 성능 시험(5번 탭) — 워커 램프업 조건. */
 @Schema(description = "임계 성능 시험(워커 램프업) 조건")
 public record RampRequest(
         @Schema(description = "단계마다 만들 접견 건수", example = "150") Integer meetCount,

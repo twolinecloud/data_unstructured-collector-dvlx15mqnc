@@ -16,33 +16,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 
-/**
- * 운영 선별 테스트 조건 — 환경 변수 {@code SOURCE_TEST_*} 로 보라미 조회 조건을 바꾼다.
- *
- * <p><b>왜</b>: 운영계에서 전체(전날 하루분 · 현재 수용자 전원)가 아니라 일부만 골라 돌려 보고 싶다(11-25 요청).
- * 환경 변수를 비우거나 지우고 재기동하면 기존 기준으로 그대로 돌아간다 — 코드·설정 파일은 손대지 않는다.</p>
- *
- * <table>
- *   <tr><th>변수</th><th>뜻</th><th>적용</th></tr>
- *   <tr><td>{@code SOURCE_TEST_FROM}</td><td>조회 시작(포함). 날짜만 쓰면 그날 00:00</td><td>접견·전화 {@code CRT_DT}</td></tr>
- *   <tr><td>{@code SOURCE_TEST_TO}</td><td>조회 끝. 날짜만 쓰면 <b>그날까지 포함</b>(다음 날 00:00 전). 비우면 FROM 하루</td><td>접견·전화</td></tr>
- *   <tr><td>{@code SOURCE_TEST_INSTT_CD}</td><td>교정기관코드(쉼표 구분)</td><td>접견·전화 {@code CORR_INSTT_CD} · 사진은 수용자기본</td></tr>
- *   <tr><td>{@code SOURCE_TEST_CORR_NO}</td><td>교정번호(쉼표 구분)</td><td>접견·전화·사진 {@code CORR_NO}</td></tr>
- *   <tr><td>{@code SOURCE_TEST_MAX_ROWS}</td><td>1회 처리 건수(사진은 수용자 수) 상한</td><td>세 대상 모두</td></tr>
- * </table>
- *
- * <p><b>안전 장치</b></p>
- * <ul>
- *   <li><b>컬럼명·SQL 조각은 받지 않는다</b> — 위 다섯 키만 있고, 값은 전부 바인딩 변수로만 SQL 에 들어간다.
- *       {@code SOURCE_TEST_} 로 시작하는 다른 이름(오타)이 있으면 오류로 본다.</li>
- *   <li><b>값이 틀리면 조회하지 않는다(fail-closed)</b> — 기존 기준으로 슬쩍 돌아가면 '일부만' 돌리려던 운영 테스트가
- *       전날 전체를 처리해 버린다. 대신 배치가 사유와 함께 FAIL 로 닫힌다.</li>
- *   <li>기간은 최대 {@value #MAX_SPAN_DAYS}일 · 기관 {@value #MAX_INSTT}개 · 교정번호 {@value #MAX_CORR}개 ·
- *       상한 {@value #MAX_ROWS_LIMIT}건까지(Oracle IN 1,000개 제한 · 실수로 넓게 잡는 것 방지).</li>
- * </ul>
- *
- * <p>빈 값({@code ""} · 공백)은 '없음' 이다. 환경 변수는 기동할 때 한 번 읽는다.</p>
- */
+/** 운영 선별 테스트 조건 — 환경 변수 {@code SOURCE_TEST_*} 로 보라미 조회 조건을 바꾼다. */
 public final class SourceTestFilter {
 
     public static final String PREFIX = "SOURCE_TEST_";
@@ -100,13 +74,7 @@ public final class SourceTestFilter {
         return new SourceTestFilter(null, null, List.of(), List.of(), null, new LinkedHashMap<>(), List.of());
     }
 
-    /**
-     * 환경 변수(또는 같은 모양의 맵)에서 읽는다. 예외를 던지지 않는다 — 틀린 값은 {@link #errors()} 에 모으고
-     * {@link #invalid()} 상태가 된다.
-     *
-     * @param env 보통 {@code System.getenv()}
-     * @param now 미래 날짜 판정 기준
-     */
+    /** 환경 변수(또는 같은 모양의 맵)에서 읽는다. */
     public static SourceTestFilter parse(Map<String, String> env, LocalDateTime now) {
         Map<String, String> given = new LinkedHashMap<>();
         List<String> errors = new ArrayList<>();
@@ -295,10 +263,7 @@ public final class SourceTestFilter {
         return active() && (!insttCds.isEmpty() || !corrNos.isEmpty() || maxRows != null);
     }
 
-    /**
-     * 기간 조건이 있으면 시간창을 바꾼다 — 라벨(DAILY · PERIODIC · MANUAL)은 그대로(T1 실행 유형이 안 바뀌게).
-     * 조건이 없으면 받은 창 그대로.
-     */
+    /** 기간 조건이 있으면 시간창을 바꾼다 — 라벨(DAILY · PERIODIC · MANUAL)은 그대로(T1 실행 유형이 안 바뀌게). */
     public BatchWindow apply(BatchWindow window) {
         if (!hasPeriod() || window == null) {
             return window;

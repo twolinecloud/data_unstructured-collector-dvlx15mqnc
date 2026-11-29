@@ -26,22 +26,7 @@ import java.util.Random;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
-/**
- * <b>에이전트 커넥터 전송 시뮬레이션</b> — 에이전트 커넥터 시뮬레이터 '대용량 gzip 연동 시험'(표준 양식 · A/B/C · 수신 헤더 시나리오)을
- * 비정형 수집기에 그대로 옮겼다(2026-10-05 지시).
- *
- * <p>수집기가 <b>자기 자신에게</b> 송신단 흉내를 내어 실제 소켓으로 쏜다 — {@link StreamingHttpClient}(data-collector 원본)로
- * {@code 127.0.0.1:{port}/api/v1/mock/agent-connector/transfer}(내장 수신기)에. 같은 JVM 이라 힙 곡선까지 함께 본다.
- * 수신기는 본문을 저장하지 않고 흘려 읽는다 — 방어가 됐는지는 상태 코드로, OOM 이 없었는지는 힙으로 확인한다.</p>
- * <ul>
- *   <li><b>A 정상 청크</b> — sizeMb gzip(chunked) 1회 → 200 · 레코드 수 일치</li>
- *   <li><b>B 압축 폭탄</b> — 해제 상한을 넘는 공백 폭탄 → 413(끝까지 풀지 않는다)</li>
- *   <li><b>C 연속 부하</b> — sizeMb × rounds → 전 회차 200 · GC 뒤 힙이 시작 수준으로</li>
- *   <li><b>헤더 ①</b> 강제 중단 · 같은 런으로 재전송 → 마감(중복 아님) · <b>②</b> 청크 유실 → INGEST-GAP ·
- *       <b>③</b> 중복 청크 → 200 duplicate · <b>④</b> 헤더 누락 · 레코드 수 불일치 → 400</li>
- * </ul>
- * <p>시험 런 ID 는 {@code yyyyMMddTST-ZSIM-HHmmss} — 시뮬레이터 초기화가 TST 로 함께 지운다. dev · local 전용.</p>
- */
+/** 에이전트 커넥터 전송 시뮬레이션 — 에이전트 커넥터 시뮬레이터 '대용량 gzip 연동 시험'(표준 양식 · A/B/C · 수신 헤더 시나리오)을 비정형 수집기에 그대로 옮겼다(2026-10-05 지시). */
 @Log4j2
 @Service
 @Profile({"dev", "local"})
@@ -168,11 +153,7 @@ public class TransferSimService {
     //  A / B / C — 비동기(화면은 상태를 폴링한다)
     // ══════════════════════════════════════════════════════════════════════
 
-    /**
-     * 부하 시험을 시작한다 — 이미 돌고 있으면 예외.
-     *
-     * @param scenario A · B · C · ALL
-     */
+    /** 부하 시험을 시작한다 — 이미 돌고 있으면 예외. */
     public Map<String, Object> startLoad(String scenario, int sizeMb, int rounds, int bombMb) {
         if (!running.compareAndSet(false, true)) {
             throw new IllegalStateException("이미 다른 시험이 진행 중입니다 — 끝난 뒤에 다시 실행하세요");

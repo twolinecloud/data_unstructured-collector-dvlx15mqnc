@@ -15,25 +15,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 
-/**
- * 파일 확보 — <b>보라미 동기화 폴더 방식</b>({@code voice.acquire.mode=SYNCED} · 2026-11-26 회의 D2 · D3 · 계획서 2-3).
- * 보라미 배치가 전용 폴더({@code receive-meet} · {@code receive-photo})에 미리 넣어 준 파일을 <b>읽기만</b> 한다.
- *
- * <ol>
- *   <li><b>배치 앞 대조</b>({@link #prepare}) — 받을 건 전부를 폴더 목록과 한 번에 맞춘다({@link PollingArrivalReconciler}).
- *       건마다 폴더를 보지 않는다</li>
- *   <li><b>건마다</b>({@link #acquireMeet} · {@link #acquirePhoto}) — 대조 결과에서 파일을 집고 크기를 한 번 더 본다.
- *       대조 뒤 크기가 바뀌었으면 보라미가 덮어쓰는 중이라 받지 않는다. 대조 목록에 없던 건(대조 뒤 재처리 보존물이 사라진 경우 등)은
- *       그 자리에서 한 번만 본다</li>
- * </ol>
- *
- * <p><b>옮기거나 고치지 않는다</b> — 복호화 산출물은 작업 폴더에 따로 생긴다. 받은 파일은 원본이라 건마다 지우지 않는다
- * ({@link #ownsReceivedFile()} = false). 배치 끝 정리({@link #cleanUp} · {@link InboundCleaner})가 끝난 건만 DOC_ID 로 지우고
- * 오래 남은 파일을 보관 기간대로 청소한다. 브로커 방식의 요청 전 잔재 삭제({@code clearStale})는 이 길에 없다 — 그 파일이 보라미가
- * 넣어 준 원본이라 지우면 다시 받을 길이 없다.</p>
- *
- * <p>빈은 {@code InboundConfig} 가 만든다(확보 방식을 고르는 곳이 한 군데여야 한다).</p>
- */
+/** 파일 확보 — 보라미 동기화 폴더 방식({@code voice.acquire.mode=SYNCED} · 2026-11-26 회의 D2 · D3 · 계획서 2-3). */
 @Log4j2
 public class SyncedFolderAcquirer implements SourceFileAcquirer {
 
@@ -150,10 +132,7 @@ public class SyncedFolderAcquirer implements SourceFileAcquirer {
         }
     }
 
-    /**
-     * 대조 결과에서 이 건의 파일을 집는다 — 실패 사유는 그대로 던지고(T4 사유), 도착한 파일은 크기를 한 번 더 본다.
-     * 대조 목록에 없던 건은 지금 한 번만 본다(기다리지 않는다).
-     */
+    /** 대조 결과에서 이 건의 파일을 집는다 — 실패 사유는 그대로 던지고(T4 사유), 도착한 파일은 크기를 한 번 더 본다. */
     Reconciled.Arrival take(InboundKey key, Reconciled reconciled, BooleanSupplier canceled) {
         VoiceProperties.InboundNaming naming = props.inbound().naming();
         Reconciled r = reconciled;

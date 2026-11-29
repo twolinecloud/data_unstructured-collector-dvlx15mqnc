@@ -31,24 +31,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * <b>개발계 E2E 데이터 주입</b> — 버튼 하나로 '어제(FAIL) → 오늘 오전(WAIT) → 방금(PARTIAL)' 같은 배치 묶음을 만든다(2026-10-16).
- *
- * <p>로그(T1 · T2 · T4)를 DB 에 직접 꽂지 않는다. <b>더미 원본을 좁은 구간에 만들고 그 구간만 실제 배치로 돌려</b> 진짜 이력 · 커넥터 보류 장부 ·
- * 재처리 보존물이 생기게 한다 — WAIT 은 커넥터 장부에 있어야 재처리 체인이 그 보류분을 보낼 수 있고, FAIL 은 원본과 복호화 오디오가 있어야
- * 다시 돈다. 배치는 요청 순서대로 돌아 실행 시각이 그 순서다(재처리 체인 = 오래된 순). 이력 화면 맨 위에 그 순서 그대로 뜬다.</p>
- *
- * <ul>
- *   <li>상태별 더미(접견 · DMY): FAIL = 2건 모두 전송 실패 표식 · WAIT = 정상 2건(전송 방식 수동이면 커넥터가 보류) ·
- *       PARTIAL = 3건 중 1건 분석 실패 표식(나머지 2건 보류)</li>
- *   <li>구간: 첫 배치 '어제'(지금-1일 · 10분) · 가운데 '오늘 오전'(10:00 부터 20분 간격 · 10분) · 마지막 '방금'(지금-11분 ~ 지금-1분).
- *       구간 안에 아직 처리 안 된 다른 건이 있으면 15분씩 앞으로 비켜 잡는다(그 배치가 남의 건을 집지 않게)</li>
- *   <li>정리(기본): 이전 E2E 묶음 + <b>재처리로 풀 수 없는 옛 더미 실패 배치</b>(음성: 실패 건 원본이 수집 구간에 하나도 없음 ·
- *       이미지: 실패 건이 DMYIMG 이고 날짜가 더미 보존 기간보다 오래됨) + 요청의 {@code extraExecIds} 를 지운다. 커넥터 장부에 남은 건
- *       먼저 보내 마감한다(장부가 가리키는 이력이 사라지지 않게). 실제 삭제는 로그 컬렉터가 안전 조건(비정형 · 실행 중 아님 · T4 전부 더미 키)을
- *       SQL 안에서 다시 건다</li>
- * </ul>
- */
+/** 개발계 E2E 데이터 주입 — 버튼 하나로 '어제(FAIL) → 오늘 오전(WAIT) → 방금(PARTIAL)' 같은 배치 묶음을 만든다(2026-10-16). */
 @Log4j2
 @Service
 @RequiredArgsConstructor
@@ -188,12 +171,7 @@ public class E2eDummyService {
         return out;
     }
 
-    /**
-     * 재처리로 풀 수 없는 비정형 더미 실패 배치 — 미완료(FAIL · PARTIAL · CANCELED) 중 실패 건이 있고 전부 더미 키인데,
-     * 음성은 실패 건 원본이 수집 구간에 하나도 없고, 이미지는 실패 건(DMYIMG) 날짜가 더미 보존 기간보다 오래된 것.
-     *
-     * @return 실행 ID → 판정 사유
-     */
+    /** 재처리로 풀 수 없는 비정형 더미 실패 배치. */
     Map<String, String> findUnresolvable() {
         Map<String, String> out = new LinkedHashMap<>();
         JsonNode rows = logCollector.listBatches("UNSTRUCTURED", "FAIL,PARTIAL,CANCELED", 200);

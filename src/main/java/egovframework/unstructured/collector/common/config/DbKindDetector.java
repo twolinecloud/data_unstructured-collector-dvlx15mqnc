@@ -12,14 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * 지금 조회 모드가 가리키는 DB 가 무엇인지 — H2(로컬 Mock 보라미) / PostgreSQL(개발계 borami-db) / Oracle(운영 보라미).
- *
- * <p>같은 코드가 세 DB 를 상대한다. 스키마를 붙일지(H2 는 평평), 누락 테이블을 만들어도 되는지
- * (개발계 PostgreSQL 만), 시딩을 어디에 하는지가 전부 여기에 달려 있어 한곳에서 판정한다.
- * 종류는 <b>커넥션을 열지 않고</b> 라우터의 현재 대상과 설정 URL 로 정한다 — 개발계 DB 가 닿지 않아도
- * 화면은 "지금 개발계 DB 를 보고 있다(연결 안 됨)" 를 보여줘야 한다. 실제 연결 여부는 {@link #probe()} 로 따로 본다.</p>
- */
+/** 지금 조회 모드가 가리키는 DB 가 무엇인지 — H2(로컬 Mock 보라미) / PostgreSQL(개발계 borami-db) / Oracle(운영 보라미). */
 @Log4j2
 @Component
 public class DbKindDetector {
@@ -105,10 +98,7 @@ public class DbKindDetector {
         };
     }
 
-    /**
-     * 현재 대상에 실제로 붙어 본다 — 시뮬레이터 [DB 연결 확인] 과 드롭다운 전환 직후.
-     * 붙지 못하면 사유를 싣는다(포트포워딩 없음·계정 오류 등). 결과는 대상별로 기억해 상태 조회에 싣는다.
-     */
+    /** 현재 대상에 실제로 붙어 본다 — 시뮬레이터 [DB 연결 확인] 과 드롭다운 전환 직후. */
     public Map<String, Object> probe() {
         Map<String, Object> out = new LinkedHashMap<>();
         DbTarget t = target();

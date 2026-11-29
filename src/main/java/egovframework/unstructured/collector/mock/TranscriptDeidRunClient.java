@@ -29,20 +29,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * 전사문 비식별 — 에이전트 커넥터 {@code POST /api/v1/deid/run}(챗봇 질문과 같은 운영 비식별 경로)을 부른다. 시뮬레이터 11번 탭 전용.
- *
- * <p><b>STT 원천 규격으로 보낸다</b> — 본문 {@code {"sttSessionId":…, "STT_VISIT":{"TRANSCRIPT_TEXT":…}}} 은 커넥터 매핑 룰
- * 11번(스마트접견 STT · AI-R)이 가리는 자리다. 출처 · 문서키는 쿼리로 못 박는다({@code srcSysCd=STT} · {@code docId=STT_SESSION:…}).</p>
- *
- * <p><b>적재하지 않는다</b>({@code persist=false} · {@code includeMapping=false}) — 커넥터는 사전을 읽기만 하고 아무것도 쓰지 않는다.
- * 그래도 응답의 {@code items[].reidMapping} 에는 토큰 ↔ 원문이 실려 온다. 그래서 가린 글 · 상태 · 개수만 꺼내고 나머지는 버린다.
- * 비식별이 실패한 건의 {@code deidentedDataset} 은 원문 그대로라 읽지 않는다. 글 · 응답 본문은 로그에 남기지 않는다.</p>
- *
- * <p>상태 — 200 + {@code success:true} 만 성공이다. 504 {@code DEID_TIMEOUT}(커넥터의 AI-R 대기 한도 초과)과 500 {@code success:false}
- * 는 사유를 붙여 {@link DeidRunException} 으로 올린다. 전송 모드가 MOCK 이면 커넥터를 부르지 않고 여기서 전화 · 주민번호 · 이메일만
- * 토큰으로 바꾼다(이름은 못 찾는다).</p>
- */
+/** 전사문 비식별 — 에이전트 커넥터 {@code POST /api/v1/deid/run}(챗봇 질문과 같은 운영 비식별 경로)을 부른다. */
 @Log4j2
 @Component
 @Profile({"dev", "local"})
@@ -59,20 +46,21 @@ public class TranscriptDeidRunClient {
             Map.entry("PHONE", Pattern.compile("01[016789]-?\\d{3,4}-?\\d{4}")),
             Map.entry("EMAIL", Pattern.compile("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")));
 
-    /**
-     * 비식별 결과 — 가린 글과 개수. 원문 · 사전은 들지 않는다.
-     *
-     * @param mode            REST(커넥터) · MOCK(수집기 내장)
-     * @param tokens          토큰 자리 수(같은 토큰이 두 번이면 2)
-     * @param uniqueTokens    서로 다른 토큰 수
-     * @param tokenTypes      유형별 서로 다른 토큰 수(NAME → 2)
-     * @param masks           별표 마스킹 자리 수
-     * @param piiItemCnt      커넥터가 처리한 필드 수(전사문 하나면 1). MOCK 은 null
-     * @param connectorExecId 커넥터 응답의 execId — 보낸 것이 없으면 커넥터가 만든 로컬 번호
-     */
-    public record Result(String mode, String endpoint, int httpStatus, long elapsedMs, String text, int inputChars,
-                         int tokens, int uniqueTokens, Map<String, Integer> tokenTypes, int masks, Integer piiItemCnt,
-                         String connectorExecId) {
+    /** 비식별 결과 — 가린 글과 개수. */
+    public record Result(
+            String mode,                      // REST(커넥터) · MOCK(수집기 내장)
+            String endpoint,
+            int httpStatus,
+            long elapsedMs,
+            String text,
+            int inputChars,
+            int tokens,                       // 토큰 자리 수(같은 토큰이 두 번이면 2)
+            int uniqueTokens,                 // 서로 다른 토큰 수
+            Map<String, Integer> tokenTypes,  // 유형별 서로 다른 토큰 수(NAME → 2)
+            int masks,                        // 별표 마스킹 자리 수
+            Integer piiItemCnt,               // 커넥터가 처리한 필드 수(전사문 하나면 1)
+            String connectorExecId            // 커넥터 응답의 execId — 보낸 것이 없으면 커넥터가 만든 로컬 번호
+    ) {
     }
 
     /** 비식별 실패 — 메시지에 전사 내용 · 응답 본문을 싣지 않는다. */
@@ -146,13 +134,7 @@ public class TranscriptDeidRunClient {
         return m;
     }
 
-    /**
-     * 전사문 하나를 비식별한다.
-     *
-     * @param execId    REAL 실행이면 T1 실행 ID(커넥터 로그 추적용) — SIM 이면 null(커넥터가 로컬 번호를 만든다)
-     * @param sessionId 문서키 재료 — {@code STT_SESSION:{sessionId}}. 실행마다 새 값이라 저장된 사전이 없다
-     * @throws DeidRunException 주소 없음 · 연결 · 타임아웃 · 504 · 500 · 결과 글 없음
-     */
+    /** 전사문 하나를 비식별한다. */
     public Result deidentify(String execId, String sessionId, String text) {
         String body = text == null ? "" : text;
         if ("MOCK".equals(mode())) {

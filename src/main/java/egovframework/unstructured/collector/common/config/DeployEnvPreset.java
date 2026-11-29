@@ -12,24 +12,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/**
- * 배포 환경 자동 감지 — <b>OS 와 active profile 로 ROOT_DIR · 브로커 URL · 로그 컬렉터 URL 기본값을 정한다.</b>
- *
- * <pre>
- *                     Windows / 로컬(local 프로파일)          Linux / 배포(K8s)
- *   ROOT_DIR           C:/k8s/unstructured_collector                 /k8s/unstructured_collector
- *   XVARM 브로커       http://localhost:8082                  http://borami-xvarm-broker-1joiuorqhl:8080
- *   로그 컬렉터        http://localhost:8090/logc             http://log-collector-a2z96kgyrm:8080/logc
- * </pre>
- *
- * <p><b>설정이 비어 있을 때만</b> 이 값을 쓴다. 환경변수(ConfigMap)로 {@code VOICE_BASE_DIR} ·
- * {@code VOICE_BROKER_BASE_URL} · {@code LOG_COLLECTOR_BASE_URL} 을 주면 그것이 이긴다.
- * 시뮬레이터는 {@code GET /api/v1/voice/config} 로 이 값을 받아 화면(경로 input · 브로커 라디오 · 로그 컬렉터 카드)을
- * 환경에 맞게 자동으로 맞춘다.</p>
- *
- * <p>ROOT_DIR 은 <b>OS</b> 로, URL 은 <b>환경 종류</b>(LOCAL/K8S)로 정한다 — Linux 노트북에서 local 프로파일로 띄우면
- * 경로는 {@code /k8s/unstructured_collector}, 브로커·컬렉터는 localhost 다.</p>
- */
+/** 배포 환경 자동 감지 — OS 와 active profile 로 ROOT_DIR · 브로커 URL · 로그 컬렉터 URL 기본값을 정한다. */
 @Log4j2
 @Component
 public class DeployEnvPreset {

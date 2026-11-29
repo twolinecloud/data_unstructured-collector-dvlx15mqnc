@@ -18,21 +18,7 @@ import org.springframework.web.client.RestTemplate;
 import java.util.List;
 import java.util.Map;
 
-/**
- * XVARM 브로커 REST 호출 — <b>운영 경로</b>.
- *
- * <p><b>API 규격은 우리 측 제안이다</b>(계획서 6.2). XVARM 의 실제 호출 인터페이스가
- * 확정되면(Q3) 브로커와 함께 맞춰야 한다. 그래도 배치·하류는 손대지 않는다.</p>
- *
- * <pre>
- *   POST /api/v1/xvarm/extract           → 202 {requestId, status, expectedPath}
- *   GET  /api/v1/xvarm/extract/{id}      → 200 {status: DONE|RUNNING|FAILED, filePath, fileSize}
- * </pre>
- *
- * <p><b>멱등</b>: {@code requestId} 를 우리가 만들어 보낸다({@code VOC-{execId}-{대상키}}). 같은 값으로
- * 재요청하면 브로커가 중복 추출하지 않고 기존 상태를 돌려준다. 키에 EXEC_ID 가 들어 있어 <b>재처리 배치는
- * 새로 추출받고</b>, 한 배치 안에서는 멱등 표식이 같은 대상을 두 번 요청하지 않게 막는다.</p>
- */
+/** XVARM 브로커 REST 호출 — 운영 경로. */
 @Log4j2
 @Component
 @RequiredArgsConstructor
@@ -43,16 +29,7 @@ public class RestXvarmBrokerClient implements XvarmBrokerClient {
     private final RestTemplate voiceRestTemplate;
     private final egovframework.unstructured.collector.common.sync.EsbFileNamingPolicy namingPolicy;
 
-    /**
-     * 브로커에 붙어 상태를 물어본다 — <b>진단 전용</b>. 배치 경로에서는 쓰지 않는다.
-     *
-     * <p>여기서 확인하려는 것은 연결 여부보다 <b>출력 디렉터리가 우리 수신 폴더와 같은가</b>다.
-     * 두 경로가 어긋나면 브로커는 "추출 완료"를 돌려주는데 우리는 빈 폴더를 보며 수신 대기
-     * 타임아웃이 난다. 그 실패에는 원인을 알려 주는 신호가 전혀 없어서, 배치를 돌리기 전에
-     * 눈으로 대조할 수단이 필요하다.</p>
-     *
-     * @return 브로커가 돌려준 상태. 붙지 못하면 {@code error} 가 채워진다
-     */
+    /** 브로커에 붙어 상태를 물어본다 — 진단 전용. */
     public Map<String, Object> probe() {
         Map<String, Object> out = new java.util.LinkedHashMap<>();
         String base = baseUrl();
@@ -86,9 +63,7 @@ public class RestXvarmBrokerClient implements XvarmBrokerClient {
         // 배치마다 다른 키 — 재처리 배치가 브로커의 멱등 캐시("이미 DONE")에 걸리지 않게 한다.
         String requestId = XvarmBrokerClient.requestIdOf(target, execId);
 
-        // 원하는 파일명을 함께 보낸다. ESB 가 업무 파일명을 그대로 옮기는 규약(ORIGINAL)일 때
-        // 수신 측에서 바로 찾을 수 있다. 브로커가 다른 이름으로 만들면 응답의 filePath 가
-        // 기준이 되므로, 이건 요청일 뿐 강제는 아니다.
+        // 원하는 파일명을 함께 보낸다.
         String wantName = namingPolicy.expectedFileName(target, props.sync().namingPolicy());
 
         JsonNode accepted = post(base + "/api/v1/xvarm/extract", Map.of(
@@ -142,10 +117,7 @@ public class RestXvarmBrokerClient implements XvarmBrokerClient {
         return "REST";
     }
 
-    /**
-     * 지금 쓸 브로커 주소. <b>설정이 아니라 런타임 상태에서 읽는다</b> —
-     * 시뮬레이터에서 주소를 바꾸면 재기동 없이 바로 반영되어야 하기 때문이다.
-     */
+    /** 지금 쓸 브로커 주소. 설정이 아니라 런타임 상태에서 읽는다 — 시뮬레이터에서 주소를 바꾸면 재기동 없이 바로 반영되어야 하기 때문이다. */
     private String baseUrl() {
         return modeState.brokerBaseUrl();
     }
@@ -178,9 +150,7 @@ public class RestXvarmBrokerClient implements XvarmBrokerClient {
                     voiceRestTemplate.exchange(url, method, new HttpEntity<>(body, headers), JsonNode.class);
             return res.getBody();
         } catch (ResourceAccessException e) {
-            // 붙지 못한 것 — 스프링 기본 메시지는 'I/O error on POST request for "…": null' 이라
-            // 무엇이 잘못됐는지 말해 주지 않는다. 접견 배치가 전건 실패하면 이 한 줄이 T4 에 그대로
-            // 남으므로, 읽는 사람이 다음에 무엇을 볼지 알 수 있게 바꿔 적는다.
+            // 붙지 못한 것 — 스프링 기본 메시지는 'I/O error on POST request for "…": null' 이라 무엇이 잘못됐는지 말해 주지 않는다.
             throw new IllegalStateException(unreachableMessage(url, e), e);
         }
     }

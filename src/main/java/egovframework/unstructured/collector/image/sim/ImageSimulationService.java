@@ -31,26 +31,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 
-/**
- * 수용자 이미지 <b>시뮬레이션 데이터</b> — 보라미 3테이블 행 + XVARM 원본 스토리지의 더미 사진(기본 평문).
- *
- * <p>개발계 보라미 DB 에는 사진 원장({@code ir.tb_irim_bsif_ds})은 있지만 공통파일기본이 비어 있어 FILEKEY 까지
- * 이어지지 않는다(2026-09-29 확인 — 사진 있는 수용자 972명 중 공통파일 매칭 0). 그래서 음성과 같은 방식으로
- * {@code SIMIMG} 접두의 데이터를 만든다. 실제 수용자 행은 건드리지 않는다.</p>
- *
- * <p><b>남겨 둔다</b> — 6번 탭의 재실행(멱등성) 검증이 같은 SIM 을 다시 처리해야 하므로, 검증이 끝나도 지우지 않는다.
- * [초기화 후 신규 실행] 이 먼저 지우고 새로 만들며, [SIM 데이터 정리] 가 {@link #clean()} 을 부른다.
- * 남아 있는 동안에도 실제 수집 배치는 SIM 행을 집어가지 않는다(조회가 접두로 뺀다).</p>
- *
- * <p>수용자마다 세 행을 만든다 — 사진 2장(순번 1 · 2)과 사진이 아닌 이미지 1장(구분 '2', 순번 3).
- * 파이프라인은 <b>순번 2</b>를 골라야 한다(구분이 '1' 인 것 중 최대). 순번 3 을 고르면 구분 필터가, 1 을 고르면
- * 최신 선택이 틀린 것이다 — 검증이 매핑된 순번으로 이것을 본다.</p>
- *
- * <p>더미 사진은 <b>평문</b>이다(사진 평문 정책 {@code image.decrypt=SKIP} · 메타 'N' · 이름 {@code .jpg}). 예전 동작
- * ({@code image.decrypt=ENC_YN})에 복호화가 REAL 일 때만 접견과 같은 RVS 키로 실제로 암호화해 둔다. 원문 해시를 기억해
- * 두었다가 저장된 사진과 비교한다 — 받은 그대로(또는 정확히 복호화해) 저장했는지의 근거다. 더미 원문은 교정번호로
- * 정해지므로(같은 교정번호 → 같은 그림) 수집기가 다시 떠 해시를 잊었어도 다시 만들어 비교한다.</p>
- */
+/** 수용자 이미지 시뮬레이션 데이터 — 보라미 3테이블 행 + XVARM 원본 스토리지의 더미 사진(기본 평문). */
 @Log4j2
 @Service
 @RequiredArgsConstructor
@@ -93,11 +74,7 @@ public class ImageSimulationService {
         return Path.of(dirs.xvarmOriginal(), "image");
     }
 
-    /**
-     * 만든다 — 기존 SIM 이미지 데이터를 먼저 지운다. DB 는 한 트랜잭션, 파일은 커밋 뒤에.
-     *
-     * @param count 수용자 수(1~{@value #MAX})
-     */
+    /** 만든다 — 기존 SIM 이미지 데이터를 먼저 지운다. */
     public Map<String, Object> seed(int count) {
         if (count < 1 || count > MAX) {
             throw new IllegalArgumentException("수용자 이미지 시뮬레이션은 1~" + MAX + "명입니다: " + count);
@@ -106,8 +83,7 @@ public class ImageSimulationService {
         String ensured = voiceSim.ensureXvarmMockTables();   // 개발계 MOCK_DEV — 공통파일기본·XVARM 테이블이 없으면 만든다
         Timestamp now = Timestamp.valueOf(LocalDateTime.now().withNano(0));
         Path dir = originalDir();
-        // 사진 평문 정책(image.decrypt=SKIP · 기본)이면 평문 · 메타 'N' · 이름 .jpg. 예전 동작(ENC_YN)에 복호화 REAL 일 때만
-        //   접견과 같은 키로 암호화한다 — 키를 못 읽으면 평문으로 두고 메타도 'N' 으로 맞춘다
+        // 사진 평문 정책(image.decrypt=SKIP · 기본)이면 평문 · 메타 'N' · 이름 .jpg.
         MediaDecryptor enc = store.photosEncrypted() ? encryptor() : null;
 
         List<Object[]> images = new ArrayList<>();
@@ -209,10 +185,7 @@ public class ImageSimulationService {
         return m;
     }
 
-    /**
-     * 남아 있는 SIM 수용자 — 보라미 사진 원장({@code TB_IRIM_BSIF_DS})의 SIM 교정번호. 재실행 대상이다.
-     * 테이블이 아직 없으면(개발계 MOCK_DEV 첫 실행) 빈 목록.
-     */
+    /** 남아 있는 SIM 수용자 — 보라미 사진 원장({@code TB_IRIM_BSIF_DS})의 SIM 교정번호. */
     public List<String> seededCorrNos() {
         try {
             return jdbc.queryForList("SELECT DISTINCT CORR_NO FROM " + tables.irimBsifDs() + " WHERE CORR_NO LIKE ? ORDER BY CORR_NO",

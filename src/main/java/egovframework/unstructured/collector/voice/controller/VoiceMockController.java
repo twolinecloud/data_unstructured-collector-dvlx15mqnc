@@ -39,17 +39,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
-/**
- * 시뮬레이터·시연 보조 API — <b>운영에서는 차단한다</b>.
- *
- * <p>{@code /api/v1/mock/**} 는 개발 · 로컬이 아닌 프로필에서
- * {@link egovframework.unstructured.collector.common.config.MockApiBlockFilter} 가 404 로 막는다.
- * 인그레스 설정에 기대지 않는다.</p>
- *
- * <p>여기 있는 것은 <b>파괴적 초기화</b>다. 멱등 표식과 수신 디렉터리의 파일을 지운다.
- * Mock 모드에서만 의미가 있으므로, 실물 모드에서는 호출해도 실제 데이터를 건드리지 않도록
- * 삭제 범위를 <b>우리가 만든 작업 디렉터리 안</b>으로 한정했다.</p>
- */
+/** 시뮬레이터·시연 보조 API — 운영에서는 차단한다. */
 @Tag(name = "9. 시뮬레이터 (Mock 전용)",
         description = "시연 반복을 위한 초기화·미리보기. 운영에서는 /api/v1/mock/** 를 차단한다")
 @Log4j2
@@ -66,10 +56,7 @@ public class VoiceMockController {
     private final FaultInjector faultInjector;
     private final VoiceDirState dirs;
     private final egovframework.unstructured.collector.common.transfer.AgentConnectorClient connector;
-    /**
-     * 수용자 이미지 SIM 정리 — [시뮬레이션 데이터 초기화] 가 6번 탭 [SIM 데이터 정리] 와 같은 API 를 부른다.
-     * 늦게 꺼낸다: 이미지 검증 → 음성 성능 시험 → 이 컨트롤러로 이어지는 순환을 끊는다.
-     */
+    /** 수용자 이미지 SIM 정리 — [시뮬레이션 데이터 초기화] 가 6번 탭 [SIM 데이터 정리] 와 같은 API 를 부른다. */
     private final org.springframework.beans.factory.ObjectProvider<egovframework.unstructured.collector.image.perf.ImagePerfService> imagePerf;
     private final egovframework.unstructured.collector.voice.source.SimulationDataService sim;
     private final egovframework.unstructured.collector.common.config.DbKindDetector dbKind;
@@ -541,13 +528,7 @@ public class VoiceMockController {
         return faultInjector.snapshot();
     }
 
-    /**
-     * 잘못된 입력은 <b>400</b> 으로 돌려준다.
-     *
-     * <p>모드 이름·값, Mock 건수, 장애 확률은 전부 호출자가 준 값이다. 그대로 두면
-     * {@code IllegalArgumentException} 이 500(서버 오류)으로 나가 "우리 서버가 고장났다"는
-     * 잘못된 신호를 준다. 무엇이 잘못됐고 무엇이 허용되는지도 메시지에 이미 담겨 있다.</p>
-     */
+    /** 잘못된 입력은 400 으로 돌려준다. */
     @ExceptionHandler(IllegalArgumentException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     public Map<String, Object> handleBadRequest(IllegalArgumentException e) {
@@ -558,18 +539,8 @@ public class VoiceMockController {
         return out;
     }
 
-    /**
-     * 설정이 실제 환경과 맞지 않아 생긴 실패는 <b>사유를 그대로 보여 준다</b>.
-     *
-     * <p>기본 처리에 맡기면 화면에 "Internal Server Error" 만 남아, 스키마 설정이 틀린 것인지
-     * 테이블이 없는 것인지 로그를 뒤져야 알 수 있다. 시연 중에는 그럴 여유가 없다.</p>
-     */
-    /**
-     * DB 에 붙지 못했거나 SQL 이 실패한 경우 — <b>어느 DB 였고 왜 실패했는지</b>를 그대로 보여 준다.
-     *
-     * <p>개발계 DB 모드에서 포트포워딩이 없으면 "Connection refused" 가 나는데, 기본 처리에 맡기면
-     * "Internal Server Error" 만 남아 H2 를 본 것인지 개발계를 본 것인지조차 알 수 없다.</p>
-     */
+    /** 설정이 실제 환경과 맞지 않아 생긴 실패는 사유를 그대로 보여 준다. */
+    /** DB 에 붙지 못했거나 SQL 이 실패한 경우 — 어느 DB 였고 왜 실패했는지를 그대로 보여 준다. */
     @ExceptionHandler({org.springframework.dao.DataAccessException.class,
             org.springframework.transaction.TransactionException.class})
     @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
@@ -625,14 +596,7 @@ public class VoiceMockController {
         return all;
     }
 
-    /**
-     * 수신·작업 폴더 · 멱등 표식 · 재처리 보존물을 비우고 <b>지우지 못한 것까지</b> 결과에 담는다 — {@code stuckFiles} 가 비어 있지 않으면 초기화가 끝난 것이 아니다.
-     *
-     * <p><b>대시보드 더미(DMY)의 것은 남긴다</b> — 실제 배치가 처리한 건의 멱등 표식을 지우면 다음 실제 배치가 같은 건을 다시
-     * 처리해 전송 · 로그 이력이 중복된다. 이름 조건과 정리 본체는 {@link egovframework.unstructured.collector.mock.LocalArtifacts}.</p>
-     *
-     * <p>성능 테스트가 매 회차 준비 단계에서도 부른다({@code PerfRunService}).</p>
-     */
+    /** 수신·작업 폴더 · 멱등 표식 · 재처리 보존물을 비우고 지우지 못한 것까지 결과에 담는다 — {@code stuckFiles} 가 비어 있지 않으면 초기화가 끝난 것이 아니다. */
     public Map<String, Object> clearLocalFiles() {
         return localArtifacts.clearExceptDashboard();
     }

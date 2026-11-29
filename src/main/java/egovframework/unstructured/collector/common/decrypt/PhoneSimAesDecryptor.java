@@ -13,24 +13,7 @@ import org.springframework.util.StringUtils;
 
 import java.nio.file.Path;
 
-/**
- * 전화 녹취 복호화 — <b>시뮬레이션 전용</b>. 실제 ARIA 사양이 아니다.
- *
- * <p><b>이것이 무엇이 아닌지부터</b>: 전화 녹취의 실제 복호화 사양은 아직 확정되지 않았다
- * (알고리즘 ARIA-128/AES-256 · 키 파생 · 모드/IV — 계획서 11장 Q13). 그 경로는
- * {@link PhoneAriaDecryptor} 가 그대로 막고 있다. 이 클래스는 <b>우리 Mock 제공자가 만든
- * 더미 파일</b>만 푼다.</p>
- *
- * <p><b>왜 필요한가</b>: 전화 메타는 {@code CMMN_FILE_ENC_YN='Y'} 로 seed 되는데
- * {@link egovframework.unstructured.collector.common.sync.MockPhoneFileProvider} 는 평문 WAV 를 떨궜다.
- * 그래서 복호화를 REAL 로 올리는 순간 전화 건이 전부 "사양 미확정" 으로 실패해,
- * 로컬에서 수집 → 복호화 → STT 전 구간을 REAL 로 돌려 볼 수가 없었다.
- * 이제 Mock 제공자가 접견과 같은 AES/CBC 로 암호화하고, 여기서 같은 키로 푼다.</p>
- *
- * <p><b>운영으로 새지 않는 이유</b>: {@code phone.mode == MOCK} 일 때만 걸린다.
- * 실물 연계({@code ESB})에서는 {@code supports()} 가 거짓이라 {@link PhoneAriaDecryptor} 로
- * 넘어가고, 거기서 사양이 없다고 분명히 말한다.</p>
- */
+/** 전화 녹취 복호화 — 시뮬레이션 전용. */
 @Log4j2
 @Component
 @Order(10)          // ARIA 스텁(20)보다 먼저 본다 — Mock 데이터는 여기서 걸러야 한다

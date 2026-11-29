@@ -20,11 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.time.LocalDate;
 import java.util.Map;
 
-/**
- * 대시보드 더미 일 단위 자동 생성 스케줄러 — 상태 · ON/OFF · 즉시 실행 · N일 경과 시뮬레이션.
- *
- * <p>dev/local 프로필에서만 빈이 생긴다(운영 404). 공개 프록시에서는 {@code /api/v1/mock/**} 를 막는다.</p>
- */
+/** 대시보드 더미 일 단위 자동 생성 스케줄러 — 상태 · ON/OFF · 즉시 실행 · N일 경과 시뮬레이션. */
 @Tag(name = "9. 시뮬레이터 (Mock 전용)",
         description = "시연 반복을 위한 초기화·미리보기. 운영에서는 /api/v1/mock/** 를 차단한다")
 @Log4j2

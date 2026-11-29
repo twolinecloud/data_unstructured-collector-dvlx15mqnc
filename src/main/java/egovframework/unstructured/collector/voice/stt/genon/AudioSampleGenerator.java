@@ -15,17 +15,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * 제논 STT 시험 샘플 — 정상 · 경계 · 미지원을 <b>실제 파일</b>로 만든다(시뮬레이터 11번 탭 · 테스트).
- *
- * <p><b>인코더 없이 만든다</b> — 파드에 ffmpeg 가 없다. WAV 는 PCM 을 그대로 쓰고, MP3 · M4A 는 <b>무음 프레임</b>을
- * 손으로 짠다(MP3 = MPEG-1 Layer III · 48kHz · 32kbps · 모노 빈 프레임, M4A = AAC-LC · 16kHz · 모노 무음 프레임을
- * moov 가 앞에 오는 MP4 상자에 담음). 무음이라 제논은 빈 전사({@code text ""})를 돌려준다 — 포맷을 받는지만 보는
- * 샘플이다. 말소리 확인은 한국어 합성 낭독 22초(레포 고정 자산 · 사람 목소리 아님)로 한다.</p>
- *
- * <p>경계 샘플은 <b>한 가지만 넘게</b> 만든다 — 20MB 초과는 길이가 약 112초라 길이 한도를 통과하고, 600초 초과는
- * 18.6MiB 라 크기 한도를 통과한다. 둘을 섞으면 어느 검사가 막았는지 가릴 수 없다.</p>
- */
+/** 제논 STT 시험 샘플 — 정상 · 경계 · 미지원을 실제 파일로 만든다(시뮬레이터 11번 탭 · 테스트). */
 public final class AudioSampleGenerator {
 
     /** 샘플 종류 — 파일 이름은 고정이다(화면이 이름으로 고른다). */
@@ -94,11 +84,7 @@ public final class AudioSampleGenerator {
         return out;
     }
 
-    /**
-     * 하나를 만든다 — 임시 이름으로 다 쓴 뒤 옮긴다(쓰는 도중의 파일을 화면이 집어 가지 않게).
-     *
-     * @return 만든 파일
-     */
+    /** 하나를 만든다 — 임시 이름으로 다 쓴 뒤 옮긴다(쓰는 도중의 파일을 화면이 집어 가지 않게). */
     public static Path write(Kind kind, Path dir) throws IOException {
         Files.createDirectories(dir);
         Path out = dir.resolve(kind.fileName());
@@ -146,12 +132,7 @@ public final class AudioSampleGenerator {
         return bb.array();
     }
 
-    /**
-     * 무음 WAV 를 흘려 쓴다 — 20MB 를 메모리에 올리지 않는다. 0 을 직접 쓴다
-     * ({@code setLength} 로 늘린 부분은 내용이 정의되지 않는다).
-     *
-     * @param dataLen data 청크 바이트 수(채널 × 2 의 배수)
-     */
+    /** 무음 WAV 를 흘려 쓴다 — 20MB 를 메모리에 올리지 않는다. */
     public static void writeSilentWav(Path out, int rate, int channels, long dataLen) throws IOException {
         ByteBuffer h = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN);
         wavHeader(h, rate, channels, dataLen);
@@ -173,11 +154,7 @@ public final class AudioSampleGenerator {
 
     // ------------------------------------------------------------------ MP3
 
-    /**
-     * 무음 MP3 — MPEG-1 Layer III · 48kHz · 32kbps · 모노 · CRC 없음. 프레임 하나가 96 바이트 · 1152 표본(24ms)이다.
-     * 헤더 뒤가 전부 0 이라 사이드 정보의 part2_3_length 가 0 — 디코더가 무음으로 푼다. 고정 비트레이트라
-     * 길이는 (바이트 × 8 ÷ 32000)초다.
-     */
+    /** 무음 MP3 — MPEG-1 Layer III · 48kHz · 32kbps · 모노 · CRC 없음. */
     public static byte[] silentMp3(double seconds) {
         int frames = (int) Math.ceil(seconds * 48_000 / 1152d);
         byte[] out = new byte[frames * 96];
@@ -193,10 +170,7 @@ public final class AudioSampleGenerator {
 
     // ------------------------------------------------------------------ M4A
 
-    /**
-     * 무음 M4A — ftyp(M4A) · moov · mdat 순. moov 를 앞에 둬야 길이를 읽는 쪽이 파일 끝까지 가지 않는다.
-     * stco(데이터 위치)가 moov 크기에 달렸으므로 moov 를 두 번 짠다 — 값만 바뀌고 크기는 같다.
-     */
+    /** 무음 M4A — ftyp(M4A) · moov · mdat 순. */
     public static byte[] silentM4a(double seconds) {
         int rate = 16_000;
         int frames = (int) Math.ceil(seconds * rate / 1024d);
@@ -246,10 +220,7 @@ public final class AudioSampleGenerator {
 
     // ------------------------------------------------------------------ OGG
 
-    /**
-     * OGG 처럼 보이는 파일 — 첫 페이지 머리(OggS · BOS)와 Vorbis 식별 머리 모양만 있다. CRC 를 채우지 않았으므로
-     * 재생은 안 된다. 사전 검증이 내용(매직 넘버)으로 OGG 를 알아보는지 보려는 샘플이다.
-     */
+    /** OGG 처럼 보이는 파일 — 첫 페이지 머리(OggS · BOS)와 Vorbis 식별 머리 모양만 있다. */
     static byte[] fakeOgg() {
         byte[] ident = cat(new byte[]{0x01}, ascii("vorbis"), new byte[4], new byte[]{0x01},
                 le32(16_000), le32(0), le32(32_000), le32(0), new byte[]{(byte) 0xB8, 0x01});

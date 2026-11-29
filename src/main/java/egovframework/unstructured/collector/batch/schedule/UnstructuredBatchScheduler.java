@@ -21,39 +21,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.ScheduledFuture;
 
-/**
- * 비정형 배치 자동 실행 — admin-api 배치 스케줄 설정(UNSTRUCTURED)을 읽어 {@link TaskScheduler} 에 트리거를 동적으로 건다.
- *
- * <p>data-collector {@code BatchScheduler} 와 같은 구조다(2026-10-02 회의 — 회의록 3장·5-2).</p>
- * <ol>
- *   <li><b>기동 시 조회</b> — {@code GET {admin}/api/batch-schedules/UNSTRUCTURED}</li>
- *   <li><b>5분 재조회</b>({@code unstructured.schedule.refresh-ms}) — 관리 화면 시각이 10분 단위라 그 절반. admin 이 잠시 죽어도 다음 회차에 회복</li>
- *   <li><b>즉시 반영</b> — admin 이 설정을 저장한 뒤 {@code POST /internal/schedule/refresh} 로 값을 실어 보낸다(본문 없으면 재조회)</li>
- * </ol>
- * <p>값이 같으면 아무것도 안 한다(변경 감지 {@code activeYn|유형|값}). 조회가 실패하면 지금 스케줄을 유지한다. 사용 N 이면 트리거를 푼다.</p>
- *
- * <p><b>고정 cron 두 개를 없앴다</b>: 예전에는 yml 의 일배치 02:00 + 10분 주기가 따로 돌았다. 관리 화면은 유형당 한 값이라
- * 그 값 하나로 일원화한다 — {@code FIXED_TIME} 이면 일배치 창, {@code INTERVAL_BASED} 면 주기 창.</p>
- *
- * <p><b>실행 시점</b>(2026-10-08 PL 요청 — 정형과 같게):</p>
- * <ul>
- *   <li>{@code FIXED_TIME} — 매일 그 시각(크론). 바꿔도 곧바로 돌지 않는다</li>
- *   <li>{@code INTERVAL_BASED} — <b>반영 즉시 1회</b>, 그 뒤로는 <b>배치가 끝난 시각 + 주기</b>. 이전 배치가 끝나기 전에 다음 회차가
- *       오지 않는다. 기동 때도 즉시 1회(정형과 같다 — 배포 중 옛 파드와 겹치는 것은 파드 간 잠금이 막는다).
- *       다른 배치(바로 실행 · 재처리 · 다른 파드)가 돌고 있어 건너뛰면 지금 + 주기</li>
- * </ul>
- * <p>Spring {@code PeriodicTrigger} 는 '발화 메서드가 끝난 시각 + 주기' 인데, 발화는 실행기에 넘기고 곧바로 돌아오므로 그대로 쓰면
- * '시작 시각 + 주기' 가 된다. 그래서 주기 실행은 <b>한 번짜리 예약을 이어 건다</b> — 배치가 끝나면 다음 회차를 예약한다.
- * 스케줄러 스레드(1개)를 배치 동안 붙잡지 않으므로 5분 재조회가 멈추지 않는다. 설정이 바뀌면 세대 번호가 올라가
- * 이전 사슬은 다음 회차를 걸지 않는다.</p>
- *
- * <p><b>최종 안전 스위치</b> {@code voice.batch.schedule-enabled}({@code VOICE_SCHEDULE_ENABLED}): 꺼져 있으면 설정은 받아
- * 상태에 보여 주되 <b>트리거를 걸지 않는다</b>. 개발계는 꺼 둔다 — 관리 화면 값이 "사용 Y · 02:00" 이라 켜는 순간
- * 개발계에서 매일 실제 배치가 돈다.</p>
- *
- * <p>발화하면 {@link UnstructuredJobRunner} 에 넘긴다 — 바로 실행·재처리와 같은 단일 스레드·같은 잠금. 무엇이든 돌고 있으면 이번 회차는 건너뛴다.
- * 기동 따라잡기(catch-up)는 하지 않는다(data-collector 기본값과 같음) — 놓친 구간은 바로 실행(워터마크 ~)으로 메운다.</p>
- */
+/** 비정형 배치 자동 실행 — admin-api 배치 스케줄 설정(UNSTRUCTURED)을 읽어 {@link TaskScheduler} 에 트리거를 동적으로 건다. */
 @Log4j2
 @Component
 public class UnstructuredBatchScheduler {
@@ -97,10 +65,7 @@ public class UnstructuredBatchScheduler {
         this.zone = ZoneId.of(props.schedule().zone());
     }
 
-    /**
-     * 기동 시 조회 — 기동을 붙잡지 않게 스케줄러 스레드로 넘긴다. admin 이 안 닿으면(개발 PC · 빌드 에이전트)
-     * 연결 타임아웃만큼 기다리는데, 그동안 컨텍스트 기동·테스트가 멈추지 않게 한다.
-     */
+    /** 기동 시 조회 — 기동을 붙잡지 않게 스케줄러 스레드로 넘긴다. */
     @EventListener(ApplicationReadyEvent.class)
     public void onReady() {
         taskScheduler.schedule(() -> reschedule(Source.STARTUP), java.time.Instant.now());
@@ -113,11 +78,7 @@ public class UnstructuredBatchScheduler {
         reschedule(Source.POLL);
     }
 
-    /**
-     * admin 을 다시 읽어 적용한다 — 기동 · 주기 · 본문 없는 refresh.
-     *
-     * @return 조회에 성공했는가. 실패(미설정 포함)면 지금 스케줄을 그대로 둔다
-     */
+    /** admin 을 다시 읽어 적용한다 — 기동 · 주기 · 본문 없는 refresh. */
     public synchronized boolean reschedule(Source source) {
         if (!client.isEnabled()) {
             lastFetchResult = "DISABLED";
@@ -134,12 +95,7 @@ public class UnstructuredBatchScheduler {
         return true;
     }
 
-    /**
-     * 주어진 설정으로 트리거를 다시 건다 — admin push(refresh 본문) 또는 조회 결과.
-     *
-     * <p>새 트리거를 <b>먼저 만들어 보고</b> 바꾼다. 값이 잘못됐으면(형식 오류·0 주기) 지금 트리거를 그대로 두고
-     * {@link Apply#INVALID} — data-collector 는 기존 트리거를 먼저 해제해 잘못된 값 하나로 스케줄이 멈춘다.</p>
-     */
+    /** 주어진 설정으로 트리거를 다시 건다 — admin push(refresh 본문) 또는 조회 결과. */
     public synchronized Apply applySchedule(BatchSchedule s, Source source) {
         if (s == null || !UnstructuredBatchService.DATA_TYPE.equalsIgnoreCase(s.dataTypeCd())) {
             return Apply.IGNORED;   // 담당 아님
@@ -195,10 +151,7 @@ public class UnstructuredBatchScheduler {
         submitScheduled();
     }
 
-    /**
-     * 주기 발화 — 이 세대가 아직 유효할 때만 돈다. 배치가 끝나면(성공 · 실패 모두) 그 시각 + 주기로 다음 회차를 건다.
-     * 건너뛰었으면(다른 배치가 실행 중 · 다른 파드 · 꺼짐) 지금 + 주기.
-     */
+    /** 주기 발화 — 이 세대가 아직 유효할 때만 돈다. */
     void fireInterval(long gen) {
         synchronized (this) {
             if (gen != generation) {

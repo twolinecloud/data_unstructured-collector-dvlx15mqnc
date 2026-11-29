@@ -25,23 +25,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
 
-/**
- * 동기화 폴더 읽기 — <b>목록 기반</b>(2-1 · 계획서 2.3.1). 루트와 최근 N일({@code voice.inbound.lookback-days}) 날짜 폴더
- * ({@code YYYYMMDD} · KST)를 읽어 이름별 인덱스를 만든다.
- *
- * <ul>
- *   <li><b>루트와 날짜 폴더를 모두 본다</b> — 날짜가 '동기화한 날'인지 '업무 날짜'인지 정해지지 않았다(Q-a). 최근 N일 폴더를
- *       다 보면 어느 쪽이든 찾는다. 날짜 폴더를 안 쓰는 설정({@code date-subdir=false})이면 루트만 본다</li>
- *   <li><b>쓰는 중 · 숨김 이름은 뺀다</b>({@code ignore-patterns} · Q-c) — 보라미가 {@code .tmp} 로 쓰고 이름을 바꾸면 반쯤 쓴 파일을
- *       집지 않는다. 뺀 파일은 보관 기간 청소만 본다</li>
- *   <li><b>끝 표식</b>({@code reconcile.done-marker} · Q-g) — 그 이름의 파일이 <b>오늘(KST 00:00 이후) 쓰였으면</b> 동기화가 끝난
- *       것으로 본다. 어제 표식이 남아 있어도 오늘 기다림을 끊지 않게 하려는 것이다</li>
- *   <li><b>폴더가 없거나 못 읽으면</b> {@link InboundUnreadableException} — 빈 폴더(0개)와 구분한다. 날짜 폴더 하나를 못 읽는 것은
- *       경고만 남긴다(그 안의 건은 미도착으로 남아 다음 회차에 다시 본다)</li>
- * </ul>
- *
- * <p>{@code Files.exists} 를 쓰지 않는다 — 이름은 모두 폴더 목록에서 얻고, 속성은 목록에 나온 이름에만 읽는다({@link InboundLocator}).</p>
- */
+/** 동기화 폴더 읽기 — 목록 기반(2-1 · 계획서 2.3.1). */
 @Log4j2
 public class ListingInboundLocator implements InboundLocator {
 

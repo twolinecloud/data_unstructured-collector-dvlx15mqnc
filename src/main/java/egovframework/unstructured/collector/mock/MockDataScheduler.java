@@ -28,21 +28,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 
-/**
- * 대시보드 더미 <b>일 단위 자동 생성</b> — 매일 일배치 전에 <b>어제 날짜</b>로 DMY 를 추가하고, 보존 기간이 지난 DMY 를 지운다.
- *
- * <p>dev/local 프로필이면 빈은 늘 생긴다 — 켜고 끄는 것은 실행 중 스위치다(2026-10-05, 시뮬레이터 상단 패널).
- * 처음 값은 {@code unstructured.mock.daily.enabled}(기본 끔). 화면에서 바꾸면 PV 파일 {@code {ROOT}/mock/auto_generator.json} 에
- * 남겨 재배포 · 재기동 뒤에도 그대로 간다. 설정값과 같은 쪽으로 되돌리면 파일을 지운다(설정이 다시 정한다).</p>
- *
- * <p>cron 은 늘 돌고, 꺼져 있으면 그 자리에서 건너뛴다. 놓친 날을 따라잡지 않는다(catch-up 없음) — 수집기가 내려가 있던 날은 비어 있다.
- * 실패해도 예외를 밖으로 던지지 않는다(다음 날 다시 돈다). 즉시 실행 · N일 경과 시뮬레이션은 스위치와 상관없이 돈다 —
- * 한 번에 하나만(겹치면 {@link BusyException}).</p>
- *
- * <p><b>음성 STT · 비식별 건</b>({@link SttDeidSimService}) — 스케줄 · 즉시 실행이 더미를 만든 뒤 접견 · 통화 3~5건(20~300초)을
- * 백그라운드로 접수한다(수집 → 제논 STT → 커넥터 비식별). 스케줄 · 대시보드용 즉시 실행은 REAL(T1~T4 → 대시보드),
- * 시뮬레이터용 즉시 실행은 SIM(기록 안 함). N일 경과 시뮬레이션에는 붙이지 않는다. 결과를 기다리지 않는다.</p>
- */
+/** 대시보드 더미 일 단위 자동 생성 — 매일 일배치 전에 어제 날짜로 DMY 를 추가하고, 보존 기간이 지난 DMY 를 지운다. */
 @Log4j2
 @Component
 @Profile({"dev", "local"})
@@ -131,11 +117,7 @@ public class MockDataScheduler {
         }
     }
 
-    /**
-     * 한 번 — 실행일({@code today})의 <b>어제</b>로 추가 · 실행일 기준 보존 기간 정리. 스위치는 보지 않는다.
-     *
-     * @return 생성 · 정리 결과 요약(실패면 사유)
-     */
+    /** 한 번 — 실행일({@code today})의 어제로 추가 · 실행일 기준 보존 기간 정리. */
     public Map<String, Object> runOnce(LocalDate today) {
         MockDataProperties.Daily d = props.daily();
         Map<String, Object> out = new LinkedHashMap<>();
@@ -147,8 +129,7 @@ public class MockDataScheduler {
             out.put("skipped", "dashboard disabled");
             return out;
         }
-        // 정리 먼저 — 생성이 끝나면 보라미 동기화 흉내가 남은 더미 사진 전부를 폴더에 넣는다. 생성 뒤에 지우면 곧 지울 행의 사진까지
-        //   들어가 대상 밖 파일로 남는다(11-29 02:00 배치 · 11-21 더미 사진 5장). 정리가 실패해도 생성은 한다
+        // 정리 먼저 — 생성이 끝나면 보라미 동기화 흉내가 남은 더미 사진 전부를 폴더에 넣는다.
         if (d.retainDays() > 0) {
             try {
                 Map<String, Object> p = dummy.purgeDashboardBefore(today.minusDays(d.retainDays()));
@@ -202,11 +183,7 @@ public class MockDataScheduler {
         return out;
     }
 
-    /**
-     * 켜고 끈다. 설정값과 다르면 PV 파일에 남기고, 설정값으로 되돌리면 파일을 지운다.
-     *
-     * @return 바꾼 뒤 상태 + {@code changed}(실제로 바뀌었나)
-     */
+    /** 켜고 끈다. 설정값과 다르면 PV 파일에 남기고, 설정값으로 되돌리면 파일을 지운다. */
     public synchronized Map<String, Object> setEnabled(boolean on) {
         boolean before = enabled.getAndSet(on);
         changedAt = LocalDateTime.now(ZONE).withNano(0).toString();
@@ -222,28 +199,12 @@ public class MockDataScheduler {
     //  즉시 실행 · N일 경과 시뮬레이션
     // ══════════════════════════════════════════════════════════════════════
 
-    /**
-     * 즉시 1회 — {@code targetDate}(비우면 어제) 치를 만들고, 그 다음 날을 실행일로 보고 보존 기간을 정리한다.
-     * 새벽 스케줄이 하는 일과 같다(스케줄은 실행일 = 오늘, 대상일 = 어제).
-     *
-     * @throws IllegalArgumentException 대상일이 오늘보다 뒤
-     * @throws BusyException            다른 생성이 돌고 있다
-     */
+    /** 즉시 1회 — {@code targetDate}(비우면 어제) 치를 만들고, 그 다음 날을 실행일로 보고 보존 기간을 정리한다. */
     public Map<String, Object> trigger(LocalDate targetDate) {
         return trigger(targetDate, DummyTarget.DASHBOARD);
     }
 
-    /**
-     * 즉시 1회 — 용도를 고른다(상단 [시뮬레이션 데이터 생성] 과 같은 두 갈래).
-     *
-     * <ul>
-     *   <li>{@link DummyTarget#DASHBOARD}(기본) — 새벽 스케줄과 같다: DMY 추가 + 보존 기간 정리. 실제 배치(스케줄 · 바로 실행 ·
-     *       긴급 실행 · EXEC_ID UNS)가 읽어 대시보드에 나온다</li>
-     *   <li>{@link DummyTarget#SIMULATOR} — 같은 설정(유형 · 건수 · 장애)으로 SIM 을 추가만 한다. 시뮬레이터 시험 실행
-     *       (test=true · EXEC_ID TST)만 읽는다. 보존 기간 정리는 하지 않는다(SIM 은 [시뮬레이터 데이터 초기화]가 지운다).
-     *       마지막 실행(lastRun)에도 남기지 않는다 — 그 칸은 새벽 스케줄과 같은 DMY 실행만 보여 준다</li>
-     * </ul>
-     */
+    /** 즉시 1회 — 용도를 고른다(상단 [시뮬레이션 데이터 생성] 과 같은 두 갈래). */
     public Map<String, Object> trigger(LocalDate targetDate, DummyTarget purpose) {
         DummyTarget t = purpose == null ? DummyTarget.DASHBOARD : purpose;
         LocalDate today = LocalDate.now(ZONE);
@@ -287,19 +248,7 @@ public class MockDataScheduler {
     static final String READ_BY_DASHBOARD = "실제 배치(스케줄 · 바로 실행 · 긴급 실행) — EXEC_ID UNS · 시뮬레이터 시험 실행은 읽지 않는다";
     static final String READ_BY_SIMULATOR = "시뮬레이터 시험 실행(test=true) — EXEC_ID TST · 실제 배치는 읽지 않는다";
 
-    /**
-     * N일 경과 시뮬레이션 — 가상 실행일을 N일 앞당겨 시작해 하루씩 N+1번(0일째 + N일 경과) 돌린다.
-     *
-     * <pre>
-     *  실행일 V = 오늘-N … 오늘 → 대상일 V-1 = 오늘-N-1 … 어제 를 만들고, 매번 V-보존일 이전을 지운다.
-     *  N = 보존일(7)이면 첫날 만든 오늘-8 치는 마지막 회차(V=오늘)의 정리(오늘-7 이전)에서 지워지고,
-     *  오늘-7 … 어제 7일 치만 남아야 한다 — 끝나고 날짜별 건수를 세어 맞는지 본다.
-     * </pre>
-     *
-     * <p>대상일은 늘 오늘 이전이다(생성 API 가 미래를 막는다). 보존일보다 앞선 기존 DMY 도 같이 지워진다 — 새벽 스케줄과 같다.</p>
-     *
-     * @param days 경과 일수(1~{@value #MAX_SIM_DAYS}) — 비우면 보존일(0 이하면 7)
-     */
+    /** N일 경과 시뮬레이션 — 가상 실행일을 N일 앞당겨 시작해 하루씩 N+1번(0일째 + N일 경과) 돌린다. */
     public Map<String, Object> simulate(Integer days) {
         MockDataProperties.Daily d = props.daily();
         int n = days == null ? (d.retainDays() > 0 ? d.retainDays() : 7) : days;
@@ -413,10 +362,7 @@ public class MockDataScheduler {
         }
     }
 
-    /**
-     * 음성 STT · 비식별 건을 백그라운드로 접수하고 접수 요약을 {@code voiceSttDeid} 로 붙인다(결과는 기다리지 않는다).
-     * REAL 은 대시보드 더미가 꺼져 있으면 건너뛴다 — 이력이 대시보드에 남기 때문이다. 접수가 실패해도 더미 결과는 그대로다.
-     */
+    /** 음성 STT · 비식별 건을 백그라운드로 접수하고 접수 요약을 {@code voiceSttDeid} 로 붙인다(결과는 기다리지 않는다). */
     private void voice(Map<String, Object> out, SttDeidSimService.Mode mode, String triggerBy) {
         if (sttDeid == null) {
             return;

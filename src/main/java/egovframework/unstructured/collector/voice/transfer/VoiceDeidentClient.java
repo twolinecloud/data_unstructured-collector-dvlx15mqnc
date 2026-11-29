@@ -25,24 +25,7 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * 음성 전사 비식별 — STT 를 마친 건마다 에이전트 커넥터 {@code POST /api/v1/pipeline/deident/voice} 를 부른다(T2 DEIDENT).
- *
- * <p><b>돌려받은 텍스트 · 구간만 보낸다.</b> 비식별에 실패한 건은 원문을 보내지 않는다 — 호출자가 그 건을 DEIDENT 실패로 남긴다
- * (전사는 임시 보관에 남아 재처리가 STT 없이 이어 간다).</p>
- *
- * <ul>
- *   <li>{@code agent-connector.voice-deident.enabled}(기본 true) — 꺼 두면 단계 자체를 건너뛴다(이전 동작: 전사 그대로 전송)</li>
- *   <li>{@code agent-connector.voice-deident.mask}(기본 true) — 커넥터의 {@code deidentEnabled}. false 면 커넥터가 단순 전달(BYPASS)하고
- *       T5 만 남긴다</li>
- *   <li>전송 모드가 MOCK 이면 커넥터를 부르지 않고 여기서 주민번호 · 전화번호 숫자만 가린다(시뮬레이터 화면용 — 밖으로 나가는 것 없음)</li>
- * </ul>
- *
- * <p><b>격리 응답(2026-11-26)</b>: 커넥터가 가린 글에서 개인정보가 남은 것을 찾으면 {@code isolated=true} · {@code text=null} 로 돌려준다
- * (T5 는 커넥터가 FAIL · RECONCILE 로 남긴다). 여기서는 {@code [RECONCILE]} 꼬리표를 단 {@link DeidentException} 으로 바꾼다 —
- * 호출자가 그 건을 DEIDENT 실패로 남기고 보내지 않으며, T4 · T2 사유의 오류 구분이 '정합성'(C12 RECONCILE)이 된다
- * ({@code LogCollectorClient.FileProcReq#errStackOf}). 문구에는 건수 · 유형만 싣는다.</p>
- */
+/** 음성 전사 비식별 — STT 를 마친 건마다 에이전트 커넥터 {@code POST /api/v1/pipeline/deident/voice} 를 부른다(T2 DEIDENT). */
 @Log4j2
 @Component
 public class VoiceDeidentClient {
@@ -143,12 +126,7 @@ public class VoiceDeidentClient {
         return readResponse(r, mask);
     }
 
-    /**
-     * 커넥터 응답을 결과로 — 격리면 {@code [RECONCILE]} 예외, 본문이 없으면 '비어 있음' 예외.
-     *
-     * <p>격리 검사를 본문 검사보다 먼저 한다. 둘 다 본문이 없지만 사유가 다르다 — 화면 [실패 로그]가 '응답이 비어 있음'
-     * 이 아니라 잔존 격리로 읽혀야 담당자가 무엇을 볼지 안다.</p>
-     */
+    /** 커넥터 응답을 결과로 — 격리면 {@code [RECONCILE]} 예외, 본문이 없으면 '비어 있음' 예외. */
     public static Result readResponse(JsonNode r, boolean mask) {
         if (r != null && r.path("isolated").asBoolean(false)) {
             throw new DeidentException("[RECONCILE] 비식별 후 잔존 개인정보 " + r.path("residualCount").asInt(0)

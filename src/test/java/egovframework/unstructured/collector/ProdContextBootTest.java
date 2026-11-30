@@ -14,6 +14,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         "DB_USER=sa",
         "DB_PASSWORD=",
         "LOG_COLLECTOR_BASE_URL=http://localhost:1/logc",
+        "voice.dirs.base-dir=${java.io.tmpdir}/prodboot-root",
         "image.admin-db.url=jdbc:h2:mem:prodboot-admin;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
         "image.admin-db.username=sa",
         "image.admin-db.password=",

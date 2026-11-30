@@ -17,6 +17,7 @@ import egovframework.unstructured.collector.voice.batch.VoiceCollectService;
 import egovframework.unstructured.collector.voice.transfer.VoiceDeidentClient;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -32,6 +33,7 @@ import java.util.Set;
 
 /** 비식별 실패 배치 만들기 — 어드민 배치 상세의 '실패 상태만 보기'(기본 체크)를 비정형 비식별화 단계에서 확인하려고 만든다(2026-11-05). */
 @Log4j2
+@Profile({"dev", "local"})
 @Service
 @RequiredArgsConstructor
 public class DeidentFailSimService {

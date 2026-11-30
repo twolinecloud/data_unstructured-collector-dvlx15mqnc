@@ -20,6 +20,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -76,6 +77,7 @@ import static org.mockito.Mockito.verify;
         // 파일은 시험이 직접 놓고 뺀다 — 시뮬레이션 생성 뒤 자동 동기화 흉내(SimInboundSync · 2-7)를 끈다
         "voice.sim.inbound-sync-auto=false"
 })
+@ActiveProfiles("local")
 class ImageSyncedFolderE2ETest {
 
     private static Path root;

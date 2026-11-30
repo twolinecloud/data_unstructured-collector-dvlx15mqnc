@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -48,6 +49,7 @@ import static org.mockito.Mockito.doReturn;
         "voice.sync.wait-timeout-sec=10",
         "voice.sync.stable-check-ms=20"
 })
+@ActiveProfiles("local")
 class ImageAcquirerSeamTest {
 
     /** 동기화 방식(2단계)이 남길 값의 모양 — 받은 파일의 상대 경로(계획서 2.3.3 1안). */

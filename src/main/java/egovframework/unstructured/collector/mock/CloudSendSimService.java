@@ -14,6 +14,7 @@ import egovframework.unstructured.collector.voice.batch.VoiceBatchResult;
 import egovframework.unstructured.collector.voice.batch.VoiceCollectService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -33,6 +34,7 @@ import java.util.function.BiPredicate;
 
 /** 개발계 클라우드 전송 시뮬레이션 — 관리 화면 '파이프라인 운영 &gt; 클라우드 전송 제어' 대기 목록의 다섯 상태 (대기 · 실패 · 부분 성공 · 전송중 · 취소)를 상태마다 정한 개수만큼 만든다(2026-10-17). */
 @Log4j2
+@Profile({"dev", "local"})
 @Service
 @RequiredArgsConstructor
 public class CloudSendSimService {

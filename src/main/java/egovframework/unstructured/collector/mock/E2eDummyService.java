@@ -14,6 +14,7 @@ import egovframework.unstructured.collector.voice.batch.VoiceBatchResult;
 import egovframework.unstructured.collector.voice.batch.VoiceCollectService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -33,6 +34,7 @@ import java.util.Set;
 
 /** 개발계 E2E 데이터 주입 — 버튼 하나로 '어제(FAIL) → 오늘 오전(WAIT) → 방금(PARTIAL)' 같은 배치 묶음을 만든다(2026-10-16). */
 @Log4j2
+@Profile({"dev", "local"})
 @Service
 @RequiredArgsConstructor
 public class E2eDummyService {

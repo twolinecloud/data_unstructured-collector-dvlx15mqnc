@@ -192,7 +192,7 @@ public class UnstructuredBatchService {
         boolean image = isImageBatch(b);
         Plan plan;
         if (image) {
-            // 수용자 이미지 배치(수집 구간이 없다) — 지금까지의 실패 이미지 배치를 같은 ID 로 다시 연다(executeChain)
+            // 수용자 이미지 배치 — 지금까지의 실패 이미지 배치를 같은 ID 로 다시 연다(executeChain · 창은 배치마다 T1 구간)
             LocalDateTime now = LocalDateTime.now().withNano(0);
             plan = new Plan(BatchWindow.manual(now, now.plusSeconds(1)), resume, execId.trim(), testRun,
                     "ADMIN/reprocess:" + execId.trim(), false, true);
@@ -321,6 +321,12 @@ public class UnstructuredBatchService {
                 || "IMAGE_COLLECT".equalsIgnoreCase(b.path("job_id").asText(""));
     }
 
+    /** 이미지 원배치가 훑은 창 — T1 구간이 없으면(창을 남기기 전 배치) null = 창 없이 전원. */
+    static BatchWindow imageWindowOf(LogCollectorClient.ChainBatch b) {
+        return b.targetFrom() != null && b.targetTo() != null && b.targetFrom().isBefore(b.targetTo())
+                ? BatchWindow.manual(b.targetFrom(), b.targetTo()) : null;
+    }
+
     /** 재처리 단계(C05) → 이어서 할 단계. */
     public static ResumeMode resumeOf(String stepTypeCd) {
         if (stepTypeCd == null || stepTypeCd.isBlank()) {
@@ -363,9 +369,9 @@ public class UnstructuredBatchService {
         String sum = "음성 " + v.summary();
         if (p.includeImage()) {
             try {
-                // 창 종류를 넘긴다 — 동기화 폴더 방식에서 주기 창은 사진을 기다리지 않고 한 번만 본다(WaitPolicy)
+                // 음성과 같은 창 — 사진도 그 창 안에서 생성·수정된 최신 사진만(1201 수집쿼리) · 주기 창은 기다리지 않고 한 번만 본다(WaitPolicy)
                 ImageCollectService.ImageRunResult r = image.runForWindow(new ImageCollectService.ImageRunRequest(
-                        null, null, null, null, false, 0L, p.triggerBy(), false, false, null), p.window().label());
+                        null, null, null, null, false, 0L, p.triggerBy(), false, false, null), p.window());
                 sum += " · 이미지 execId=%s 대상%d 성공%d 실패%d 건너뜀%d".formatted(
                         r.execId(), r.total(), r.success(), r.fail(), r.skipped());
             } catch (RuntimeException e) {
@@ -419,7 +425,7 @@ public class UnstructuredBatchService {
             try {
                 ImageCollectService.ImageRunResult r = image.runReopened(new ImageCollectService.ImageRunRequest(
                         null, p.testRun() ? egovframework.unstructured.collector.image.sim.ImageSimulationService.PREFIX : null,
-                        null, null, false, 0L, p.triggerBy(), p.testRun(), p.testRun(), null), id, failedRows);
+                        null, null, false, 0L, p.triggerBy(), p.testRun(), p.testRun(), null), id, failedRows, imageWindowOf(b));
                 lines.add("%s 이미지 대상%d 성공%d 실패%d 건너뜀%d · 원래 실패 %d".formatted(
                         id, r.total(), r.success(), r.fail(), r.skipped(), failedRows.size()));
             } catch (RuntimeException e) {

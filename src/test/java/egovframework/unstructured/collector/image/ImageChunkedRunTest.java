@@ -40,7 +40,9 @@ import static org.assertj.core.api.Assertions.assertThat;
         "agent-connector.enabled=false",
         "voice.sim.seed-on-startup=false",
         "voice.sync.wait-timeout-sec=10",
-        "voice.sync.stable-check-ms=20"
+        "voice.sync.stable-check-ms=20",
+        // 동기화 폴더는 한 번만 본다 — 시드는 파일을 바로 넣고, RLCHK 는 파일이 없어 기다리면 예산(로컬 1분)만큼 늦다
+        "voice.inbound.reconcile.budget-min=0"
 })
 @ActiveProfiles("local")
 class ImageChunkedRunTest {
@@ -74,6 +76,7 @@ class ImageChunkedRunTest {
         sim.clean();
         boramiJdbc.update("DELETE FROM " + tables.irimBsifDs() + " WHERE CORR_NO LIKE 'RLCHK%'");
         boramiJdbc.update("DELETE FROM " + tables.irimPrbsBs() + " WHERE CORR_NO LIKE 'RLCHK%'");
+        boramiJdbc.update("DELETE FROM " + tables.smsmCmfiBs() + " WHERE CMMN_FILE_ID LIKE 'RLCHKF%'");
     }
 
     @AfterEach
@@ -114,13 +117,16 @@ class ImageChunkedRunTest {
     }
 
     @Test
-    @DisplayName("실제 수집 — 수용상태 N(출소) · 수용자기본 없는 수용자는 대상에서 빠지고 Y·I·C 만 모든 청크에서 대상")
+    @DisplayName("실제 수집 — 수용상태 N(출소) · 수용자기본 없는 수용자 · 공통파일이 지워진 사진은 빠지고 Y·I·C 만 모든 청크에서 대상")
     void realRunCurrentInmatesOnly() {
-        String[] st = {"Y", "N", "I", null, "C"};
+        String[] st = {"Y", "N", "I", null, "C", "Y"};
         for (int i = 0; i < st.length; i++) {
             String corr = "RLCHK" + i;
             boramiJdbc.update("INSERT INTO " + tables.irimBsifDs()
                     + " (CORR_NO, IMAGE_SN, IMAGE_SE_CD, IMAGE_CMMN_FILE_ID) VALUES (?, 1, '1', ?)", corr, "RLCHKF" + i);
+            // 공통파일 — 1201 수집쿼리는 DEL_YN='N' 인 공통파일이 있는 사진만 본다(RLCHK5 는 수용 중이지만 지워진 공통파일)
+            boramiJdbc.update("INSERT INTO " + tables.smsmCmfiBs() + " (CMMN_FILE_ID, DOC_ID, DEL_YN, CRT_DT, CRT_USR_ID, MDFCN_DT, MDFCN_USR_ID)"
+                    + " VALUES (?, ?, ?, CURRENT_TIMESTAMP, 'TEST', CURRENT_TIMESTAMP, 'TEST')", "RLCHKF" + i, "RLCHKD" + i, i == 5 ? "Y" : "N");
             if (st[i] != null) {
                 boramiJdbc.update("INSERT INTO " + tables.irimPrbsBs() + " (CORR_NO, ACMD_STTUS_CD) VALUES (?, ?)", corr, st[i]);
             }

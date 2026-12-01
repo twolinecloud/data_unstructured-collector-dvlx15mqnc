@@ -6,6 +6,8 @@ import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -24,6 +26,9 @@ public class DeployEnvPreset {
 
     public static final String ROOT_WINDOWS = "C:/k8s/unstructured_collector";
     public static final String ROOT_LINUX = "/k8s/unstructured_collector";
+    /** 운영(prod) 데이터 볼륨 마운트 위치 — 차트 deployment.volume.dataMountPath 와 같아야 한다. */
+    public static final String PROD_MOUNT = "/kcais";
+    public static final String ROOT_PROD = PROD_MOUNT + "/unstructured_collector";
     public static final String BROKER_LOCAL = "http://localhost:8082";
     public static final String BROKER_K8S = "http://borami-xvarm-broker-1joiuorqhl:8080";
     public static final String LOGC_LOCAL = "http://localhost:8090/logc";
@@ -50,7 +55,10 @@ public class DeployEnvPreset {
 
         String cfgRoot = norm(props.dirs().baseDir());
         this.rootDirPreset = !StringUtils.hasText(cfgRoot);
-        this.rootDir = rootDirPreset ? (windows ? ROOT_WINDOWS : ROOT_LINUX) : cfgRoot;
+        this.rootDir = rootDirPreset ? defaultRoot(windows, profiles) : cfgRoot;
+        if (rootDirPreset && !windows && profiles.contains("prod")) {
+            requireMounted(Path.of(PROD_MOUNT));
+        }
 
         String cfgBroker = norm(props.broker().baseUrl());
         this.brokerPreset = !StringUtils.hasText(cfgBroker);
@@ -69,8 +77,24 @@ public class DeployEnvPreset {
     public boolean isWindows() { return windows; }
     public List<String> profiles() { return profiles; }
     public Kind kind() { return kind; }
-    /** ROOT_DIR — Windows {@code C:/k8s/unstructured_collector}, Linux/K8s {@code /k8s/unstructured_collector} (설정이 있으면 그 값). */
+    /** ROOT_DIR — Windows {@code C:/k8s/…} · 운영(prod) {@code /kcais/…} · 그 밖 Linux {@code /k8s/…} (설정이 있으면 그 값). */
     public String rootDir() { return rootDir; }
+
+    /** 설정이 없을 때 ROOT_DIR — Windows 는 로컬 · prod 프로파일은 /kcais · 그 밖(개발계)은 /k8s. */
+    static String defaultRoot(boolean windows, List<String> profiles) {
+        if (windows) {
+            return ROOT_WINDOWS;
+        }
+        return profiles.contains("prod") ? ROOT_PROD : ROOT_LINUX;
+    }
+
+    /** 운영 데이터 볼륨이 안 붙었으면 기동을 멈춘다 — 그대로 두면 파일이 컨테이너 임시 영역에 쌓였다가 재기동 때 사라진다. */
+    static void requireMounted(Path mount) {
+        if (!Files.isDirectory(mount)) {
+            throw new IllegalStateException("운영 데이터 볼륨이 " + mount + " 에 마운트되지 않았습니다 — 차트 deployment.volume.dataMountPath 를 "
+                    + mount + " 로 두거나 VOICE_BASE_DIR 로 저장 경로를 지정하십시오.");
+        }
+    }
     public String brokerBaseUrl() { return brokerBaseUrl; }
     public String logCollectorBaseUrl() { return logCollectorBaseUrl; }
 

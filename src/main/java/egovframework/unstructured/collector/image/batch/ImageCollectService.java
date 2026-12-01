@@ -15,6 +15,7 @@ import egovframework.unstructured.collector.common.inbound.SourceFileAcquirer;
 import egovframework.unstructured.collector.common.inbound.WaitBudget;
 import egovframework.unstructured.collector.common.inbound.WaitPolicy;
 import egovframework.unstructured.collector.common.logging.LogCollectorClient;
+import egovframework.unstructured.collector.common.model.BatchWindow;
 import egovframework.unstructured.collector.common.model.StepType;
 import egovframework.unstructured.collector.common.util.InmatePidGenerator;
 import egovframework.unstructured.collector.image.config.AdminDb;
@@ -213,26 +214,27 @@ public class ImageCollectService {
         return guarded(req, onExecId, null, null);
     }
 
-    /** 통합 배치(음성 뒤)에서 — 창 종류로 동기화 폴더 대기를 정한다({@link WaitPolicy}). */
-    public ImageRunResult runForWindow(ImageRunRequest req, String windowLabel) {
-        return guarded(req, null, null, windowLabel);
+    /** 통합 배치(음성 뒤)에서 — 음성과 같은 창으로 조회하고(1201 수집쿼리), 창 종류로 동기화 폴더 대기를 정한다({@link WaitPolicy}). */
+    public ImageRunResult runForWindow(ImageRunRequest req, BatchWindow window) {
+        return guarded(req, null, null, window);
     }
 
-    /** 긴급 재처리 체인 — 로그 컬렉터가 같은 EXEC_ID 로 다시 연 이미지 배치로 돈다. */
-    public ImageRunResult runReopened(ImageRunRequest req, String reopenedExecId, List<com.fasterxml.jackson.databind.JsonNode> failedRows) {
-        return guarded(req, null, new Reopen(reopenedExecId, failedRows == null ? List.of() : failedRows), null);
+    /** 긴급 재처리 체인 — 로그 컬렉터가 같은 EXEC_ID 로 다시 연 이미지 배치로 돈다(창 = 원배치 T1 구간 · 없으면 창 없이). */
+    public ImageRunResult runReopened(ImageRunRequest req, String reopenedExecId, List<com.fasterxml.jackson.databind.JsonNode> failedRows,
+                                      BatchWindow window) {
+        return guarded(req, null, new Reopen(reopenedExecId, failedRows == null ? List.of() : failedRows), window);
     }
 
     /** 다시 연 배치 — 실행 ID 와 원배치 T4 실패 행. */
     private record Reopen(String execId, List<com.fasterxml.jackson.databind.JsonNode> failedRows) {}
 
-    private ImageRunResult guarded(ImageRunRequest req, BiConsumer<String, Boolean> onExecId, Reopen reopen, String windowLabel) {
+    private ImageRunResult guarded(ImageRunRequest req, BiConsumer<String, Boolean> onExecId, Reopen reopen, BatchWindow window) {
         if (!running.compareAndSet(false, true)) {
             throw new IllegalStateException("수용자 이미지 수집이 이미 돌고 있습니다 — " + execId);
         }
         try {
             return runInternal(req == null ? new ImageRunRequest(null, null, null, null, null, null, null, null, null, null) : req,
-                    onExecId, reopen, windowLabel);
+                    onExecId, reopen, window);
         } finally {
             running.set(false);
             current = null;
@@ -241,7 +243,7 @@ public class ImageCollectService {
     }
 
     private ImageRunResult runInternal(ImageRunRequest req, BiConsumer<String, Boolean> onExecId, Reopen reopen,
-                                       String windowLabel) {
+                                       BatchWindow window) {
         long t0 = System.currentTimeMillis();
         // SIM(SIMIMG…)은 시뮬레이터 시험 전용이다(2026-10-02 결정) — 그 접두로 돌리면 늘 시험 실행(TST 이력)으로 남긴다
         boolean test = Boolean.TRUE.equals(req.testRun()) || isSimPrefix(req.corrNoPrefix());
@@ -257,10 +259,12 @@ public class ImageCollectService {
                 ? Map.copyOf(req.injectFailures()) : Map.of();
 
         // ── T1 — 로그 컬렉터가 채번한다(UNSTRUCTURED → UNS · 시험 → TST). 미연동이면 로컬 ID(같은 자리에 UNS/TST) ──
+        //   창이 있으면 훑은 구간을 남긴다 — 긴급 재처리가 같은 창으로 다시 조회한다(음성과 같은 방식)
+        LocalDateTime now = LocalDateTime.now();
         String collectorExecId = reopen != null ? reopen.execId()
                 : logCollector.createBatch(test ? voiceProps.batch().testJobId() : props.jobId(),
-                        test ? JOB_NM + "(시험)" : JOB_NM, voiceProps.batch().dataTypeCd(), execTypeOf(trigger), trigger, null, null);
-        LocalDateTime now = LocalDateTime.now();
+                        test ? JOB_NM + "(시험)" : JOB_NM, voiceProps.batch().dataTypeCd(), execTypeOf(trigger), trigger,
+                        window == null ? null : window.from(), window == null ? null : window.recordedEnd(now));
         execId = collectorExecId != null ? collectorExecId : now.format(EXEC_DATE) + (test ? "TST" : "UNS") + now.format(EXEC_TIME);
         if (onExecId != null) {
             try {
@@ -283,9 +287,10 @@ public class ImageCollectService {
         inboundProgress = null;
         ImageMetrics m = new ImageMetrics();
         // 동기화 폴더 — 기다리는 정도는 배치 종류로(재처리 = reopen-rounds 회 · 주기 창 = 한 번 · 그 밖 = 예산 안에서 다시)
-        PhotoSync sync = new PhotoSync(WaitPolicy.of(windowLabel, reopen != null));
-        log.info("[Image] 시작 — execId={} · 워커 {} · 확보 {} · 조건 corrNos={} prefix={} limit={} force={}{}{}", execId, workers,
-                acquirer.mode() + (sim ? " — 받은 곳 " + brokerLabel : ""), req.corrNos() == null ? "전체" : req.corrNos().size() + "명", req.corrNoPrefix(), req.limit(), force,
+        PhotoSync sync = new PhotoSync(WaitPolicy.of(window == null ? null : window.label(), reopen != null));
+        log.info("[Image] 시작 — execId={} · 워커 {} · 확보 {} · 창 {} · 조건 corrNos={} prefix={} limit={} force={}{}{}", execId, workers,
+                acquirer.mode() + (sim ? " — 받은 곳 " + brokerLabel : ""), window == null ? "없음(전원)" : window,
+                req.corrNos() == null ? "전체" : req.corrNos().size() + "명", req.corrNoPrefix(), req.limit(), force,
                 virtualMs > 0 ? " · 가상 지연 " + virtualMs + "ms" : "",
                 inject.isEmpty() ? "" : " · 의도적 실패 주입 " + inject.size() + "건");
 
@@ -293,7 +298,7 @@ public class ImageCollectService {
         //   청크마다 조회 → 2·3 문서ID · FILEKEY → 기존 매핑 → 워커 N개 처리. 메모리에는 결과만 쌓인다(대상 전부를 먼저 올리지 않는다)
         int chunkSize = Math.max(1, props.chunkSize());
         ImageSourceService.Cursor cursor = source.open(
-                new ImageSourceService.Selection(req.corrNos(), req.corrNoPrefix(), req.limit()), chunkSize);
+                new ImageSourceService.Selection(req.corrNos(), req.corrNoPrefix(), req.limit(), window), chunkSize);
         List<ImageTarget> targets = new ArrayList<>();
         List<ImageOutcome> outcomes = new ArrayList<>();
         boolean canceled = false;

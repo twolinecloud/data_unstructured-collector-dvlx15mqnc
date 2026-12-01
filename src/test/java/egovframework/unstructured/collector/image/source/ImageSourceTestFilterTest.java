@@ -2,7 +2,6 @@ package egovframework.unstructured.collector.image.source;
 
 import egovframework.unstructured.collector.common.config.BoramiTableNames;
 import egovframework.unstructured.collector.common.config.SourceTestFilter;
-import egovframework.unstructured.collector.common.config.VoiceProperties;
 import egovframework.unstructured.collector.image.batch.ImageTrace;
 import egovframework.unstructured.collector.image.config.ImageProperties;
 import egovframework.unstructured.collector.image.model.ImageTarget;
@@ -41,18 +40,22 @@ class ImageSourceTestFilterTest {
                 "jdbc:h2:mem:imgtestfilter;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1", "sa", ""));
         tearDown();
         jdbc.execute("CREATE TABLE TB_IRIM_BSIF_DS (CORR_NO VARCHAR(18) NOT NULL, IMAGE_SN SMALLINT NOT NULL, IMAGE_SE_CD VARCHAR(1),"
-                + " IMAGE_CMMN_FILE_ID VARCHAR(20), CRT_DT TIMESTAMP, PRIMARY KEY (CORR_NO, IMAGE_SN))");
+                + " IMAGE_CMMN_FILE_ID VARCHAR(20), CRT_DT TIMESTAMP, MDFCN_DT TIMESTAMP, PRIMARY KEY (CORR_NO, IMAGE_SN))");
         jdbc.execute("CREATE TABLE TB_IRIM_PRBS_BS (CORR_NO VARCHAR(18) NOT NULL PRIMARY KEY, CORR_INSTT_CD VARCHAR(7), ACMD_STTUS_CD VARCHAR(1))");
+        // 공통파일 — 모든 사진이 살아 있는 공통파일을 가진다(창 · 삭제 규칙은 ImageSourceQuery1201Test)
+        jdbc.execute("CREATE VIEW TB_SMSM_CMFI_BS AS SELECT IMAGE_CMMN_FILE_ID AS CMMN_FILE_ID, 'N' AS DEL_YN FROM TB_IRIM_BSIF_DS");
         when(tables.irimBsifDs()).thenReturn("TB_IRIM_BSIF_DS");
         when(tables.irimPrbsBs()).thenReturn("TB_IRIM_PRBS_BS");
+        when(tables.smsmCmfiBs()).thenReturn("TB_SMSM_CMFI_BS");
         for (int i = 1; i <= 6; i++) {
-            jdbc.update("INSERT INTO TB_IRIM_BSIF_DS VALUES (?, 1, '1', ?, ?)", corr(i), "F" + i, Timestamp.valueOf(NOW));
+            jdbc.update("INSERT INTO TB_IRIM_BSIF_DS VALUES (?, 1, '1', ?, ?, NULL)", corr(i), "F" + i, Timestamp.valueOf(NOW));
             jdbc.update("INSERT INTO TB_IRIM_PRBS_BS VALUES (?, ?, 'Y')", corr(i), i <= 3 ? "A0001" : "B0002");
         }
     }
 
     @AfterEach
     void tearDown() {
+        jdbc.execute("DROP VIEW IF EXISTS TB_SMSM_CMFI_BS");
         jdbc.execute("DROP TABLE IF EXISTS TB_IRIM_BSIF_DS");
         jdbc.execute("DROP TABLE IF EXISTS TB_IRIM_PRBS_BS");
     }
@@ -67,7 +70,7 @@ class ImageSourceTestFilterTest {
             env.put(kv[i], kv[i + 1]);
         }
         ImageProperties props = new ImageProperties("1", "", 4, 2000, List.of("Y", "I", "C"), false, null, "IMAGE_COLLECT", ImageProperties.Decrypt.SKIP);
-        return new ImageSourceService(jdbc, tables, mock(VoiceProperties.class), props, mock(ImageTrace.class),
+        return new ImageSourceService(jdbc, tables, ImageSourceQuery1201Test.voiceProps(), props, mock(ImageTrace.class),
                 SourceTestFilter.parse(env, NOW));
     }
 

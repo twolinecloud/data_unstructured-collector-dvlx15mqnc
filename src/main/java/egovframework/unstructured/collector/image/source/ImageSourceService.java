@@ -2,6 +2,7 @@ package egovframework.unstructured.collector.image.source;
 
 import egovframework.unstructured.collector.common.config.BoramiTableNames;
 import egovframework.unstructured.collector.common.config.VoiceProperties;
+import egovframework.unstructured.collector.common.model.BatchWindow;
 import egovframework.unstructured.collector.image.batch.ImageTrace;
 import egovframework.unstructured.collector.image.config.ImageProperties;
 import egovframework.unstructured.collector.image.model.ImageTarget;
@@ -13,6 +14,7 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 
+import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -38,12 +40,19 @@ public class ImageSourceService {
      * @param corrNos      이 수용자들만(비우면 전체)
      * @param corrNoPrefix 이 접두의 수용자만 — 시뮬레이션 데이터({@code SIMIMG…}). 비우면 실제 수집이라 SIM 행을 뺀다
      * @param limit        이번 실행의 최대 수용자 수 — 비우면(또는 0 이하) 상한 없이 끝까지. 청크 크기와 다르다
+     * @param window       최신 사진이 이 창 안에서 생성·수정된 수용자만(1201 수집쿼리) — 비우면 창 없이 전원(수동 실행 · 시험)
      */
     public record Selection(
             List<String> corrNos,  // 이 수용자들만(비우면 전체)
             String corrNoPrefix,   // 이 접두의 수용자만 — 시뮬레이션 데이터({@code SIMIMG…})
-            Integer limit          // 이번 실행의 최대 수용자 수 — 비우면(또는 0 이하) 상한 없이 끝까지
+            Integer limit,         // 이번 실행의 최대 수용자 수 — 비우면(또는 0 이하) 상한 없이 끝까지
+            BatchWindow window     // 최신 사진의 생성·수정 일시 창 — 비우면 창 없이 전원
     ) {
+
+        /** 창 없이 — 수동 실행 · 시험. */
+        public Selection(List<String> corrNos, String corrNoPrefix, Integer limit) {
+            this(corrNos, corrNoPrefix, limit, null);
+        }
 
         public static Selection all(Integer limit) {
             return new Selection(null, null, limit);
@@ -87,7 +96,7 @@ public class ImageSourceService {
         if (max != null) {
             limit = limit == null ? max : Math.min(limit, max);
         }
-        Selection out = new Selection(corr, sel.corrNoPrefix(), limit);
+        Selection out = new Selection(corr, sel.corrNoPrefix(), limit, sel.window());
         log.warn("[운영 테스트 조건] 사진 최종 조회 조건 — {} · 교정번호 {} · 상한 {} (요청: 교정번호 {} · 상한 {}) · 기간 조건은 사진에 미적용",
                 testFilter.describe(), corr == null ? "전체" : corr.size() + "명", limit == null ? "없음" : limit + "명",
                 sel.corrNos() == null ? "전체" : sel.corrNos().size() + "명", sel.limit());
@@ -138,7 +147,7 @@ public class ImageSourceService {
         }
 
         private List<ImageTarget> nextByKey(int want) {
-            List<ImageTarget> rows = queryLatest(null, sel.corrNoPrefix(), lastCorrNo, want, !recorded);
+            List<ImageTarget> rows = queryLatest(null, sel.corrNoPrefix(), sel.window(), lastCorrNo, want, !recorded);
             recorded = true;
             if (!rows.isEmpty()) {
                 String last = rows.get(rows.size() - 1).corrNo();
@@ -157,7 +166,7 @@ public class ImageSourceService {
             while (out.isEmpty() && listPos < corrNos.size()) {
                 List<String> batch = corrNos.subList(listPos, Math.min(corrNos.size(), listPos + Math.min(IN_BATCH, want)));
                 listPos += batch.size();
-                out.addAll(queryLatest(batch, sel.corrNoPrefix(), null, batch.size(), !recorded));
+                out.addAll(queryLatest(batch, sel.corrNoPrefix(), sel.window(), null, batch.size(), !recorded));
                 recorded = true;
             }
             return out;
@@ -189,11 +198,15 @@ public class ImageSourceService {
         return prefix != null && SYNTHETIC_PREFIXES.stream().anyMatch(s -> prefix.trim().startsWith(s));
     }
 
-    private List<ImageTarget> queryLatest(List<String> corrNos, String prefix, String afterCorrNo, int limit, boolean record) {
+    private List<ImageTarget> queryLatest(List<String> corrNos, String prefix, BatchWindow window, String afterCorrNo, int limit,
+                                          boolean record) {
+        // 최신 1장 = 생성·수정 일시가 가장 늦은 사진(같으면 생성 일시 · 순번) — ref/1201_수집쿼리.sql 과 같은 정렬(NVL 대신 COALESCE)
         StringBuilder sql = new StringBuilder()
                 .append("SELECT CORR_NO, IMAGE_SN, IMAGE_CMMN_FILE_ID FROM (")
-                .append(" SELECT B.CORR_NO, B.IMAGE_SN, B.IMAGE_CMMN_FILE_ID,")
-                .append("        ROW_NUMBER() OVER (PARTITION BY B.CORR_NO ORDER BY B.IMAGE_SN DESC) AS RN")
+                .append(" SELECT B.CORR_NO, B.IMAGE_SN, B.IMAGE_CMMN_FILE_ID, B.CRT_DT, B.MDFCN_DT,")
+                .append("        ROW_NUMBER() OVER (PARTITION BY B.CORR_NO")
+                .append(" ORDER BY GREATEST(B.CRT_DT, COALESCE(B.MDFCN_DT, B.CRT_DT)) DESC NULLS LAST,")
+                .append(" B.CRT_DT DESC NULLS LAST, B.IMAGE_SN DESC) AS RN")
                 .append("   FROM ").append(tables.irimBsifDs()).append(" B")
                 .append("  WHERE B.IMAGE_SE_CD = :seCd");
         MapSqlParameterSource p = new MapSqlParameterSource("seCd", props.imageSeCd());
@@ -242,7 +255,18 @@ public class ImageSourceService {
                     .append(" WHERE PI.CORR_NO = B.CORR_NO AND PI.CORR_INSTT_CD IN (:testInsttCds))");
             p.addValue("testInsttCds", testInstt);
         }
-        sql.append(") T WHERE RN = 1 ORDER BY CORR_NO OFFSET 0 ROWS FETCH NEXT :limit ROWS ONLY");
+        sql.append(") T WHERE RN = 1");
+        if (window != null) {
+            // 그 최신 사진이 창 안에서 생성 또는 수정된 수용자만 — 일배치 창이면 1201 의 TRUNC(SYSDATE) - 1 ~ TRUNC(SYSDATE)
+            sql.append(" AND ((T.CRT_DT >= :winFrom AND T.CRT_DT < :winTo) OR (T.MDFCN_DT >= :winFrom AND T.MDFCN_DT < :winTo))");
+            p.addValue("winFrom", Timestamp.valueOf(window.from()));
+            p.addValue("winTo", Timestamp.valueOf(window.to()));
+        }
+        // 공통파일이 있고 지워지지 않은 사진만 — 1201 의 JOIN TB_SMSM_CMFI_BS F ON F.CMMN_FILE_ID = T.IMAGE_CMMN_FILE_ID AND F.DEL_YN = 'N'
+        sql.append(" AND EXISTS (SELECT 1 FROM ").append(tables.smsmCmfiBs()).append(" F")
+                .append(" WHERE F.CMMN_FILE_ID = T.IMAGE_CMMN_FILE_ID AND F.DEL_YN = :notDeleted)");
+        p.addValue("notDeleted", voiceProps.source().flag().notDeleted());
+        sql.append(" ORDER BY CORR_NO OFFSET 0 ROWS FETCH NEXT :limit ROWS ONLY");
         p.addValue("limit", Math.max(1, limit));
         List<ImageTarget> rows = new NamedParameterJdbcTemplate(jdbc).query(sql.toString(), p, (rs, i) ->
                 ImageTarget.latest(rs.getString("CORR_NO"), rs.getInt("IMAGE_SN"), rs.getString("IMAGE_CMMN_FILE_ID")));
@@ -256,7 +280,8 @@ public class ImageSourceService {
                 m.put("IMAGE_CMMN_FILE_ID", t.imageCmmnFileId());
                 out.add(m);
             }
-            trace.add(ImageTrace.Step.QUERY, "수용자별 최신 사진 — IMAGE_SE_CD='1' 중 IMAGE_SN 최대(첫 페이지)", "SQL",
+            trace.add(ImageTrace.Step.QUERY, "수용자별 최신 사진 — IMAGE_SE_CD='1' 중 생성·수정 일시가 가장 늦은 1장"
+                            + (window == null ? "" : " · 그 사진이 창 안에서 생성·수정된 수용자만") + " · 공통파일 삭제 안 됨(첫 페이지)", "SQL",
                     inline(sql.toString(), p) + ";",
                     ImageTrace.table(List.of("CORR_NO", "IMAGE_SN", "IMAGE_CMMN_FILE_ID"), out, rows.size(), 5));
         }

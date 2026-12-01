@@ -122,6 +122,10 @@ public class ImageTrace {
         if (v instanceof Number) {
             return v.toString();
         }
+        if (v instanceof java.sql.Timestamp ts) {
+            // 시각 — 표준 리터럴(Oracle · PostgreSQL · H2 공통)
+            return "TIMESTAMP '" + ts.toLocalDateTime().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")) + "'";
+        }
         return "'" + String.valueOf(v).replace("'", "''") + "'";
     }
 }

@@ -193,7 +193,7 @@ class UnstructuredReprocessChainTest {
                 new LogCollectorClient.ChainBatch("IMG15", "PARTIAL", "IMAGE_COLLECT", "수용자 이미지 수집", D15, null, null),
                 new LogCollectorClient.ChainBatch("IMG17", "FAIL", "IMAGE_COLLECT", "수용자 이미지 수집", D15.plusDays(2), null, null)));
         when(logc.fileProcs(anyString(), anyInt())).thenAnswer(inv -> t4("F-" + inv.getArgument(0)));
-        when(image.runReopened(any(), anyString(), any())).thenReturn(mock(ImageCollectService.ImageRunResult.class));
+        when(image.runReopened(any(), anyString(), any(), any())).thenReturn(mock(ImageCollectService.ImageRunResult.class));
         UnstructuredBatchService.Plan p = new UnstructuredBatchService.Plan(BatchWindow.manual(D15, D15.plusSeconds(1)),
                 ResumeMode.FULL, "IMG15", false, "ADMIN/reprocess:IMG15", false, true);
 
@@ -203,10 +203,30 @@ class UnstructuredReprocessChainTest {
         for (String id : List.of("IMG15", "IMG17")) {
             o.verify(logc).reopenBatch(eq(id), any(), isNull(), isNull());
             ArgumentCaptor<List<JsonNode>> rows = ArgumentCaptor.forClass(List.class);
-            o.verify(image).runReopened(any(), eq(id), rows.capture());
+            // T1 구간이 없던 배치(창을 남기기 전) — 창 없이 전원을 다시 본다
+            o.verify(image).runReopened(any(), eq(id), rows.capture(), isNull());
             assertThat(rows.getValue()).extracting(n -> n.path("rec_file_id").asText()).containsExactly("F-" + id);
         }
         verify(image, never()).run(any(), any());
+    }
+
+    @Test
+    @DisplayName("이미지 — 원배치 T1 구간이 있으면 그 창으로 다시 조회한다(1201 수집쿼리) · 구간이 없던 옛 배치는 창 없이")
+    void imageReopenUsesOriginWindow() throws Exception {
+        when(logc.failedChain("IMG15", true)).thenReturn(List.of(
+                new LogCollectorClient.ChainBatch("IMG15", "FAIL", "IMAGE_COLLECT", "수용자 이미지 수집", D15.plusHours(3),
+                        D15.minusDays(1), D15),
+                new LogCollectorClient.ChainBatch("IMG17", "FAIL", "IMAGE_COLLECT", "수용자 이미지 수집", D15.plusDays(2), null, null)));
+        when(logc.fileProcs(anyString(), anyInt())).thenAnswer(inv -> t4("F-" + inv.getArgument(0)));
+        when(image.runReopened(any(), anyString(), any(), any())).thenReturn(mock(ImageCollectService.ImageRunResult.class));
+        UnstructuredBatchService.Plan p = new UnstructuredBatchService.Plan(BatchWindow.manual(D15, D15.plusSeconds(1)),
+                ResumeMode.FULL, "IMG15", false, "ADMIN/reprocess:IMG15", false, true);
+
+        service.execute(p, null);
+
+        verify(logc).reopenBatch(eq("IMG15"), any(), eq(D15.minusDays(1)), eq(D15));
+        verify(image).runReopened(any(), eq("IMG15"), any(), eq(BatchWindow.manual(D15.minusDays(1), D15)));
+        verify(image).runReopened(any(), eq("IMG17"), any(), isNull());
     }
 
     @Test

@@ -29,7 +29,7 @@ class VoiceModeStateTest {
                         new VoiceProperties.Flag("Y", "Y", "N", "Y"),
                         VoiceProperties.XvarmMode.MOCK_DEV, new VoiceProperties.XvarmMock("sm", "xvarm"),
                         new VoiceProperties.LocalH2("jdbc:h2:mem:t", "sa", "", 10, 0),
-                        new VoiceProperties.DirectDb("jdbc:postgresql://localhost:1/x", "", "u", "", 1000, 1, 0, 60000),
+                        new VoiceProperties.DirectDb("jdbc:postgresql://localhost:1/x", "", "u", "", 1000, 1, 0, 60000, true),
                         VoiceProperties.XvarmJoin.TRACE),
                 new VoiceProperties.Broker(VoiceProperties.BrokerMode.MOCK, "", java.util.List.of(), 100, 10),
                 new VoiceProperties.Phone(VoiceProperties.PhoneMode.MOCK),
@@ -38,7 +38,7 @@ class VoiceModeStateTest {
                 new VoiceProperties.Decrypt(VoiceProperties.DecryptMode.SKIP, ""),
                 new VoiceProperties.Stt(VoiceProperties.SttMode.MOCK, "", 30),
                 new VoiceProperties.Batch(20, false,
-                        List.of("0", "1"), 500, "VOICE_ANALYSIS", "TEST_BATCH", "UNSTRUCTURED", false),
+                        List.of("0", "1"), List.of("1", "4", "5", "7"), 500, "VOICE_ANALYSIS", "TEST_BATCH", "UNSTRUCTURED", false),
                 new VoiceProperties.Sim(false),
                 new VoiceProperties.Acquire(VoiceProperties.AcquireMode.BROKER), VoiceProperties.Inbound.defaults());
     }

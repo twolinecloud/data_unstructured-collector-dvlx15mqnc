@@ -158,8 +158,63 @@ class BoramiSourceJdbcTest {
         egovframework.unstructured.collector.common.config.VoiceProperties.Flag f = props.source().flag();
         BatchWindow w = wide();
         return new BoramiQueryParams(tables.imscPtprDt(), tables.imphUcdrDs(), tables.rerdTfinDs(), tables.smsmCmfiBs(),
-                xvarmTable, f.recordedYes(), f.ptcrYes(), f.notDeleted(), f.encrypted(), w.from(), w.to(), SPECL, 100, 0,
-                List.of(), List.of(), xvarmJoin);
+                xvarmTable, f.respondedYes(), f.ptcrYes(), f.notDeleted(), f.encrypted(), w.from(), w.to(), SPECL,
+                props.batch().adncSeCd(), 100, 0, List.of(), List.of(), xvarmJoin);
+    }
+
+    /** 시험용 직접 수정 — 다음 시험의 sim.seed() 가 SIM 행을 다시 만든다. */
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+
+    @Test
+    @DisplayName("접견구분(v5) — 일반·당일·화상·스마트(1·4·5·7)만 · 변호인(2)으로 바꾸면 빠진다")
+    void meetQueryFiltersAdncSeCd() {
+        assertThat(props.batch().adncSeCd()).containsExactly("1", "4", "5", "7");
+        jdbcTemplate.update("UPDATE " + tables.rerdTfinDs() + " SET ADNC_SE_CD = '2' WHERE TARE_FILE_NO = 'SIM-MEET-001'");
+        jdbcTemplate.update("UPDATE " + tables.rerdTfinDs() + " SET ADNC_SE_CD = '7' WHERE TARE_FILE_NO = 'SIM-MEET-002'");
+
+        assertThat(source.findMeetTargets(wide(), SPECL, 100)).extracting(VoiceTarget::idempotencyKey)
+                .hasSize(6).doesNotContain("SIM-MEET-001").contains("SIM-MEET-002");
+    }
+
+    @Test
+    @DisplayName("접견은 녹음 ID(TBLT_RECRD_FILE_ID)로 공통파일을 잇는다(v5) — 녹음 ID 가 비면 녹화 ID 가 있어도 빠진다")
+    void meetQueryJoinsByRecordFileId() {
+        jdbcTemplate.update("UPDATE " + tables.rerdTfinDs()
+                + " SET TBLT_VTR_FILE_ID = TBLT_RECRD_FILE_ID, TBLT_RECRD_FILE_ID = NULL WHERE TARE_FILE_NO = 'SIM-MEET-003'");
+
+        assertThat(source.findMeetTargets(wide(), SPECL, 100)).extracting(VoiceTarget::idempotencyKey)
+                .hasSize(6).doesNotContain("SIM-MEET-003");
+    }
+
+    @Test
+    @DisplayName("전화는 응답여부(TELP_PCALL_RSPNS_YN)로 거른다(v5) — 녹음여부(RECRD_YN)는 보지 않는다")
+    void phoneQueryUsesRespondedFlag() {
+        jdbcTemplate.update("UPDATE " + tables.imphUcdrDs() + " SET TELP_PCALL_RSPNS_YN = 'N' WHERE VRFC_ESTL_ID = 'SIM-PHONE-001'");
+        jdbcTemplate.update("UPDATE " + tables.imphUcdrDs() + " SET TELP_PCALL_RECRD_YN = 'N' WHERE VRFC_ESTL_ID = 'SIM-PHONE-002'");
+
+        assertThat(source.findPhoneTargets(wide(), SPECL, 100)).extracting(VoiceTarget::idempotencyKey)
+                .hasSize(6).doesNotContain("SIM-PHONE-001").contains("SIM-PHONE-002");
+        assertThat(jdbc.countByFlagShortcut(wide(), 100)).as("지름길도 같은 응답여부 조건").isEqualTo(6);
+    }
+
+    @Test
+    @DisplayName("창은 생성일시 또는 수정일시(v5) — 사흘 전에 만들고 방금 고친 행은 지금 창에 잡히고, 수정일시를 되돌리면 빠진다")
+    void windowIncludesModifiedRows() {
+        LocalDateTime now = LocalDateTime.now();
+        BatchWindow recent = BatchWindow.manual(now.minusMinutes(3), now.plusMinutes(1));
+        java.sql.Timestamp old = java.sql.Timestamp.valueOf(now.minusDays(3));
+        java.sql.Timestamp justNow = java.sql.Timestamp.valueOf(now.minusMinutes(1));
+        jdbcTemplate.update("UPDATE " + tables.rerdTfinDs() + " SET CRT_DT = ?, MDFCN_DT = ? WHERE TARE_FILE_NO = 'SIM-MEET-001'", old, justNow);
+        jdbcTemplate.update("UPDATE " + tables.imphUcdrDs() + " SET CRT_DT = ?, MDFCN_DT = ? WHERE VRFC_ESTL_ID = 'SIM-PHONE-001'", old, justNow);
+
+        assertThat(source.findMeetTargets(recent, SPECL, 100)).extracting(VoiceTarget::idempotencyKey).contains("SIM-MEET-001");
+        assertThat(source.findPhoneTargets(recent, SPECL, 100)).extracting(VoiceTarget::idempotencyKey).contains("SIM-PHONE-001");
+
+        jdbcTemplate.update("UPDATE " + tables.rerdTfinDs() + " SET MDFCN_DT = CRT_DT WHERE TARE_FILE_NO = 'SIM-MEET-001'");
+        jdbcTemplate.update("UPDATE " + tables.imphUcdrDs() + " SET MDFCN_DT = CRT_DT WHERE VRFC_ESTL_ID = 'SIM-PHONE-001'");
+        assertThat(source.findMeetTargets(recent, SPECL, 100)).extracting(VoiceTarget::idempotencyKey).doesNotContain("SIM-MEET-001");
+        assertThat(source.findPhoneTargets(recent, SPECL, 100)).extracting(VoiceTarget::idempotencyKey).doesNotContain("SIM-PHONE-001");
     }
 
     @Test

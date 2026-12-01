@@ -15,8 +15,8 @@
   ⚠ ${} 는 바인딩이 아니라 문자열 치환이다. 식별자는 SQL 문법상 바인딩할 수 없어 어쩔 수 없고,
     대신 BoramiTableNames 가 형식을 검증한 값만 들어온다.
 
-  ⚠ 원장 DB 직접 접근은 금지되어 있다(2026-08-07 메타빌드 협의) — I/F 테이블/뷰가 확정되면
-    스키마·테이블명 설정만 바꾸면 되도록 조인 구조와 컬럼 별칭을 분리해 두었다(계획서 Q15).
+  ⚠ 운영은 보라미 DB 프록시를 직접 조회한다(2026-11-16 회의 · 풀 없이 동시 2) — 스키마·테이블명은 설정으로만 바꾼다.
+  ⚠ 조건은 수집쿼리 v5(ref/수집쿼리_1129_v5.sql)와 같다(2026-12-01) — 녹음 ID 조인 · 접견구분 · 생성/수정 일시 창 · 통화 응답여부.
 
   ⚠ Oracle / PostgreSQL / H2 에서 모두 도는 표준 문법만 쓴다.
 -->
@@ -63,15 +63,15 @@
     <!--
       접견 녹음 4단 조인.
         ① ${p.tImsc}  특이수용자상세 : SPECL_MNG_SE_CD 로 대상 선별
-        ② ${p.tRerd}  녹취파일내역   : CORR_NO 로 녹취 건 → TBLT_VTR_FILE_ID
-        ③ ${p.tSmsm}  공통파일기본   : CMMN_FILE_ID = ②.TBLT_VTR_FILE_ID → DOC_ID
+        ② ${p.tRerd}  녹취파일내역   : CORR_NO 로 녹취 건 → TBLT_RECRD_FILE_ID(녹음 · 녹화 TBLT_VTR_FILE_ID 아님) · 접견구분 p.adncCodes
+        ③ ${p.tSmsm}  공통파일기본   : CMMN_FILE_ID = ②.TBLT_RECRD_FILE_ID → DOC_ID
         ④ ${p.tXvarm} XVARM         : ELEMENTID = ③.DOC_ID → FILEKEY  (p.xvarmJoin 일 때만 · voice.source.xvarm-join=TRACE)
 
       ※ 2026-11-28 XVARM 제거 1단계 — ④는 브로커 방식이 FILEKEY 로 원본을 찾을 때만 필요하다. 보라미 동기화 방식(2단계)은
          DOC_ID 로 찾으므로 ④를 빼고(xvarm-join=NONE) 그 표를 아예 읽지 않는다. ③의 FILE_NM(원본 파일명)은 확장자를 알려고 같이 읽는다.
       ※ 삭제 플래그가 셋이다(녹취 DEL_YN · 녹음파일 RECRD_FILE_DEL_YN · 공통파일 DEL_YN).
          하나라도 놓치면 이미 지워진 파일을 XVARM 에 요청하게 된다.
-      ※ ③④ 테이블은 2026-09-12 기준 borami-db 에 없다. 실연동 전까지 접견은 MOCK 을 쓴다.
+      ※ 창은 생성일시 또는 수정일시(v5) — 행을 먼저 만들고 파일 ID 를 나중에 채우는 건을 다음 창에서 줍는다. 이미 처리한 건은 멱등 표식이 거른다.
       ※ ① 은 JOIN 이 아니라 EXISTS 다(2026-11-27). 특이수용자상세 PK 가 (CORR_NO, 상세순번)이라 한 사람이 지정을
          둘 이상(예: 마약 1 + 엄격 3) 받으면 JOIN 은 녹취 1건을 그 수만큼 돌려준다. 그러면 같은 녹취를 STT · 전송 · T4 에
          두 번 남기고, 워커가 여럿이면 두 건이 같은 수신 파일을 두고 부딪혀 둘 다 실패했다. 이 표는 '대상인가'만 본다.
@@ -99,17 +99,19 @@
             , F.FILE_NM                   AS DOC_FILE_NAME
         FROM ${p.tRerd} R
         INNER JOIN ${p.tSmsm} F
-                ON F.CMMN_FILE_ID = R.TBLT_VTR_FILE_ID
+                ON F.CMMN_FILE_ID = R.TBLT_RECRD_FILE_ID
                AND F.DEL_YN = #{p.flagNotDeleted}
         <if test="p.xvarmJoin">
         LEFT JOIN ${p.tXvarm} X
                ON X.ELEMENTID = F.DOC_ID
         </if>
-        WHERE R.CRT_DT &gt;= #{p.from}
-          AND R.CRT_DT &lt;  #{p.to}
+        WHERE ((R.CRT_DT &gt;= #{p.from} AND R.CRT_DT &lt; #{p.to})
+            OR (R.MDFCN_DT &gt;= #{p.from} AND R.MDFCN_DT &lt; #{p.to}))
           AND R.DEL_YN = #{p.flagNotDeleted}
           AND R.RECRD_FILE_DEL_YN = #{p.flagNotDeleted}
-          AND R.TBLT_VTR_FILE_ID IS NOT NULL
+          AND R.TBLT_RECRD_FILE_ID IS NOT NULL
+          AND R.ADNC_SE_CD IN
+              <foreach item="cd" collection="p.adncCodes" open="(" separator="," close=")">#{cd}</foreach>
           AND EXISTS (SELECT 1 FROM ${p.tImsc} P
                        WHERE P.CORR_NO = R.CORR_NO
                          AND P.PTCR_PRSR_RMV_YMD IS NULL
@@ -122,8 +124,8 @@
 
     <!--
       전화 녹음 — 특이수용자 조인 방식(정공법).
-      ※ TELP_PCALL_RECRD_YN 이 '녹음됨' 값인 건만 파일이 존재한다.
-      ※ 2026-09-12 borami-db 에서는 이 컬럼이 전부 'N' 이고 TELP_RECRD_FILE_ID 도 전부 NULL 이었다.
+      ※ 수집쿼리 v5 — 응답한 통화(TELP_PCALL_RSPNS_YN)만 · 파일 유무는 TELP_RECRD_FILE_ID 로 본다(녹음여부 RECRD_YN 은 보지 않는다).
+      ※ 창은 접견과 같이 생성일시 또는 수정일시.
       ※ 특이수용자는 접견과 같은 이유로 EXISTS 다(2026-11-27) — 지정이 둘인 사람의 통화가 두 번 나오지 않게.
     -->
     <select id="selectPhoneTargets" resultMap="voiceTargetMap">
@@ -141,9 +143,9 @@
             , U.CRT_DT                    AS OCCURRED_AT
             , CAST(NULL AS VARCHAR(1))    AS DOC_FILE_NAME
         FROM ${p.tImph} U
-        WHERE U.CRT_DT &gt;= #{p.from}
-          AND U.CRT_DT &lt;  #{p.to}
-          AND U.TELP_PCALL_RECRD_YN = #{p.flagRecordedYes}
+        WHERE ((U.CRT_DT &gt;= #{p.from} AND U.CRT_DT &lt; #{p.to})
+            OR (U.MDFCN_DT &gt;= #{p.from} AND U.MDFCN_DT &lt; #{p.to}))
+          AND U.TELP_PCALL_RSPNS_YN = #{p.flagRespondedYes}
           AND U.DEL_DT IS NULL
           AND U.TELP_RECRD_FILE_ID IS NOT NULL
           AND EXISTS (SELECT 1 FROM ${p.tImsc} P
@@ -175,10 +177,10 @@
             , U.CRT_DT                    AS OCCURRED_AT
             , CAST(NULL AS VARCHAR(1))    AS DOC_FILE_NAME
         FROM ${p.tImph} U
-        WHERE U.CRT_DT &gt;= #{p.from}
-          AND U.CRT_DT &lt;  #{p.to}
+        WHERE ((U.CRT_DT &gt;= #{p.from} AND U.CRT_DT &lt; #{p.to})
+            OR (U.MDFCN_DT &gt;= #{p.from} AND U.MDFCN_DT &lt; #{p.to}))
           AND U.TELP_PTCR_PRSR_YN = #{p.flagPtcrYes}
-          AND U.TELP_PCALL_RECRD_YN = #{p.flagRecordedYes}
+          AND U.TELP_PCALL_RSPNS_YN = #{p.flagRespondedYes}
           AND U.DEL_DT IS NULL
           AND U.TELP_RECRD_FILE_ID IS NOT NULL
         <include refid="testFilterU"/>

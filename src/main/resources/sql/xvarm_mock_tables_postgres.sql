@@ -13,7 +13,7 @@
 CREATE SCHEMA IF NOT EXISTS __SM__;
 
 CREATE TABLE IF NOT EXISTS __SM__.tb_smsm_cmfi_bs (
-    cmmn_file_id        VARCHAR(20)   NOT NULL,   -- 공통파일ID (= TB_RERD_TFIN_DS.TBLT_VTR_FILE_ID)
+    cmmn_file_id        VARCHAR(20)   NOT NULL,   -- 공통파일ID (= TB_RERD_TFIN_DS.TBLT_RECRD_FILE_ID)
     doc_id              VARCHAR(20)   NOT NULL,   -- 문서ID → ASYSCONTENTELEMENT.ELEMENTID
     file_nm             VARCHAR(500),             -- 파일명
     corr_wrk_se_cd      VARCHAR(2),               -- 교정업무구분코드

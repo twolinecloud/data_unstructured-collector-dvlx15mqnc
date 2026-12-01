@@ -55,7 +55,7 @@ voice:
       schema-smsm: ${VOICE_XVARM_MOCK_SCHEMA_SMSM:sm}
       schema-xvarm: ${VOICE_XVARM_MOCK_SCHEMA_XVARM:xvarm}
     flag:
-      recorded-yes: ${VOICE_FLAG_RECORDED_YES:Y}
+      responded-yes: ${VOICE_FLAG_RESPONDED_YES:Y}
       ptcr-yes: ${VOICE_FLAG_PTCR_YES:Y}     # 실DB 관측값은 '0' — 의미 확정 후 조정
       not-deleted: ${VOICE_FLAG_NOT_DELETED:N}
       encrypted: ${VOICE_FLAG_ENCRYPTED:Y}

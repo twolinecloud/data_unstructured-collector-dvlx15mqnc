@@ -51,7 +51,7 @@ voice:
     # (borami 계정에 CREATE SCHEMA/TABLE 권한이 있어야 한다. 없으면 docs/borami_missing_tables.sql 을 DBA 가 돌린다)
     xvarm-mode: ${VOICE_XVARM_MODE:MOCK_DEV}
     flag:
-      recorded-yes: ${VOICE_FLAG_RECORDED_YES:Y}
+      responded-yes: ${VOICE_FLAG_RESPONDED_YES:Y}
       # 관측값이 '0' 이었다. 이 컬럼의 의미가 확정되면 맞춰 넣는다.
       ptcr-yes: ${VOICE_FLAG_PTCR_YES:0}
       not-deleted: ${VOICE_FLAG_NOT_DELETED:N}

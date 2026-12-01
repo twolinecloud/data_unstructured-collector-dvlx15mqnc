@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 
-/** DB 직결 조회 — 개발계 Mock 보라미(H2) 또는 포트포워딩한 실제 {@code borami-db} 를 본다 — ⚠ 2026-08-07 협의로 원장 DB 직접 접근은 금지되어 있고 인터페이스 테이블/뷰 경유가 확정 사항이다. */
+/** DB 직결 조회 — 로컬 Mock 보라미(H2) · 개발계 {@code borami-db} · 운영 보라미 DB 프록시(11-16 회의 · 풀 없이 동시 2)를 본다. */
 @Log4j2
 @Component
 @RequiredArgsConstructor
@@ -29,6 +29,9 @@ public class JdbcBoramiSourceClient implements BoramiSourceClient {
 
     @Override
     public List<VoiceTarget> findMeetTargets(BatchWindow window, List<String> speclCodes, int limit, int offset) {
+        if (props.batch().adncSeCd() == null || props.batch().adncSeCd().isEmpty()) {
+            throw new IllegalStateException("접견구분 코드(voice.batch.adnc-se-cd · VOICE_ADNC_CODES)가 비어 있다 — 변호인 접견까지 수집하지 않게 조회를 멈춘다");
+        }
         try {
             List<VoiceTarget> rows = mapper.selectMeetTargets(params(window, speclCodes, limit, offset));
             log.info("[Source:JDBC] 접견 대상 {}건 (window={}{})", rows.size(), window,
@@ -61,10 +64,8 @@ public class JdbcBoramiSourceClient implements BoramiSourceClient {
         String msg = """
                 %s 조회 실패 — 스키마·테이블 설정이 실제 DB 와 맞는지 확인할 것.
                   현재 대상: %s
-                  설정 키  : voice.source.schema.{imsc,rerd,smsm,xvarm}
-                  참고     : 2026-09-12 기준 borami-db 에는 공통파일기본(TB_SMSM_CMFI_BS)과
-                             XVARM(ASYSCONTENTELEMENT)이 없어 접견은 실DB 로 조회할 수 없다.
-                             접견은 voice.source.mode=MOCK 으로 두고 전화만 DIRECT_JDBC 로 본다.
+                  설정 키  : voice.source.schema.{imsc,rerd,smsm,irim} · voice.source.direct-db.url
+                  참고     : 개발계는 공통파일기본을 xvarm-mock 스키마에 만든다(MOCK_DEV) · 운영은 REAL(실 sm 스키마)
                   원인     : %s"""
                 .formatted(what, tables.describe(), rootMessage(e));
         log.error("[Source:JDBC] {}", msg);
@@ -107,13 +108,14 @@ public class JdbcBoramiSourceClient implements BoramiSourceClient {
                 tables.rerdTfinDs(),
                 tables.smsmCmfiBs(),
                 tables.asysContentElement(),
-                f.recordedYes(),
+                f.respondedYes(),
                 f.ptcrYes(),
                 f.notDeleted(),
                 f.encrypted(),
                 window.from(),
                 window.to(),
                 speclCodes,
+                props.batch().adncSeCd(),
                 limit,
                 Math.max(0, offset),
                 testFilter.insttCds(),

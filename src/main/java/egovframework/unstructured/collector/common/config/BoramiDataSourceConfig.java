@@ -39,6 +39,12 @@ public class BoramiDataSourceConfig {
     @Bean(name = "directDataSource")
     public DataSource directDataSource(VoiceProperties props, SourcePoolPeak peak) {
         VoiceProperties.DirectDb d = props.source().directDb();
+        if (!d.pooled()) {
+            LimitedDriverDataSource limited = LimitedDriverDataSource.of(d);
+            log.info("[DB] 원천 DB(DIRECT_JDBC) 대상 — {} (user={}) · 풀 없음(조회마다 연결·바로 끊음) · 동시 최대 {}", d.url(),
+                    d.username(), limited.maxConcurrent());
+            return limited;
+        }
         HikariDataSource ds = new SourcePoolPeak.Metered(peak);
         ds.setPoolName("borami-direct");
         ds.setJdbcUrl(d.url());

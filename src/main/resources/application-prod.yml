@@ -8,13 +8,23 @@ spring:
 
 voice:
   source:
-    mode: ${VOICE_SOURCE_MODE:ESB_HTTP2DB}
-    # DIRECT_JDBC 로 내릴 때 붙는 실 보라미(Oracle). 원장 DB 직접 접근은 금지되어 있어 I/F 뷰 확정 전에는 쓰지 않는다.
+    # 원천 = 보라미 DB 프록시 직접 조회(11-16 회의) — ESB_HTTP2DB 는 접견·전화 미구현이고 사진은 H2 목 데이터를 읽는다
+    mode: ${VOICE_SOURCE_MODE:DIRECT_JDBC}
+    # 보라미 DB 프록시(Oracle) — 풀 금지: 조회마다 연결·바로 끊음 · 동시 연결 최대 2. 주소·계정은 env(메타빌드 회신 후 차트에)
     direct-db:
       url: ${DB_URL}
       driver-class-name: ${DB_DRIVER:oracle.jdbc.OracleDriver}
       username: ${DB_USER}
       password: ${DB_PASSWORD}
+      pooled: false
+      max-pool-size: ${BORAMI_DB_POOL_MAX:2}
+    # 스키마(수집쿼리 v5 의 RE·SM·IM·IR) — 프록시 쪽 이름이 다르면 env 로 덮는다
+    schema:
+      imsc: ${VOICE_SCHEMA_IMSC:im}
+      rerd: ${VOICE_SCHEMA_RERD:re}
+      smsm: ${VOICE_SCHEMA_SMSM:sm}
+      irim: ${VOICE_SCHEMA_IRIM:ir}
+    xvarm-mode: ${VOICE_XVARM_MODE:REAL}   # 공통파일기본은 실 sm 스키마(개발계 목 테이블 아님)
   # 접견 · 사진은 동기화 폴더로 받는다(voice.acquire.mode=SYNCED 기본 · 대조 300초 간격 · 예산 30분 — application.yml).
   #   브로커 설정은 되돌릴 때만 쓴다(VOICE_ACQUIRE_MODE=BROKER · VOICE_XVARM_JOIN=TRACE · 4단계에서 삭제).
   #   REST 를 지우지 않는 이유 — 지우면 되돌렸을 때 기본값 MOCK(가짜 파일)이 잡힌다

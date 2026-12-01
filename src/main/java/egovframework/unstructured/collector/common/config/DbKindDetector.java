@@ -93,6 +93,14 @@ public class DbKindDetector {
         return kind() == DbKind.POSTGRESQL;
     }
 
+    /** 시뮬레이터 행 생성·삭제는 로컬 H2·개발계 PostgreSQL 에서만 — 운영 보라미(Oracle)·판별 불가 DB 면 멈춘다. */
+    public void requireSimWritable(String what) {
+        DbKind k = kind();
+        if (k != DbKind.H2 && k != DbKind.POSTGRESQL) {
+            throw new IllegalStateException(what + " 는 로컬 H2·개발계 PostgreSQL 에서만 한다 — 지금 대상: " + label() + " (운영 원천에 쓰지 않는다)");
+        }
+    }
+
     /** 화면에 보여 줄 한 줄 — "H2 (로컬 Mock 보라미)" / "PostgreSQL (개발계 borami-db)". */
     public String label() {
         return switch (kind()) {

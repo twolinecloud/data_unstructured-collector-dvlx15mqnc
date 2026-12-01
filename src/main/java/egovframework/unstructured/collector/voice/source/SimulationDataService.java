@@ -153,6 +153,7 @@ public class SimulationDataService {
         if (dailyMeet < 0 || dailyPhone < 0) {
             throw new IllegalArgumentException("건수는 음수일 수 없다");
         }
+        db.requireSimWritable("음성 시뮬레이션 데이터 생성");
         dataset.set(dailyMeet, dailyPhone);
         int meetCount = dailyMeet + periodicPerKind;
         int phoneCount = dailyPhone + periodicPerKind;
@@ -258,8 +259,8 @@ public class SimulationDataService {
                     + "  TBLT_RECRD_FILE_ID, TBLT_VTR_FILE_ID, TARE_FILE_NM, TARE_BGNG_HMS, TARE_END_HMS, TARE_FILE_MG_VL, TARE_FLPTH_NM,"
                     + "  DEL_YN, RECRD_FILE_DEL_YN, RECRD_BKUP_FILE_DEL_YN, CRT_DT, CRT_USR_ID, MDFCN_DT, MDFCN_USR_ID)"
                     + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                    meetKey(i), "CI00001", "01", ymd(at), i, corrNo(i), ymd(at),
-                    "SIMTRCD" + (i < 10000 ? "%04d".formatted(i) : String.valueOf(i)), cmfi, fileNm, hms(at), hms(at.plusMinutes(10)), "1024",
+                    meetKey(i), "CI00001", "1", ymd(at), i, corrNo(i), ymd(at),   // 접견구분 1(일반 예약) · 녹음 ID = 공통파일(v5)
+                    cmfi, "SIMTRCD" + (i < 10000 ? "%04d".formatted(i) : String.valueOf(i)), fileNm, hms(at), hms(at.plusMinutes(10)), "1024",
                     fitPath(slash(meetDir), TARE_FLPTH_MAX),
                     "N", "N", "N", crt, USR, crt, USR);
             if (writeFiles) {
@@ -311,6 +312,7 @@ public class SimulationDataService {
 
     /** Complete Clean — SIM 행 일괄 삭제 + 원본 스토리지의 더미 파일 삭제. */
     public Map<String, Object> clean() {
+        db.requireSimWritable("음성 시뮬레이션 데이터 초기화");
         SqlTrace trace = new SqlTrace();
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("db", db.label());

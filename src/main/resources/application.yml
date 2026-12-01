@@ -106,6 +106,7 @@ voice:
       username: ${BORAMI_DB_USER:${DB_USER:${POSTGRES_USERNAME:borami}}}
       password: ${BORAMI_DB_PASSWORD:${DB_PASSWORD:${POSTGRES_PASSWORD:}}}
       connect-timeout-ms: ${BORAMI_DB_CONNECT_TIMEOUT_MS:3000}
+      pooled: ${BORAMI_DB_POOLED:true}   # false = 풀 없이 조회마다 연결·바로 끊음 · 동시 연결은 max-pool-size 까지(운영 DB 프록시 · 11-16 회의)
       # ── HikariCP (원천 풀 borami-direct · borami-h2) ─────────────────────────────
       #   최대 40 — STT 워커 30개 이상에서도 여유. 최소 유휴 0 이라 쓰지 않는 연결은 열지 않는다.
       #   배치 워커는 원천 DB 를 쓰지 않는다(대상 조회는 루프 전, 로그는 로그 컬렉터 API) → 정상이면 최고치 1~2.
@@ -133,7 +134,7 @@ voice:
     #   ⚠ 실DB 에서 TELP_PTCR_PRSR_YN 은 'Y' 가 아니라 '0' 이었다(2026-09-12).
     #     하드코딩하면 에러 없이 0건만 나와 알아채기 어렵다.
     flag:
-      recorded-yes: ${VOICE_FLAG_RECORDED_YES:Y}    # TELP_PCALL_RECRD_YN 의 '녹음됨'
+      responded-yes: ${VOICE_FLAG_RESPONDED_YES:Y}  # TELP_PCALL_RSPNS_YN 의 '응답함'(수집쿼리 v5 · 녹음여부 RECRD_YN 대신)
       ptcr-yes: ${VOICE_FLAG_PTCR_YES:Y}            # TELP_PTCR_PRSR_YN 의 '특이수용자'
       not-deleted: ${VOICE_FLAG_NOT_DELETED:N}      # DEL_YN 계열의 '삭제 안 됨'
       encrypted: ${VOICE_FLAG_ENCRYPTED:Y}          # CMMN_FILE_ENC_YN 의 '암호화됨'
@@ -241,6 +242,7 @@ voice:
     periodic-lag-min: 20
     periodic-margin-min: ${VOICE_PERIODIC_MARGIN_MIN:10}
     specl-mng-se-cd: ${VOICE_SPECL_CODES:0,1,2,3,5}
+    adnc-se-cd: ${VOICE_ADNC_CODES:1,4,5,7}   # 접견구분 — 일반(예약)·일반(당일)·화상·스마트(수집쿼리 v5 · 변호인 2·돌봄 12 제외)
     max-files-per-run: ${VOICE_MAX_FILES:500}
     job-id: ${VOICE_JOB_ID:VOICE_ANALYSIS}   # 컬렉터 JobId enum(작업명 매핑) — 채번 작업코드는 data-type-cd 가 정한다(UNSTRUCTURED → UNS)
     data-type-cd: UNSTRUCTURED               # 컬렉터 C01 4종 중 비정형(음성). VOICE 는 C01 에 없는 코드였다

@@ -365,8 +365,9 @@ public class DummyDataService {
             inmates.add(inmateRow(corr, i, crt, t));
             cmfi.add(new Object[] {cmfiId, doc, fileNm, "01", "A", crt, "Y", encYn, flagNotDeleted(), crt, t.usr(), crt, t.usr()});
             xvarm.add(new Object[] {doc, slash(file)});
-            rerd.add(new Object[] {key, "CI00001", "01", DummyKeys.ymd8(at.toLocalDate()), seq, corr, DummyKeys.ymd8(at.toLocalDate()),
-                    DummyKeys.recordFileId(t, d, seq), cmfiId, fileNm, hms(at), hms(at.plusMinutes(10)), "1024",
+            // 접견구분 1(일반 예약) · 녹음 ID(TBLT_RECRD_FILE_ID) = 공통파일 — 수집쿼리 v5 조인
+            rerd.add(new Object[] {key, "CI00001", "1", DummyKeys.ymd8(at.toLocalDate()), seq, corr, DummyKeys.ymd8(at.toLocalDate()),
+                    cmfiId, DummyKeys.recordFileId(t, d, seq), fileNm, hms(at), hms(at.plusMinutes(10)), "1024",
                     SimulationDataService.fitPath(slash(meetDir), SimulationDataService.TARE_FLPTH_MAX),
                     flagNotDeleted(), flagNotDeleted(), flagNotDeleted(), crt, t.usr(), crt, t.usr()});
             jobs.add(new FileJob(DummyDataType.MEET, () -> writeFile(file, SilentWav.of(dataset.wavSeconds()), enc)));
@@ -413,8 +414,8 @@ public class DummyDataService {
             inmates.add(inmateRow(corr, i, crt, t));
             // 개인정보 컬럼(수신자명 · 관계 · 전화번호)에는 실제 같은 값을 넣지 않는다
             calls.add(new Object[] {key, "P001", "01", corr, "L001", "(더미)수신자", "(더미)관계", "000-0000-0000",
-                    dt14(at), dt14(at.plusSeconds(5)), dt14(at.plusMinutes(3)), 180, 5, "Y",
-                    0, flag.recordedYes(), flag.ptcrYes(), 1, "CI00001", "(더미)전화실",
+                    dt14(at), dt14(at.plusSeconds(5)), dt14(at.plusMinutes(3)), 180, 5, flag.respondedYes(),   // 응답여부 = 조회 조건(v5)
+                    0, "Y", flag.ptcrYes(), 1, "CI00001", "(더미)전화실",
                     slash(phoneDir), fileNm, DummyKeys.phoneFileKey(t, d, seq), null, null,
                     crt, t.usr(), crt, t.usr()});
             jobs.add(new FileJob(DummyDataType.PHONE, () -> writeFile(file, SilentWav.of(dataset.wavSeconds()), enc)));
@@ -826,12 +827,12 @@ public class DummyDataService {
         return out;
     }
 
-    /** 지울 대시보드 더미의 동기화 폴더 파일 키 — 접견(녹취 → 공통파일 {@code TBLT_VTR_FILE_ID}) · 사진(사진기본 → 공통파일 {@code IMAGE_CMMN_FILE_ID}). */
+    /** 지울 대시보드 더미의 동기화 폴더 파일 키 — 접견(녹취 → 공통파일 · 12-01 전 더미는 녹화 ID 로 이어져 둘 다 본다) · 사진(사진기본 → 공통파일 {@code IMAGE_CMMN_FILE_ID}). */
     private List<InboundKey> placedKeys(String px, String ipx, Object[] args, boolean dated) {
         List<InboundKey> keys = new ArrayList<>();
         try {
             jdbc.query("SELECT R.TARE_FILE_NO, R.TARE_FILE_NM, F.DOC_ID FROM " + tables.rerdTfinDs() + " R"
-                    + " LEFT JOIN " + tables.smsmCmfiBs() + " F ON F.CMMN_FILE_ID = R.TBLT_VTR_FILE_ID"
+                    + " LEFT JOIN " + tables.smsmCmfiBs() + " F ON (F.CMMN_FILE_ID = R.TBLT_RECRD_FILE_ID OR F.CMMN_FILE_ID = R.TBLT_VTR_FILE_ID)"
                     + " WHERE R.TARE_FILE_NO LIKE ? AND " + ownerCond("R", dated), rs -> {
                 keys.add(new InboundKey(InboundKind.MEET, rs.getString("DOC_ID"), rs.getString("TARE_FILE_NM"), "",
                         rs.getString("TARE_FILE_NO")));

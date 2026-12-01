@@ -79,6 +79,7 @@ public class ImageSimulationService {
         if (count < 1 || count > MAX) {
             throw new IllegalArgumentException("수용자 이미지 시뮬레이션은 1~" + MAX + "명입니다: " + count);
         }
+        db.requireSimWritable("사진 시뮬레이션 데이터 생성");
         Map<String, Object> cleaned = clean();
         String ensured = voiceSim.ensureXvarmMockTables();   // 개발계 MOCK_DEV — 공통파일기본·XVARM 테이블이 없으면 만든다
         Timestamp now = Timestamp.valueOf(LocalDateTime.now().withNano(0));
@@ -154,6 +155,7 @@ public class ImageSimulationService {
 
     /** 지운다 — SIM 행(보라미 3테이블 · Admin 매핑) · 더미 원본 · 저장된 SIM 사진. 실제 수용자 행은 손대지 않는다. */
     public Map<String, Object> clean() {
+        db.requireSimWritable("사진 시뮬레이션 데이터 초기화");
         Map<String, Object> counts = new LinkedHashMap<>();
         new TransactionTemplate(txManager).executeWithoutResult(st -> {
             counts.put("imageRows", safeDelete(tables.irimBsifDs(), "CORR_NO LIKE '" + PREFIX + "%'"));

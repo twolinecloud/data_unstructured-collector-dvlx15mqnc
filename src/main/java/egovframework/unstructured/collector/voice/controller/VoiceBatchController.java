@@ -545,7 +545,9 @@ public class VoiceBatchController {
         List<Map<String, Object>> meetSteps = new java.util.ArrayList<>();
         meetSteps.add(sourceStep("보라미 조회", xvarmJoin
                 ? "TB_IMSC_PTPR_DT → TB_RERD_TFIN_DS → TB_SMSM_CMFI_BS → XVARM.ASYSCONTENTELEMENT (4단 조인)"
-                : "TB_IMSC_PTPR_DT → TB_RERD_TFIN_DS → TB_SMSM_CMFI_BS (3단 조회 · XVARM 조인 없음 — DOC_ID 로 찾는다)", xvarmJoin));
+                        + " · 녹음 ID 조인 · 접견구분 " + String.join("·", props.batch().adncSeCd())
+                : "TB_IMSC_PTPR_DT → TB_RERD_TFIN_DS → TB_SMSM_CMFI_BS (3단 조회 · XVARM 조인 없음 — DOC_ID 로 찾는다)"
+                        + " · 녹음 ID 조인 · 접견구분 " + String.join("·", props.batch().adncSeCd()), xvarmJoin));
         if (synced) {
             meetSteps.add(inboundStep());
         } else {
@@ -569,7 +571,7 @@ public class VoiceBatchController {
         phone.put("desc", "단일 테이블 조회 후 ESB 전화 전용 연계 프로바이더가 떨궈 주는 파일을 받는다. XVARM·브로커를 타지 않는다");
         phone.put("steps", List.of(
                 sourceStep("전화 DB 조회",
-                        "TB_IMPH_UCDR_DS 단일 테이블. TELP_PCALL_RECRD_YN='Y' + 특이수용자", false),
+                        "TB_IMPH_UCDR_DS 단일 테이블. TELP_PCALL_RSPNS_YN='Y'(응답) + 녹음 파일 ID + 특이수용자 · 생성/수정 일시 창", false),
                 step("전화 파일 연계", "phone", phoneFileProvider.mode(),
                         dirs.receivePhone(),
                         "별도 서버의 파일을 ESB 전화 전용 프로바이더가 수신 디렉터리에 떨궈 준다. 우리는 대기만 한다"),

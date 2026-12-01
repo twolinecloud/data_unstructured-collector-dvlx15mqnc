@@ -363,7 +363,7 @@ class SttDeidSimServiceTest {
         VoiceDirState dirs = mock(VoiceDirState.class);
         when(dirs.baseDir()).thenReturn(root.resolve("base").toString());
         VoiceProperties vp = mock(VoiceProperties.class);
-        when(vp.batch()).thenReturn(new VoiceProperties.Batch(20, false, List.of("0"), 500, "VOICE_ANALYSIS",
+        when(vp.batch()).thenReturn(new VoiceProperties.Batch(20, false, List.of("0"), List.of("1", "4", "5", "7"), 500, "VOICE_ANALYSIS",
                 "TEST_BATCH", "UNSTRUCTURED", false));
         SttDeidSimService s = new SttDeidSimService(genon, deid, lc, pids, dirs, vp, p, OM, root.resolve("work"));
         services.add(s);

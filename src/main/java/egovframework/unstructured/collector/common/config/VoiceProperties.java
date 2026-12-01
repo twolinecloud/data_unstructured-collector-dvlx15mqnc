@@ -105,7 +105,9 @@ public record VoiceProperties(
             /** 연결 누수 감지(ms) — 빌려 간 연결이 이 시간 넘게 돌아오지 않으면 Hikari 가 빌린 자리의 스택과 함께 WARN 을 남긴다("Connection leak detection triggered"). */
             @DefaultValue("30000") long leakDetectionThresholdMs,
             /** 유휴 연결을 닫기까지(ms) — 시험이 끝나 최고치까지 늘었던 연결이 이만큼 쉬면 닫혀 0 으로 돌아간다. */
-            @DefaultValue("60000") long idleTimeoutMs
+            @DefaultValue("60000") long idleTimeoutMs,
+            /** false = 풀 없이 조회마다 연결·바로 끊음 · 동시 연결은 maxPoolSize 까지(운영 DB 프록시 · 11-16 회의). */
+            @DefaultValue("true") boolean pooled
     ) {}
 
     /** XVARM DB MOCK(개발계) — 개발계 borami-db(PostgreSQL)에 우리가 만드는 두 테이블이 놓일 스키마. */
@@ -132,8 +134,8 @@ public record VoiceProperties(
 
     /** 플래그 컬럼의 값 도메인 — ⚠ 스펙에 값이 적혀 있지 않아 하드코딩하면 안 된다. */
     public record Flag(
-            /** {@code TELP_PCALL_RECRD_YN} 의 '녹음됨' 값 */
-            @DefaultValue("Y") String recordedYes,
+            /** {@code TELP_PCALL_RSPNS_YN} 의 '응답함' 값 — 수집쿼리 v5 가 녹음여부(RECRD_YN) 대신 본다 */
+            @DefaultValue("Y") String respondedYes,
             /** {@code TELP_PTCR_PRSR_YN} 의 '특이수용자' 값 — 실DB 관측값은 '0' 계열이었다 */
             @DefaultValue("Y") String ptcrYes,
             /** {@code DEL_YN}·{@code RECRD_FILE_DEL_YN} 의 '삭제 안 됨' 값 */
@@ -217,6 +219,8 @@ public record VoiceProperties(
             @DefaultValue("false") boolean scheduleEnabled,
             /** 특별관리구분코드 — 조직(0)·마약(1)·관심(2)·엄격(3)·일일중점(5) */
             @DefaultValue({"0", "1", "2", "3", "5"}) List<String> speclMngSeCd,
+            /** 접견구분코드 — 일반(예약 1)·일반(당일 4)·화상(5)·스마트(7) · 변호인(2)·돌봄(12) 제외(수집쿼리 v5) */
+            @DefaultValue({"1", "4", "5", "7"}) List<String> adncSeCd,
             /** 한 번에 처리할 파일 상한(안전장치). */
             @DefaultValue("500") int maxFilesPerRun,
             /** 로그 컬렉터에 배치를 열 때 쓸 JOB_ID. 채번 작업코드는 JOB_ID 가 아니라 데이터 구분이 정한다(UNSTRUCTURED → UNS). */

@@ -43,13 +43,13 @@ CREATE TABLE TB_IMSC_PTPR_DT (
 CREATE TABLE TB_RERD_TFIN_DS (
     TARE_FILE_NO            VARCHAR(26)  NOT NULL,   -- 녹취파일번호 (멱등 키)
     CORR_INSTT_CD           VARCHAR(7)   NOT NULL,   -- 교정기관코드
-    ADNC_SE_CD              VARCHAR(2)   NOT NULL,   -- 접견구분코드
-    RCPT_YMD                CHAR(8)      NOT NULL,   -- 접수일자
+    ADNC_SE_CD              VARCHAR(2)   NOT NULL,   -- 접견구분코드(수집 대상 1·4·5·7 — 수집쿼리 v5)
+    RCPT_YMD               CHAR(8)      NOT NULL,   -- 접수일자
     RCPT_SN                 NUMERIC(5,0) NOT NULL,   -- 접수순번
     CORR_NO                 VARCHAR(18)  NOT NULL,   -- 교정번호 (조인 키)
     ADNC_YMD                CHAR(8)      NOT NULL,   -- 접견일자
-    TBLT_RECRD_FILE_ID      VARCHAR(20),             -- 태블릿녹음파일ID ★ 음성 전용 경로 후보
-    TBLT_VTR_FILE_ID        VARCHAR(20),             -- 태블릿녹화파일ID → TB_SMSM_CMFI_BS.CMMN_FILE_ID
+    TBLT_RECRD_FILE_ID      VARCHAR(20),             -- 태블릿녹음파일ID → TB_SMSM_CMFI_BS.CMMN_FILE_ID(수집쿼리 v5 조인)
+    TBLT_VTR_FILE_ID        VARCHAR(20),             -- 태블릿녹화파일ID(영상 · 수집하지 않는다)
     CCTV_FILE_ID            VARCHAR(20),
     TARE_FILE_NM            VARCHAR(500),            -- 녹취파일명 (포맷 판별 보조)
     TARE_BGNG_HMS           CHAR(6),                 -- 녹취시작시분초
@@ -70,7 +70,7 @@ CREATE TABLE TB_RERD_TFIN_DS (
 
 -- ── 공통파일기본 ────────────────────────────────────────────────────────────
 CREATE TABLE TB_SMSM_CMFI_BS (
-    CMMN_FILE_ID       VARCHAR(20)  NOT NULL,   -- 공통파일ID (= TBLT_VTR_FILE_ID)
+    CMMN_FILE_ID       VARCHAR(20)  NOT NULL,   -- 공통파일ID (= TBLT_RECRD_FILE_ID)
     DOC_ID             VARCHAR(20)  NOT NULL,   -- 문서ID → XVARM.ELEMENTID
     FILE_NM            VARCHAR(500),
     CORR_WRK_SE_CD     VARCHAR(2),

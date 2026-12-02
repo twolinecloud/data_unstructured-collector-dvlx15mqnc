@@ -33,9 +33,9 @@ class InboundKeySaveNameTest {
     @Test
     @DisplayName("이름 = {앞머리}_{교정번호}_{녹취키 · 순번}_{공통파일 ID} — 쿼리와 같은 식")
     void stemMatchesQueryFormula() {
-        assertThat(InboundKey.meet(meet("2026001", "T-77", "F0001")).saveStem()).isEqualTo("MEET_2026001_T-77_F0001");
-        assertThat(InboundKey.photo("D9", "a.JPG", "2026001", 3, "F0009").saveStem()).isEqualTo("PHOTO_2026001_3_F0009");
-        assertThat(InboundKey.photo("D9", "a.JPG", "2026001", 3, "F0009").bizKey()).isEqualTo("2026001#3");
+        assertThat(InboundKey.meet(meet("2026001", "T-77", "F0001")).saveStem()).isEqualTo("MEET_2026001_20261201_T-77_F0001");
+        assertThat(InboundKey.photo("D9", "a.JPG", "2026001", "20261130", 3, "F0009").saveStem()).isEqualTo("PHOTO_2026001_20261130_3_F0009");
+        assertThat(InboundKey.photo("D9", "a.JPG", "2026001", "20261130", 3, "F0009").bizKey()).isEqualTo("2026001#3");
     }
 
     @Test
@@ -58,21 +58,40 @@ class InboundKeySaveNameTest {
     @DisplayName("찾는 이름은 stem(소문자) · 사유 문구는 {이름}.* · 시뮬레이터가 넣는 이름은 {이름}.{확장자}")
     void lookupLabelAndPlacedName() {
         InboundKey k = InboundKey.meet(meet("2026001", "T-77", "F0001"));
-        assertThat(k.lookupName(InboundNaming.SAVE_NAME)).isEqualTo("meet_2026001_t-77_f0001");
-        assertThat(k.expectedLabel(InboundNaming.SAVE_NAME)).isEqualTo("MEET_2026001_T-77_F0001.*");
-        assertThat(k.placedName(InboundNaming.SAVE_NAME, "wav")).isEqualTo("MEET_2026001_T-77_F0001.m4a");
+        assertThat(k.lookupName(InboundNaming.SAVE_NAME)).isEqualTo("meet_2026001_20261201_t-77_f0001");
+        assertThat(k.expectedLabel(InboundNaming.SAVE_NAME)).isEqualTo("MEET_2026001_20261201_T-77_F0001.*");
+        assertThat(k.placedName(InboundNaming.SAVE_NAME, "wav")).isEqualTo("MEET_2026001_20261201_T-77_F0001.m4a");
         assertThat(k.lookupName(InboundNaming.DOC_ID)).isEqualTo("doc-t-77");
+    }
+
+    @Test
+    @DisplayName("생성일 = CRT_DT 의 YYYYMMDD · 없으면 00000000(1203 수집쿼리 NVL 과 같다)")
+    void photoRegYmd() {
+        assertThat(InboundKey.regYmd(java.sql.Timestamp.valueOf("2026-11-30 23:59:59"))).isEqualTo("20261130");
+        assertThat(InboundKey.regYmd((LocalDateTime) null)).isEqualTo("00000000");
+        assertThat(InboundKey.photo("D9", "a.jpg", "2026001", InboundKey.regYmd((LocalDateTime) null), 3, "F0009").saveStem())
+                .isEqualTo("PHOTO_2026001_00000000_3_F0009");
+    }
+
+    @Test
+    @DisplayName("접견 생성일이 비면 00000000 · 1202 이름(날짜 없음)은 걸리지 않는다")
+    void meetCrtYmd() {
+        VoiceTarget noDate = new VoiceTarget(VoiceKind.MEET, "2026001", "T-77", "DOC-T-77", null, true, null,
+                "/rec", "rec_001.wav", null, null, "orig.M4A", "F0001");
+        assertThat(InboundKey.meet(noDate).saveStem()).isEqualTo("MEET_2026001_00000000_T-77_F0001");
+        assertThat(index("MEET_2026001_T-77_F0001.m4a").find(InboundKey.meet(meet("2026001", "T-77", "F0001")),
+                InboundNaming.SAVE_NAME).status()).isEqualTo(InboundIndex.Status.MISSING);
     }
 
     @Test
     @DisplayName("SAVE_NAME 으로 찾는다 — DOC_ID 이름 파일 · 사진 이름 파일은 걸리지 않는다 · 대소문자 무시")
     void findsBySaveName() {
-        InboundIndex idx = index("meet_2026001_T-77_F0001.m4a", "DOC-T-77.m4a", "PHOTO_2026001_3_F0009.jpg");
+        InboundIndex idx = index("meet_2026001_20261201_T-77_F0001.m4a", "DOC-T-77.m4a", "PHOTO_2026001_3_F0009.jpg");
         InboundKey k = InboundKey.meet(meet("2026001", "T-77", "F0001"));
 
         InboundIndex.Lookup hit = idx.find(k, InboundNaming.SAVE_NAME);
         assertThat(hit.status()).isEqualTo(InboundIndex.Status.FOUND);
-        assertThat(hit.chosen().name()).isEqualTo("meet_2026001_T-77_F0001.m4a");
+        assertThat(hit.chosen().name()).isEqualTo("meet_2026001_20261201_T-77_F0001.m4a");
         assertThat(idx.extrasAgainst(List.of(k), InboundNaming.SAVE_NAME)).as("DOC_ID 이름 · 사진 파일은 대상 밖").isEqualTo(2);
 
         assertThat(idx.find(InboundKey.meet(meet("2026001", "T-78", "F0001")), InboundNaming.SAVE_NAME).status())
@@ -82,18 +101,18 @@ class InboundKeySaveNameTest {
     @Test
     @DisplayName("같은 DOC_ID 를 두 건이 써도 이름이 갈린다 — DOC_ID 규칙에서는 모호하던 경우")
     void sharedDocIdNoLongerCollides() {
-        InboundKey a = InboundKey.photo("DOCP", "a.jpg", "C1", 1, "F1");
-        InboundKey b = InboundKey.photo("DOCP", "b.jpg", "C2", 1, "F2");
-        InboundIndex idx = index("PHOTO_C1_1_F1.jpg", "PHOTO_C2_1_F2.jpg");
+        InboundKey a = InboundKey.photo("DOCP", "a.jpg", "C1", "20261130", 1, "F1");
+        InboundKey b = InboundKey.photo("DOCP", "b.jpg", "C2", "20261130", 1, "F2");
+        InboundIndex idx = index("PHOTO_C1_20261130_1_F1.jpg", "PHOTO_C2_20261130_1_F2.jpg");
 
-        assertThat(idx.find(a, InboundNaming.SAVE_NAME).chosen().name()).isEqualTo("PHOTO_C1_1_F1.jpg");
-        assertThat(idx.find(b, InboundNaming.SAVE_NAME).chosen().name()).isEqualTo("PHOTO_C2_1_F2.jpg");
+        assertThat(idx.find(a, InboundNaming.SAVE_NAME).chosen().name()).isEqualTo("PHOTO_C1_20261130_1_F1.jpg");
+        assertThat(idx.find(b, InboundNaming.SAVE_NAME).chosen().name()).isEqualTo("PHOTO_C2_20261130_1_F2.jpg");
     }
 
     @Test
     @DisplayName("같은 폴더에 확장자만 다른 같은 이름 둘이면 모호 — DOC_ID 규칙과 같은 판단")
     void sameStemTwiceIsAmbiguous() {
-        InboundIndex idx = index("MEET_2026001_T-77_F0001.m4a", "MEET_2026001_T-77_F0001.wav");
+        InboundIndex idx = index("MEET_2026001_20261201_T-77_F0001.m4a", "MEET_2026001_20261201_T-77_F0001.wav");
         assertThat(idx.find(InboundKey.meet(meet("2026001", "T-77", "F0001")), InboundNaming.SAVE_NAME).status())
                 .isEqualTo(InboundIndex.Status.AMBIGUOUS);
     }

@@ -427,7 +427,7 @@ public class SimInboundSync {
     private List<Item> photoItems(List<String> prefixes, int limit, Map<String, Object> m) {
         InboundNaming naming = props.inbound().naming();
         String encYes = props.source().flag().encrypted();
-        String sql = "SELECT B.CORR_NO, B.IMAGE_SN, B.IMAGE_CMMN_FILE_ID, C.DOC_ID, C.FILE_NM, C.CMMN_FILE_ENC_YN"
+        String sql = "SELECT B.CORR_NO, B.IMAGE_SN, B.IMAGE_CMMN_FILE_ID, B.CRT_DT, C.DOC_ID, C.FILE_NM, C.CMMN_FILE_ENC_YN"
                 + "  FROM " + tables.irimBsifDs() + " B"
                 + "  LEFT JOIN " + tables.smsmCmfiBs() + " C ON C.CMMN_FILE_ID = B.IMAGE_CMMN_FILE_ID"
                 + " WHERE B.IMAGE_SE_CD = ? AND B.CORR_NO LIKE ?"
@@ -447,7 +447,7 @@ public class SimInboundSync {
                 String encYn = rs.getString("CMMN_FILE_ENC_YN");
                 boolean encrypted = encYn == null || encYn.isBlank() || encYes.equalsIgnoreCase(encYn.trim());
                 InboundKey key = InboundKey.photo(rs.getString("DOC_ID"), rs.getString("FILE_NM"),
-                        corr, rs.getInt("IMAGE_SN"), rs.getString("IMAGE_CMMN_FILE_ID"));
+                        corr, InboundKey.regYmd(rs.getTimestamp("CRT_DT")), rs.getInt("IMAGE_SN"), rs.getString("IMAGE_CMMN_FILE_ID"));
                 String name = key.placedName(naming, "jpg");
                 if (name == null) {
                     noName[0]++;

@@ -42,7 +42,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 /**
- * SAVE_NAME 규칙(ref/1202_수집쿼리.sql SAVE_FILE_NM) — 보라미가 MEET_… · PHOTO_… 이름으로 떨궈 주면
+ * SAVE_NAME 규칙(ref/1203_수집쿼리_전달용.sql SAVE_FILE_NM) — 보라미가 MEET_… · PHOTO_… 이름으로 떨궈 주면
  * 접견 · 사진 배치가 그 이름으로 찾아 끝까지 통하는지 본다. DOC_ID 이름 파일은 더 이상 찾지 않는다.
  */
 @SpringBootTest(properties = {
@@ -146,17 +146,19 @@ class SimInboundSyncSaveNameTest {
     }
 
     @Test
-    @DisplayName("접견 — 시뮬레이션 생성 → MEET_{교정번호}_{녹취키}_{공통파일 ID}.wav 로 놓이고 → 배치 7건 성공 · 성공 건 파일은 지움")
+    @DisplayName("접견 — 시뮬레이션 생성 → MEET_{교정번호}_{생성일}_{녹취키}_{공통파일 ID}.wav 로 놓이고 → 배치 7건 성공 · 성공 건 파일은 지움")
     void meetBySaveName() throws IOException {
         voiceSim.seed();
         List<VoiceTarget> ts = source.findMeetTargets(wide(), props.batch().speclMngSeCd(), 100).stream()
                 .filter(t -> DummyTarget.SIMULATOR.ownsKey(t.idempotencyKey())).toList();
-        assertThat(ts).hasSize(7).allSatisfy(t -> assertThat(t.cmmnFileId()).isNotBlank());
+        assertThat(ts).hasSize(7).allSatisfy(t -> assertThat(t.cmmnFileId()).isNotBlank())
+                .allSatisfy(t -> assertThat(t.occurredAt()).isNotNull());
 
         List<String> placed = names(todayMeet);
         assertThat(placed).hasSize(7).allSatisfy(n -> assertThat(n).startsWith("MEET_"));
         for (VoiceTarget t : ts) {
-            assertThat(placed).contains(InboundKey.meet(t).placedName(props.inbound().naming(), "wav"));
+            assertThat(placed).contains(InboundKey.meet(t).placedName(props.inbound().naming(), "wav"))
+                    .anyMatch(n -> n.contains("_" + InboundKey.regYmd(t.occurredAt()) + "_"));
             assertThat(placed).noneMatch(n -> n.startsWith(t.docId() + "."));
         }
 
@@ -169,12 +171,13 @@ class SimInboundSyncSaveNameTest {
     }
 
     @Test
-    @DisplayName("사진 — 시뮬레이션 생성 → PHOTO_{교정번호}_{순번}_{공통파일 ID}.jpg 로 최신 1장씩 놓이고 → 사진 배치 3건 성공")
+    @DisplayName("사진 — 시뮬레이션 생성 → PHOTO_{교정번호}_{생성일}_{순번}_{공통파일 ID}.jpg 로 최신 1장씩 놓이고 → 사진 배치 3건 성공")
     void photoBySaveName() throws IOException {
         imageSim.seed(3);
 
         List<String> placed = names(todayPhoto);
-        assertThat(placed).hasSize(3).allSatisfy(n -> assertThat(n).startsWith("PHOTO_").contains("_2_").endsWith(".jpg"));
+        assertThat(placed).hasSize(3).allSatisfy(n -> assertThat(n).startsWith("PHOTO_").contains("_2_").endsWith(".jpg")
+                .matches("PHOTO_[^_]+_\\d{8}_2_[^_]+\\.jpg"));
 
         ImageCollectService.ImageRunResult r = image.run(new ImageCollectService.ImageRunRequest(null,
                 ImageSimulationService.PREFIX, null, 2, false, 0L, "TEST", true, null, null));

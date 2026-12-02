@@ -679,8 +679,8 @@
       <div class="d-flex flex-wrap gap-2 align-items-end">
         <div class="input-group input-group-sm" style="max-width:24rem">
           <span class="input-group-text">ROOT_DIR</span>
-          <input type="text" class="form-control font-monospace" id="dir-base" placeholder="C:/k8s/unstructured_collector 또는 /k8s/unstructured_collector">
-          <button class="btn btn-outline-dark" id="btn-dir-base" title="ROOT_DIR 아래 표준 배치(xvram/original_voice_files · esb/meet · esb/phone · xvram/decoding)로 4종을 채웁니다">표준 배치로 채우기</button>
+          <input type="text" class="form-control font-monospace" id="dir-base" placeholder="C:/k8s/unstructured_collector 또는 /kcais/unstructured_collector">
+          <button class="btn btn-outline-dark" id="btn-dir-base" title="ROOT_DIR 아래 표준 배치(sim/original_voice_files · esb/meet · esb/phone · decoding)로 4종을 채웁니다">표준 배치로 채우기</button>
         </div>
         <div class="ms-auto d-flex gap-2">
           <button class="btn btn-sm btn-dark" id="btn-dir-apply">적용</button>
@@ -688,8 +688,8 @@
         </div>
       </div>
       <div class="hint mt-2">
-        ROOT_DIR 은 OS 로 자동 감지 — Windows <code>C:/k8s/unstructured_collector</code>, Linux/K8s <code>/k8s/unstructured_collector</code>. 표준 배치:
-        <code>xvram/original_voice_files</code> · <code>esb/meet</code> · <code>esb/phone</code> · <code>xvram/decoding</code> (없으면 자동 생성).
+        ROOT_DIR 은 OS 로 자동 감지 — Windows <code>C:/k8s/unstructured_collector</code>, Linux/K8s <code>/kcais/unstructured_collector</code>(개발계 차트 VOICE_BASE_DIR · 운영 prod 자동). 표준 배치:
+        <code>sim/original_voice_files</code>(개발 · 로컬) · <code>esb/meet</code> · <code>esb/phone</code> · <code>decoding</code> (없으면 자동 생성).
         STT 결과는 PV 에 남기지 않고 에이전트 커넥터(bypass → 제논)로 보냅니다 — 옛 <code>xenon/</code> 폴더는 쓰지 않습니다(2026-10-01).
         ESB 수신(접견) 폴더는 <b>로컬 브로커의 <code>BROKER_OUTPUT_DIR</code> 과 같아야</b> 합니다 — [브로커 연결 확인] 으로 대조.
       </div>
@@ -893,7 +893,7 @@
       <div id="scen-cards"></div>
       <div class="hint mt-2">
         재처리는 <b>보존된 중간 산출물</b>로 끊긴 단계부터 잇습니다 —
-        복호화 오디오 <code id="scen-dir-audio">…/xvram/decoding</code> ·
+        복호화 오디오 <code id="scen-dir-audio">…/decoding</code> ·
         전사 결과 <code>…/stt_temp/{execId}</code>.
         보존물이 없으면 앞 단계부터 다시 합니다(<code>keep-on-failure=false</code> 환경에서도 재처리가 동작합니다).
         이미 성공한 건은 멱등 표식 때문에 <code>건너뜀</code> 이 됩니다.
@@ -2133,7 +2133,7 @@ function imageSimLi(im) {
   return `<li>수용자 이미지 SIM: <span class="n">${rows + photo}</span>행 · 파일 <span class="n">${(Number(c.originalFiles) || 0) + (Number(c.savedFiles) || 0)}</span>개
       <div class="sub">보라미 SIMIMG… 이미지 ${c.imageRows ?? 0} · 공통파일 ${c.cmfiRows ?? 0} · XVARM ${c.xvarmRows ?? 0}
         · Admin 매핑 tb_src_inmate_photo ${esc(c.photoRows ?? 0)} · 더미 원본 ${c.originalFiles ?? 0} · 저장 사진 ${c.savedFiles ?? 0}
-        (/k8s/unstructured_collector/image)</div></li>`;
+        ({ROOT}/image)</div></li>`;
 }
 
 // 시딩에 쓴 SQL 을 콘솔에 그대로 뿌린다 — DBeaver 에 붙여 넣어 대조할 수 있게.
@@ -2644,7 +2644,7 @@ async function applyDirPreset(key, baseDir) {
 $('btn-dir-toggle').onclick = () => { accToggle('dirs-acc'); $('btn-dir-toggle').textContent = $('dirs-acc').classList.contains('open') ? '접기 ▴' : '편집 ▾'; };
 $('btn-dir-base').onclick = () => {
   const b = $('dir-base').value.trim();
-  if (!b) { log('ROOT_DIR 을 입력하십시오 (예: C:/k8s/unstructured_collector, /k8s/unstructured_collector)', 'er'); return; }
+  if (!b) { log('ROOT_DIR 을 입력하십시오 (예: C:/k8s/unstructured_collector, /kcais/unstructured_collector)', 'er'); return; }
   applyDirPreset('base', b);
 };
 $('btn-dir-apply').onclick = async () => {

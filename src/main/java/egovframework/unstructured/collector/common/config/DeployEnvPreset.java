@@ -56,7 +56,7 @@ public class DeployEnvPreset {
         String cfgRoot = norm(props.dirs().baseDir());
         this.rootDirPreset = !StringUtils.hasText(cfgRoot);
         this.rootDir = rootDirPreset ? defaultRoot(windows, profiles) : cfgRoot;
-        if (rootDirPreset && !windows && profiles.contains("prod")) {
+        if (needsMountCheck(windows, rootDir)) {
             requireMounted(Path.of(PROD_MOUNT));
         }
 
@@ -77,10 +77,15 @@ public class DeployEnvPreset {
     public boolean isWindows() { return windows; }
     public List<String> profiles() { return profiles; }
     public Kind kind() { return kind; }
-    /** ROOT_DIR — Windows {@code C:/k8s/…} · 운영(prod) {@code /kcais/…} · 그 밖 Linux {@code /k8s/…} (설정이 있으면 그 값). */
+    /** ROOT_DIR — Windows {@code C:/k8s/…} · 운영(prod) {@code /kcais/…} · 그 밖 Linux {@code /k8s/…} (설정이 있으면 그 값 · 개발계 차트는 VOICE_BASE_DIR=/kcais/…). */
     public String rootDir() { return rootDir; }
 
-    /** 설정이 없을 때 ROOT_DIR — Windows 는 로컬 · prod 프로파일은 /kcais · 그 밖(개발계)은 /k8s. */
+    /** 시뮬레이션 · 시험 데이터를 쓰는 환경인가 — 개발 · 로컬 프로필만(운영 저장소에 시뮬레이션 폴더를 만들지 않는다). */
+    public boolean simulationAllowed() {
+        return profiles.contains("dev") || profiles.contains("local");
+    }
+
+    /** 설정이 없을 때 ROOT_DIR — Windows 는 로컬 · prod 프로파일은 /kcais · 그 밖(CI 등)은 /k8s. */
     static String defaultRoot(boolean windows, List<String> profiles) {
         if (windows) {
             return ROOT_WINDOWS;
@@ -88,10 +93,15 @@ public class DeployEnvPreset {
         return profiles.contains("prod") ? ROOT_PROD : ROOT_LINUX;
     }
 
-    /** 운영 데이터 볼륨이 안 붙었으면 기동을 멈춘다 — 그대로 두면 파일이 컨테이너 임시 영역에 쌓였다가 재기동 때 사라진다. */
+    /** ROOT_DIR 가 /kcais 아래면(자동 · 설정 모두) 볼륨이 붙었는지 본다 — Windows 는 보지 않는다. */
+    static boolean needsMountCheck(boolean windows, String rootDir) {
+        return !windows && rootDir != null && (rootDir.equals(PROD_MOUNT) || rootDir.startsWith(PROD_MOUNT + "/"));
+    }
+
+    /** 데이터 볼륨이 안 붙었으면 기동을 멈춘다 — 그대로 두면 파일이 컨테이너 임시 영역에 쌓였다가 재기동 때 사라진다. */
     static void requireMounted(Path mount) {
         if (!Files.isDirectory(mount)) {
-            throw new IllegalStateException("운영 데이터 볼륨이 " + mount + " 에 마운트되지 않았습니다 — 차트 deployment.volume.dataMountPath 를 "
+            throw new IllegalStateException("데이터 볼륨이 " + mount + " 에 마운트되지 않았습니다 — 차트 deployment.volume.dataMountPath 를 "
                     + mount + " 로 두거나 VOICE_BASE_DIR 로 저장 경로를 지정하십시오.");
         }
     }

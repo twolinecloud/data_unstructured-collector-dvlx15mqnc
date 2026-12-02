@@ -47,7 +47,7 @@ public class LocalArtifacts {
         //
         //   ① {ROOT}/stt_temp/{execId}/  — 전사 결과(SEND 재처리용)
         out.put("sttTempFiles", sttTemp.clearMatching(mine));
-        // ② {ROOT}/xvram/decoding/decrypted_* — 복호화 오디오(ANALYZE 재처리용).
+        // ② {ROOT}/decoding/decrypted_* — 복호화 오디오(ANALYZE 재처리용).
         int audio = 0;
         Path work = Path.of(dirs.work());
         if (Files.isDirectory(work)) {

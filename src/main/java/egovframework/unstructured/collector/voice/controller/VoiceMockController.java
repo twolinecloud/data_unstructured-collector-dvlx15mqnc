@@ -185,11 +185,11 @@ public class VoiceMockController {
                        컬렉터가 `JOB_ID='TEST_BATCH'` 인 T1 과 하위 T2~T8 을 FK 안전 순서로
                        연쇄 삭제합니다. 삭제 SQL 에 작업코드 조건이 박혀 있어 운영 배치는
                        어떤 경우에도 걸리지 않습니다.
-                    2. **로컬 산출물** — 멱등 표식·수신 파일·작업 파일·**재처리 보존물**(`{ROOT}/stt_temp/**` 전사 · `{ROOT}/xvram/decoding/decrypted_*` 복호화 오디오)
+                    2. **로컬 산출물** — 멱등 표식·수신 파일·작업 파일·**재처리 보존물**(`{ROOT}/stt_temp/**` 전사 · `{ROOT}/decoding/decrypted_*` 복호화 오디오)
                     3. **전송 수신증** — 시험 배치(EXEC_ID 에 `TST`)가 에이전트 커넥터에 보낸 수신증(수집기 메모리). STT 결과는 PV 에 남기지 않는다
                     4. **시뮬레이션 데이터** — 음성: DB 의 SIM 접두 메타 행 일괄 DELETE + XVARM 원본 더미 파일 삭제 (= `DELETE /sim-data`)
                        · 수용자 이미지: 6번 탭 [SIM 데이터 정리] 와 같은 정리 (= `DELETE /api/v1/mock/image/sim` — 보라미 SIMIMG… 행 ·
-                       Admin 매핑 `tb_src_inmate_photo` · 더미 원본 · `/k8s/unstructured_collector/image` 저장 사진). 응답의 `imageSim`
+                       Admin 매핑 `tb_src_inmate_photo` · 더미 원본 · `{ROOT}/image` 저장 사진). 응답의 `imageSim`
 
                     즉 시뮬레이터가 만든 것을 전부 되돌립니다. 다시 돌리려면 [시뮬레이션 데이터 생성] 을 누릅니다.
                     """)
@@ -346,7 +346,7 @@ public class VoiceMockController {
                     - `pv`         : 개발계 PV `/k8s` 아래 표준 배치
                     - `base`       : `baseDir` 파라미터로 준 뿌리 아래 표준 배치 (예 `baseDir=D:/data`)
 
-                    표준 배치: `{base}/xvram/original_voice_files` · `{base}/esb/meet` · `{base}/esb/phone` · `{base}/xvram/decoding`
+                    표준 배치: `{base}/sim/original_voice_files` · `{base}/esb/meet` · `{base}/esb/phone` · `{base}/decoding`
                     """)
     @PutMapping("/dirs/preset")
     public Map<String, Object> applyDirPreset(@RequestParam String key,

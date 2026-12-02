@@ -125,10 +125,10 @@ voice:
       interval-sec: ${VOICE_INBOUND_RECONCILE_INTERVAL_SEC:60}
       budget-min: ${VOICE_INBOUND_RECONCILE_BUDGET_MIN:5}
 
-  # ── PVC 마운트 지점 — ROOT_DIR 자동: Linux /k8s/unstructured_collector ──────────────
-  #   차트 dataMountPath /k8s 아래 unstructured_collector/ 가 표준 배치로 자동 생성된다(esb · xvram). STT 결과는 PV 에 남기지 않는다(에이전트 커넥터 전송).
+  # ── PVC 마운트 지점 — ROOT_DIR = 차트 VOICE_BASE_DIR=/kcais/unstructured_collector(dataMountPath /kcais · 2026-12-02 운영과 같게) ──
+  #   차트 dataMountPath /kcais 아래 unstructured_collector/ 가 표준 배치로 자동 생성된다(esb · decoding · sim). STT 결과는 PV 에 남기지 않는다(에이전트 커넥터 전송).
   #   동기화 폴더 = 접견 esb/meet · 사진 esb/photo(같은 PV · VOICE_MEET_DIR · VOICE_PHOTO_DIR).
-  #   브로커로 되돌릴 때만 브로커 파드가 같은 PV 를 마운트하고 BROKER_OUTPUT_DIR=/k8s/unstructured_collector/esb/meet 로 맞춘다.
+  #   브로커로 되돌릴 때만 브로커 파드가 같은 PV 를 마운트하고 BROKER_OUTPUT_DIR 을 접견 수신 폴더와 같은 경로로 맞춘다(브로커 차트 마운트도 /kcais 로).
   dirs:
     base-dir: ${VOICE_BASE_DIR:}
     xvarm-original: ${VOICE_XVARM_ORIGINAL_DIR:}
@@ -164,7 +164,7 @@ logging:
 # ── 수용자 이미지 — Admin DB(개발계, service-core 네임스페이스) ─────────────────
 #   계정은 차트가 Turaco backing Secret secret-admin-db-fy9tjq4tsk(username/password)에서 ADMIN_DB_USERNAME ·
 #   ADMIN_DB_PASSWORD 로 준다(data_HelmChart f60994b). 비어 있으면 매핑 단계가 인증 실패로 남는다.
-#   사진 저장소는 차트가 데이터 PV 를 /k8s 에 붙이고 IMAGE_OUTPUT_DIR=/k8s/unstructured_collector/image 로 준다.
+#   사진 저장소는 차트가 데이터 PV 를 /kcais 에 붙이고 IMAGE_OUTPUT_DIR=/kcais/unstructured_collector/image 로 준다.
 #   매핑 테이블 DDL(db/admin/V1__tb_src_inmate_photo.sql)은 개발계에 적용돼 있다(2026-09-29).
 
 # ── 비정형 admin 연동 — 개발계 admin-api 에서 UNSTRUCTURED 설정을 읽는다(조회 확인 2026-10-02, 인증 없음) ──

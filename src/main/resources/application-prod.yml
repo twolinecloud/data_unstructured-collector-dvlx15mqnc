@@ -34,6 +34,9 @@ voice:
     mode: ${VOICE_STT_MODE:NPU}
   decrypt:
     mode: ${VOICE_DECRYPT_MODE:REAL}
+  # 제논 WF9 — 운영 기본 REST(실호출) · MOCK 이면 늘 빈 결과라 위험 신호가 조용히 0건이 된다 · 키가 비면 작업자가 멈춰 기다린다
+  risk-wf9:
+    portal-mode: ${GENON_WF9_MODE:${GENON_PORTAL_MODE:REST}}
 
   # ROOT_DIR 자동(prod = /kcais/unstructured_collector · 볼륨이 /kcais 에 없으면 기동 중단) 아래 표준 배치. 환경변수로 개별 덮어쓰기 가능.
   dirs:
@@ -53,6 +56,11 @@ voice:
 log-collector:
   enabled: true
   base-url: ${LOG_COLLECTOR_BASE_URL}
+
+# 에이전트 커넥터 — 운영은 실제 커넥터(비식별 · 전송). 기본값 MOCK(가짜 가림 · 내장 수신기)으로 떨어지지 않게 둔다
+agent-connector:
+  mode: ${AGENT_CONNECTOR_MODE:REST}
+  base-url: ${AGENT_CONNECTOR_BASE_URL:http://agent-connector-dp8qbi7xqh:8080}
 
 logging:
   level:

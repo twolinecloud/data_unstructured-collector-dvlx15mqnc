@@ -76,6 +76,7 @@ public class CloudSendService {
         if (UnstructuredBatchService.isImageBatch(b)) {
             throw new UserFacingRejection(MSG_IMAGE_NOT_SENT, "클라우드 전송 거절 — 수용자 이미지 배치(마지막 단계 STORE · 내부 저장): execId=" + id);
         }
+        batch.requireNotTestBatch(b, "클라우드 전송");
         String t1 = b.path("exec_sts_cd").asText("");
         String send = UnstructuredBatchService.sendStepStatus(d);
         if ("RUNNING".equals(t1) || "WAIT".equals(t1)) {

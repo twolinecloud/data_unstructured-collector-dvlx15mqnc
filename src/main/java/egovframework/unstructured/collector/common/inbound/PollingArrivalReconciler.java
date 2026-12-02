@@ -78,9 +78,11 @@ public class PollingArrivalReconciler implements ArrivalReconciler {
         // 찾을 이름이 없는 건 — 기다려도 소용없다
         for (InboundKey k : all) {
             if (!k.searchable(naming)) {
-                failed.put(k, naming == InboundNaming.ORIGINAL
-                        ? "동기화 폴더에서 찾을 이름이 없다 — 원본 파일명이 비어 있다"
-                        : "동기화 폴더에서 찾을 이름이 없다 — 공통파일 DOC_ID 가 비어 있다");
+                failed.put(k, switch (naming) {
+                    case ORIGINAL -> "동기화 폴더에서 찾을 이름이 없다 — 원본 파일명이 비어 있다";
+                    case SAVE_NAME -> "동기화 폴더에서 찾을 이름이 없다 — 저장 이름(교정번호 · 녹취키/순번 · 공통파일 ID) 중 빈 값이 있다";
+                    default -> "동기화 폴더에서 찾을 이름이 없다 — 공통파일 DOC_ID 가 비어 있다";
+                });
             }
         }
         waiting.removeAll(failed.keySet());

@@ -863,9 +863,9 @@ public class ImageCollectService {
         return null;
     }
 
-    /** 동기화 폴더에서 찾을 키 — DOC_ID · 공통파일 FILE_NM(확장자 · ORIGINAL 규칙의 이름) · 교정번호#순번(같은 DOC_ID 를 두 건이 써도 갈린다). */
+    /** 동기화 폴더에서 찾을 키 — DOC_ID · 공통파일 FILE_NM(확장자 · ORIGINAL 규칙의 이름) · 교정번호#순번(같은 DOC_ID 를 두 건이 써도 갈린다) · SAVE_NAME 이름. */
     private static InboundKey photoKey(ImageTarget t) {
-        return InboundKey.photo(t.docId(), t.fileName(), t.corrNo() + "#" + t.imageSn());
+        return InboundKey.photo(t.docId(), t.fileName(), t.corrNo(), t.imageSn(), t.imageCmmnFileId());
     }
 
     /** 사진 동기화 폴더 — 한 실행 동안의 대조 상태(2-4 · 2-5 · 계획서 2.2 ④ ⑥ · 2.3.1). */

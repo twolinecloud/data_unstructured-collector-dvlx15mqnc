@@ -117,11 +117,13 @@ class VoiceSyncedFolderE2ETest {
         sim.seed();
         idempotency.clearAll();
         meetDir = Path.of(dirs.receiveMeet());
-        if (Files.isDirectory(meetDir)) {
-            try (Stream<Path> s = Files.walk(meetDir)) {
-                for (Path p : s.sorted(Comparator.reverseOrder()).toList()) {
-                    if (!p.equals(meetDir)) {
-                        Files.delete(p);
+        for (Path dir : List.of(meetDir, Path.of(dirs.sortedMeet()))) {   // 수신 폴더 · 후처리 정리 폴더
+            if (Files.isDirectory(dir)) {
+                try (Stream<Path> s = Files.walk(dir)) {
+                    for (Path p : s.sorted(Comparator.reverseOrder()).toList()) {
+                        if (!p.equals(dir)) {
+                            Files.delete(p);
+                        }
                     }
                 }
             }

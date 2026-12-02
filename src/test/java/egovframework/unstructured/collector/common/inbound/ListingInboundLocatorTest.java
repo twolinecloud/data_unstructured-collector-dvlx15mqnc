@@ -189,6 +189,76 @@ class ListingInboundLocatorTest {
         assertThat(idx.extrasAgainst(java.util.List.of(key("DOC1"), key("DOC9")), InboundNaming.DOC_ID)).isEqualTo(2);
     }
 
+    /** 수신 폴더 tmp/meet · 정리 폴더 tmp/sorted-meet. */
+    private ListingInboundLocator sortingLocator(Map<String, String> overrides) {
+        return new ListingInboundLocator(k -> tmp.resolve("meet"), k -> tmp.resolve("sorted-meet"), props(overrides), clock);
+    }
+
+    @Test
+    @DisplayName("정리 폴더도 읽는다 — 루트 + 청소 전 날짜 폴더(보관 7일 + 오늘 = 11-22 까지) · 정리 폴더의 끝 표식은 보지 않는다")
+    void readsSortedFolder() throws IOException {
+        Files.createDirectories(tmp.resolve("meet"));
+        put("sorted-meet/20261129/DOC1.wav", "a");
+        put("sorted-meet/DOC2.wav", "b");
+        put("sorted-meet/20261122/DOC3.wav", "c");
+        put("sorted-meet/20261121/DOC4.wav", "d");
+        put("sorted-meet/_DONE", "");
+
+        InboundIndex idx = sortingLocator(Map.of("voice.inbound.reconcile.done-marker", "_DONE")).snapshot(InboundKind.MEET);
+
+        for (String d : new String[]{"DOC1", "DOC2", "DOC3"}) {
+            InboundIndex.Lookup l = idx.find(key(d), InboundNaming.DOC_ID);
+            assertThat(l.status()).as(d).isEqualTo(InboundIndex.Status.FOUND);
+            assertThat(l.chosen().sorted()).as(d).isTrue();
+        }
+        assertThat(idx.find(key("DOC4"), InboundNaming.DOC_ID).status()).as("청소 대상 날짜 폴더").isEqualTo(InboundIndex.Status.MISSING);
+        assertThat(idx.doneMarker()).isFalse();
+        assertThat(idx.inboundTotal()).isZero();
+        assertThat(idx.total()).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("같은 이름이 수신 · 정리 폴더에 다 있으면 수신 폴더(새로 온 것)를 고른다 — 폴더가 달라 모호가 아니다")
+    void inboundWinsOverSorted() throws IOException {
+        Path rcv = put("meet/20261128/DOC1.wav", "new");
+        Path sorted = put("sorted-meet/20261129/DOC1.mp3", "old");
+        Files.setLastModifiedTime(rcv, FileTime.from(clock.instant().minusSeconds(86_400)));
+        Files.setLastModifiedTime(sorted, FileTime.from(clock.instant().minusSeconds(60)));
+
+        InboundIndex.Lookup l = sortingLocator(Map.of()).snapshot(InboundKind.MEET).find(key("DOC1"), InboundNaming.DOC_ID);
+
+        assertThat(l.status()).isEqualTo(InboundIndex.Status.FOUND);
+        assertThat(l.chosen().path()).as("수정 시각이 더 이르더라도").isEqualTo(rcv);
+        assertThat(l.copies()).extracting(InboundIndex.Entry::path).containsExactly(sorted);
+    }
+
+    @Test
+    @DisplayName("대상 밖 · 빈 폴더 판정은 수신 폴더만 센다 — 정리 폴더의 남은 파일(재처리 몫)은 대상 밖이 아니다")
+    void extrasCountInboundOnly() throws IOException {
+        put("meet/20261129/DOC1.wav", "a");
+        put("meet/20261129/OTHER1.wav", "b");
+        put("sorted-meet/20261129/OTHER2.wav", "c");
+
+        InboundIndex idx = sortingLocator(Map.of()).snapshot(InboundKind.MEET);
+
+        assertThat(idx.extrasAgainst(java.util.List.of(key("DOC1")), InboundNaming.DOC_ID)).isEqualTo(1);
+        assertThat(idx.inboundTotal()).isEqualTo(2);
+        assertThat(idx.total()).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("정리 폴더가 없어도 된다(아직 옮긴 적 없음) · 정리 폴더가 수신 폴더와 같으면 무시한다(두 번 읽지 않음)")
+    void missingOrSameSortedFolder() throws IOException {
+        put("meet/DOC1.wav", "a");
+
+        assertThat(sortingLocator(Map.of()).snapshot(InboundKind.MEET).total()).isEqualTo(1);
+
+        ListingInboundLocator same = new ListingInboundLocator(k -> tmp.resolve("meet"), k -> tmp.resolve("meet/."), props(Map.of()), clock);
+        assertThat(same.sortedRoot(InboundKind.MEET)).isNull();
+        assertThat(same.snapshot(InboundKind.MEET).total()).isEqualTo(1);
+        assertThat(locator(Map.of()).sortedRoot(InboundKind.MEET)).as("3인자 생성자 = 정리 폴더 없음").isNull();
+    }
+
     @Test
     @DisplayName("로케이터는 이름을 묻지 않는다 — Files.exists · notExists · isRegularFile · isDirectory 를 쓰지 않는다(NFS negative dentry)")
     void neverProbesNamesDirectly() throws IOException {

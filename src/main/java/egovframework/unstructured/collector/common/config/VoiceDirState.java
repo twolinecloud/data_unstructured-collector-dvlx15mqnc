@@ -35,6 +35,9 @@ public class VoiceDirState {
     public static final String REL_RECEIVE_PHOTO = "esb/photo";
     /** WF9 스풀 — 복호화 폴더 옆(Wf9Spool · VOICE_RISK_WF9_SPOOL_DIR 이 비었을 때). */
     public static final String REL_WF9_SPOOL = "wf9-spool";
+    /** ESB 후처리 정리 폴더 — 대조로 도착이 확인된 접견 · 사진을 (YYYYMMDD/) 아래로 옮겨 둔다(2026-12-02). */
+    public static final String REL_SORTED_MEET = "meet";
+    public static final String REL_SORTED_PHOTO = "photo";
     /** 옛 배치의 부모 폴더(2026-12-02 전 {ROOT}/xvram/…) — 기동 때 새 자리로 옮긴다. */
     static final String LEGACY_PARENT = "xvram";
 
@@ -172,6 +175,16 @@ public class VoiceDirState {
         return or(props.dirs().receivePhoto(), norm(baseDir) + "/" + REL_RECEIVE_PHOTO);
     }
 
+    /** ESB 후처리 정리 폴더(접견) — 비우면 {ROOT}/meet. */
+    public String sortedMeet() {
+        return or(props.dirs().sortedMeet(), norm(baseDir) + "/" + REL_SORTED_MEET);
+    }
+
+    /** ESB 후처리 정리 폴더(사진) — 비우면 {ROOT}/photo. */
+    public String sortedPhoto() {
+        return or(props.dirs().sortedPhoto(), norm(baseDir) + "/" + REL_SORTED_PHOTO);
+    }
+
     /** 종류별 수신 디렉터리. */
     public Path receiveDir(VoiceKind kind) {
         return Path.of(kind == VoiceKind.MEET ? receiveMeet : receivePhone);
@@ -189,13 +202,22 @@ public class VoiceDirState {
         if (props.acquire().mode() == VoiceProperties.AcquireMode.SYNCED) {
             // 사진 동기화 폴더 — SYNCED 에서만 쓴다(BROKER 는 사진도 접견 수신 폴더로 받는다)
             labels.add(new String[] {"receivePhoto", "동기화 폴더 (사진)", "보라미가 사진을 넣는 곳"});
+            if (props.inbound().sort()) {
+                labels.add(new String[] {"sortedMeet", "후처리 정리 (접견)", "대조로 도착이 확인된 접견 파일을 날짜 폴더로 옮겨 두는 곳"});
+                labels.add(new String[] {"sortedPhoto", "후처리 정리 (사진)", "대조로 도착이 확인된 사진을 날짜 폴더로 옮겨 두는 곳"});
+            }
         }
         for (String[] l : labels) {
             if ("xvarmOriginal".equals(l[0]) && !env.simulationAllowed()) {
                 out.put(l[0], "skipped");   // 시뮬레이션 원본 — 운영 저장소에는 만들지 않는다
                 continue;
             }
-            String d = "receivePhoto".equals(l[0]) ? receivePhoto() : snapshot().get(l[0]);
+            String d = switch (l[0]) {
+                case "receivePhoto" -> receivePhoto();
+                case "sortedMeet" -> sortedMeet();
+                case "sortedPhoto" -> sortedPhoto();
+                default -> snapshot().get(l[0]);
+            };
             try {
                 Path p = Path.of(d);
                 boolean existed = Files.isDirectory(p);

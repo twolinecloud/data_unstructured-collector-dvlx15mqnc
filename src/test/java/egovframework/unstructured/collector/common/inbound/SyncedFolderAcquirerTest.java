@@ -28,8 +28,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * 동기화 폴더 확보(2-3) — 계획서 3.3 '확보: 크기 0 · 크기 변함 · 정상 / 동기화 파일을 옮기거나 고치지 않음'.
+ * 동기화 폴더 확보(2-3) — 계획서 3.3 '확보: 크기 0 · 크기 변함 · 정상 / 동기화 파일의 내용은 고치지 않음'.
  * 대조 결과에서 파일을 집고, 대조 뒤 바뀐 파일은 받지 않고, 대조 목록에 없던 건은 그 자리에서 한 번만 본다.
+ * 정리 폴더가 있으면(ESB 후처리 · 2026-12-02) 대조 직후 그리로 옮겨 거기서 읽는다.
  */
 class SyncedFolderAcquirerTest {
 
@@ -60,6 +61,18 @@ class SyncedFolderAcquirerTest {
 
     private SyncedFolderAcquirer acquirer() {
         return acquirer(Map.of());
+    }
+
+    /** 정리 폴더(tmp/meet · tmp/photo)가 있는 확보 — 운영 연결({@link ListingInboundLocator#of})과 같은 4인자. */
+    private SyncedFolderAcquirer sortingAcquirer() {
+        VoiceProperties props = ListingInboundLocatorTest.props(Map.of("voice.sync.stable-check-ms", "50"));
+        ListingInboundLocator locator = new ListingInboundLocator(k -> k == InboundKind.MEET ? meet : photo,
+                k -> tmp.resolve(k == InboundKind.MEET ? "meet" : "photo"), props, clock);
+        return new SyncedFolderAcquirer(new PollingArrivalReconciler(locator, props, clock, clock), locator, props, dirs, clock);
+    }
+
+    private static String slash(Path p) {
+        return p.toString().replace('\\', '/');
     }
 
     private static VoiceTarget target(String docId) {
@@ -178,6 +191,47 @@ class SyncedFolderAcquirerTest {
         assertThat(a.photoRecordKey(req, got)).isEqualTo("esb/photo/20261129/DOCP.jpg");
         Path outside = tmp.getParent().resolve("elsewhere/DOCP.jpg");
         assertThat(a.photoRecordKey(req, outside)).isEqualTo(outside.toAbsolutePath().normalize().toString().replace('\\', '/'));
+    }
+
+    @Test
+    @DisplayName("후처리 — prepare 가 정리 폴더로 옮기고 확보는 거기서 읽는다(수신 자리는 비고 내용 그대로) · 사진 filekey 는 정리 폴더 상대 경로")
+    void prepareSortsThenAcquiresFromSortedFolder() throws IOException {
+        byte[] wav = SilentWav.of(1);
+        Path rcvMeet = put(meet, "20261129/DOC1.wav", wav);
+        Path rcvPhoto = put(photo, "DOCP.jpg", new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 1});
+        SyncedFolderAcquirer a = sortingAcquirer();
+        VoiceTarget t = target("DOC1");
+
+        VoiceFile f = a.acquireMeet(t, "EXEC1", prepareMeet(a, t), () -> false);
+
+        assertThat(f.path()).isEqualTo(tmp.resolve("meet/20261129/DOC1.wav"));
+        assertThat(Files.readAllBytes(f.path())).isEqualTo(wav);
+        assertThat(rcvMeet).doesNotExist();
+
+        InboundKey key = InboundKey.photo("DOCP", "IMG_0001.JPG", "C1#1");
+        Reconciled r = a.prepare(InboundKind.PHOTO, List.of(key), List.of(), WaitBudget.lookOnce(clock), () -> false, null);
+        SourceFileAcquirer.PhotoRequest req = new SourceFileAcquirer.PhotoRequest("DOCP", null, "RID1", "img_C1_1.bin", false, key);
+        Path got = a.acquirePhoto(req, r, () -> false, null);
+
+        assertThat(got).as("루트에 온 사진은 오늘 날짜 폴더로").isEqualTo(tmp.resolve("photo/20261129/DOCP.jpg"));
+        assertThat(rcvPhoto).doesNotExist();
+        assertThat(a.photoRecordKey(req, got)).isEqualTo("photo/20261129/DOCP.jpg");
+        assertThat(a.photoSourceLabel(false)).isEqualTo("동기화 폴더(" + slash(photo) + " → " + slash(tmp.resolve("photo")) + ")");
+        assertThat(a.sortLine()).isEqualTo("후처리 정리 폴더 접견 " + slash(tmp.resolve("meet")) + " · 사진 " + slash(tmp.resolve("photo")));
+        assertThat(acquirer().sortLine()).as("정리 폴더 없는 구성").startsWith("후처리 안 함");
+    }
+
+    @Test
+    @DisplayName("대조 목록에 없던 건을 그 자리에서 볼 때도 옮긴다 · 정리 폴더에 있던 건(재처리)은 거기서 읽는다")
+    void lookOnceSortsAndReadsSorted() throws IOException {
+        Path late = put(meet, "20261128/DOC2.wav", SilentWav.of(1));
+        Path kept = put(tmp.resolve("meet"), "20261127/DOC3.wav", SilentWav.of(1));
+        SyncedFolderAcquirer a = sortingAcquirer();
+
+        assertThat(a.acquireMeet(target("DOC2"), "EXEC1", Reconciled.notUsed(), () -> false).path())
+                .isEqualTo(tmp.resolve("meet/20261128/DOC2.wav"));
+        assertThat(late).doesNotExist();
+        assertThat(a.acquireMeet(target("DOC3"), "EXEC1", prepareMeet(a, target("DOC3")), () -> false).path()).isEqualTo(kept);
     }
 
     @Test

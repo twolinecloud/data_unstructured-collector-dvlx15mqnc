@@ -7,10 +7,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileTime;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
@@ -38,12 +41,30 @@ class InboundCleanerTest {
         Files.createDirectories(tmp.resolve("esb/photo"));
     }
 
+    /** 수정 시각으로 나이를 본다 — 시험이 수정 시각을 바꿔 오래된 파일을 만든다(Linux 는 그때 ctime 이 지금이 된다). */
     private InboundCleaner cleaner(Map<String, String> extra) {
         Map<String, String> m = new HashMap<>(extra);
         VoiceProperties props = ListingInboundLocatorTest.props(m);
         ListingInboundLocator locator = new ListingInboundLocator(
                 k -> k == InboundKind.MEET ? meet : tmp.resolve("esb/photo"), props, clock);
-        return new InboundCleaner(locator, props, clock);
+        return new InboundCleaner(locator, props, clock, InboundCleaner.AgeClock.MODIFIED);
+    }
+
+    /** 정리 폴더(tmp/meet)까지 보는 청소기. */
+    private InboundCleaner sortingCleaner(InboundCleaner.AgeClock age) {
+        VoiceProperties props = ListingInboundLocatorTest.props(Map.of());
+        ListingInboundLocator locator = new ListingInboundLocator(
+                k -> k == InboundKind.MEET ? meet : tmp.resolve("esb/photo"),
+                k -> k == InboundKind.MEET ? tmp.resolve("meet") : tmp.resolve("photo"), props, clock);
+        return new InboundCleaner(locator, props, clock, age);
+    }
+
+    private Path putAt(Path dir, String rel, Duration age) throws IOException {
+        Path p = dir.resolve(rel);
+        Files.createDirectories(p.getParent());
+        Files.write(p, new byte[]{1, 2, 3});
+        Files.setLastModifiedTime(p, FileTime.from(clock.instant().minus(age)));
+        return p;
     }
 
     private InboundCleaner cleaner() {
@@ -151,6 +172,77 @@ class InboundCleanerTest {
         assertThat(r.note()).contains("끝난 건을 지우지 못함").contains("보관 기간 청소 못 함");
         assertThat(r.deleted()).isZero();
         assertThat(r.summary()).as("청소하지 못했는데 '청소 0개' 로 적지 않는다").doesNotContain("보관 기간 청소 0개");
+    }
+
+    @Test
+    @DisplayName("정리 폴더 — 끝난 건은 정리 폴더의 것도 지우고 · 보관 기간 청소도 같은 규칙으로 한다")
+    void sortedFolderCleanedToo() throws IOException {
+        Path sorted = tmp.resolve("meet");
+        Path doneRcv = put("20261129/DOC1.wav", Duration.ofHours(1));
+        Path doneSorted = putAt(sorted, "20261128/DOC1.wav", Duration.ofDays(1));
+        Path failed = putAt(sorted, "20261129/DOC2.wav", Duration.ofHours(2));
+        Path oldDir = putAt(sorted, "20261115/A.wav", Duration.ofDays(14));
+        Path rootOld = putAt(sorted, "OLD.wav", Duration.ofDays(10));
+        Path rootNew = putAt(sorted, "NEW.wav", Duration.ofDays(2));
+
+        InboundCleaner.Report r = sortingCleaner(InboundCleaner.AgeClock.MODIFIED).cleanUp(InboundKind.MEET, List.of(key("DOC1")));
+
+        assertThat(doneRcv).doesNotExist();
+        assertThat(doneSorted).as("정리 폴더로 옮긴 끝난 건").doesNotExist();
+        assertThat(failed).as("실패 건은 재처리 몫으로 남긴다").exists();
+        assertThat(oldDir).doesNotExist();
+        assertThat(oldDir.getParent()).as("비게 된 지난 날짜 폴더").doesNotExist();
+        assertThat(rootOld).doesNotExist();
+        assertThat(rootNew).exists();
+        assertThat(r.deleted()).isEqualTo(2);
+        assertThat(r.purged()).isEqualTo(2);
+        assertThat(r.purgedDirs()).isEqualTo(1);
+        assertThat(r.note()).isNull();
+    }
+
+    @Test
+    @DisplayName("정리 폴더가 아직 없으면 조용히 넘어간다 — 수신 폴더 청소는 그대로")
+    void missingSortedFolderIsQuiet() throws IOException {
+        Path old = put("OLD.wav", Duration.ofDays(10));
+
+        InboundCleaner.Report r = sortingCleaner(InboundCleaner.AgeClock.MODIFIED).cleanUp(InboundKind.MEET, List.of(key("DOC1")));
+
+        assertThat(old).doesNotExist();
+        assertThat(r.purged()).isEqualTo(1);
+        assertThat(r.note()).isNull();
+    }
+
+    @Test
+    @DisplayName("루트 파일은 나이 기준(AgeClock)으로 본다 — 막 도착했으면 수정 시각이 오래돼도 남긴다")
+    void rootAgeUsesAgeClock() throws IOException {
+        Path rcvRoot = put("OLD.wav", Duration.ofDays(30));
+        Path sortedRoot = putAt(tmp.resolve("meet"), "OLD2.wav", Duration.ofDays(30));
+        Path oldDir = put("20261101/C.wav", Duration.ofDays(28));
+        InboundCleaner.AgeClock justArrived = (p, a) -> clock.instant();
+
+        InboundCleaner.Report r = sortingCleaner(justArrived).cleanUp(InboundKind.MEET, List.of());
+
+        assertThat(rcvRoot).as("수신 폴더 루트").exists();
+        assertThat(sortedRoot).as("정리 폴더 루트").exists();
+        assertThat(oldDir).as("날짜 폴더 안은 폴더 날짜 · 수정 시각 규칙 그대로").doesNotExist();
+        assertThat(r.purged()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("도착 시각(ARRIVED) — 수정 시각보다 이르지 않고 · ctime 을 읽을 수 있으면(Linux) ctime 이 이긴다")
+    void arrivedClockIsAtLeastModified() throws IOException {
+        Path p = put("OLD.wav", Duration.ofDays(400));
+        BasicFileAttributes a = Files.readAttributes(p, BasicFileAttributes.class);
+        Instant mtime = a.lastModifiedTime().toInstant();
+
+        Instant arrived = InboundCleaner.AgeClock.ARRIVED.of(p, a);
+
+        assertThat(arrived).isAfterOrEqualTo(mtime);
+        if (FileSystems.getDefault().supportedFileAttributeViews().contains("unix")) {
+            assertThat(arrived).as("방금 쓴 파일의 ctime").isAfter(mtime.plus(Duration.ofDays(300)));
+        } else {
+            assertThat(arrived).as("ctime 이 없으면 수정 시각").isEqualTo(mtime);
+        }
     }
 
     @Test

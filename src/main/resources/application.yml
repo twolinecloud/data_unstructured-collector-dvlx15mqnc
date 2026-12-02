@@ -182,8 +182,12 @@ voice:
   #   delete-after  : 동기화 파일을 지우는 때 — SUCCESS(기본 · 배치 끝에 그 이름(DOC_ID)을 쓰는 건이 이번 배치에서 모두 끝났을 때만 —
   #                   접견은 성공 · 이미 처리된 건(전송 마감 뒤) · 사진은 성공 · 변경 없음 · 더 최신 사진. 실패 · 중단 건은 남긴다(재처리가 다시 읽는다).
   #                   사진은 전체를 본 실행만 지운다 · 접견은 batch.retain-source-file 이면 끝난 건도 남긴다) | NEVER(실데이터 시험용 · 아무것도 지우지 않음)
-  #   retention-days: 지우지 못하고 남은 파일(실패 · 중단 건)을 두는 날 수 [R3] · 0 이면 청소 안 함 — 루트 파일은 수정 시각으로 ·
-  #                   날짜 폴더 안은 폴더 날짜와 수정 시각이 둘 다 지나야 지운다(보라미가 수정 시각을 원본대로 두고 루트에 넣으면 일찍 지울 수 있다 [Q-a])
+  #   retention-days: 지우지 못하고 남은 파일(실패 · 중단 건)을 두는 날 수 [R3] · 0 이면 청소 안 함 — 수신 폴더 · 정리 폴더 둘 다 본다.
+  #                   루트 파일은 도착 시각(수정 시각과 ctime 중 늦은 것 · 원본 수정 시각을 둔 채 넣어도 일찍 지우지 않는다)으로 ·
+  #                   날짜 폴더 안은 폴더 날짜와 수정 시각이 둘 다 지나야 지운다
+  #   sort          : ESB 후처리(2026-12-02) — 대조로 도착이 확인된 파일을 dirs.sorted-meet · sorted-photo 의 (YYYYMMDD/) 아래로 옮겨 읽는다.
+  #                   날짜는 수신 날짜 폴더 그대로(루트에 온 것은 오늘) · 이름은 그대로 · 같은 볼륨이면 이름 바꾸기, 아니면 복사 뒤 원본 삭제 ·
+  #                   크기가 바뀌었거나 못 옮기면 수신 폴더에서 그대로 읽는다 · delete-after=NEVER 면 옮기지 않는다 · 재처리는 정리 폴더에서 다시 찾는다
   inbound:
     naming: ${VOICE_INBOUND_NAMING:DOC_ID}               # DOC_ID | ORIGINAL | MANIFEST
     date-subdir: ${VOICE_INBOUND_DATE_SUBDIR:true}
@@ -196,8 +200,9 @@ voice:
       done-marker: ${VOICE_INBOUND_DONE_MARKER:}
     delete-after: ${VOICE_INBOUND_DELETE_AFTER:SUCCESS}  # SUCCESS | NEVER
     retention-days: ${VOICE_INBOUND_RETENTION_DAYS:7}
+    sort: ${VOICE_INBOUND_SORT:true}                     # ESB 후처리 — false 면 수신 폴더에서 그대로 읽는다
 
-  # ── 디렉터리 5종 — ROOT_DIR 아래 표준 배치 ────────────────────────────────
+  # ── 디렉터리 7종 — ROOT_DIR 아래 표준 배치 ────────────────────────────────
   #   base-dir(ROOT_DIR) 을 비우면 OS · 프로필로 정한다: Windows C:/k8s/unstructured_collector · prod /kcais/unstructured_collector · 그 밖 Linux /k8s/unstructured_collector
   #   개발계 · 운영 차트는 데이터 볼륨을 /kcais 에 붙이고 VOICE_BASE_DIR=/kcais/unstructured_collector 를 준다 — ROOT 가 /kcais 아래인데 볼륨이 없으면 기동을 멈춘다
   #   각 항목을 비우면 ROOT_DIR 로 파생되고, 채우면(환경변수) 그 값이 이긴다. 없는 폴더는 기동·생성·초기화 때 만든다.
@@ -206,6 +211,8 @@ voice:
   #     receive-phone   {ROOT}/esb/phone                    ESB 원본 수신 (전화)
   #     work            {ROOT}/decoding                     복호화(라이브러리) — 평문 음성 · 멱등 표식 .processed · 사진 미도착 장부 inbound
   #     receive-photo   {ROOT}/esb/photo                    보라미 동기화 사진 (SYNCED 에서만 · 2단계). BROKER 는 사진도 receive-meet 로 받는다
+  #     sorted-meet     {ROOT}/meet                         ESB 후처리 정리 (접견) — 도착 확인된 파일을 (YYYYMMDD/) 아래로 옮겨 둔다(SYNCED · inbound.sort)
+  #     sorted-photo    {ROOT}/photo                        ESB 후처리 정리 (사진)
   #   옛 배치 {ROOT}/xvram/{decoding · wf9-spool · original_voice_files} 는 기동 때 새 자리로 옮긴다(2026-12-02 · 설정으로 준 경로는 그대로).
   #   최종 결과 폴더(xenon)는 없다 — STT 결과는 에이전트 커넥터(bypass → 제논)로 보내고 PV 에 남기지 않는다(2026-10-01).
   dirs:
@@ -215,6 +222,8 @@ voice:
     receive-phone: ${VOICE_PHONE_DIR:}
     work: ${VOICE_WORK_DIR:}
     receive-photo: ${VOICE_PHOTO_DIR:}
+    sorted-meet: ${VOICE_MEET_SORTED_DIR:}
+    sorted-photo: ${VOICE_PHOTO_SORTED_DIR:}
 
   # ── 시뮬레이션 데이터 — DB 메타(접견 5·전화 5) + 더미 파일 ─────────────────
   #   기동 시 자동 생성은 로컬(H2)만 켠다. 개발계는 시뮬레이터 [시뮬레이션 데이터 생성] 으로만 만든다.

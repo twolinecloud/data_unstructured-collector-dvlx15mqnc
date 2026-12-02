@@ -89,6 +89,8 @@ public class VoiceCollectService {
     private final egovframework.unstructured.collector.voice.risk.Wf9Spool wf9Spool;
     /** 운영 선별 테스트 조건(환경 변수 SOURCE_TEST_*) — 비어 있으면 기존 기준 */
     private final egovframework.unstructured.collector.common.config.SourceTestFilter testFilter;
+    /** 운영 보호 — 운영 프로필에서 시험 실행(TEST_BATCH)을 거절한다. */
+    private final egovframework.unstructured.collector.common.config.TestRunGuard testRunGuard;
 
     /** 건을 동시에 처리할 워커 수 — 운영 기본은 1(순차). */
     @org.springframework.beans.factory.annotation.Value("${voice.batch.concurrency:1}")
@@ -158,7 +160,8 @@ public class VoiceCollectService {
     public VoiceBatchResult run(BatchWindow window, List<VoiceKind> kinds, String triggerBy, boolean testRun,
                                 ResumeMode resume, String fromExecId, Workers workers,
                                 java.util.function.BiConsumer<String, Boolean> onExecId, Reopened reopened) {
-        return runInWindow(testWindow(window, reopened), kinds, triggerBy, testRun, resume, fromExecId, workers, onExecId, reopened);
+        testRunGuard.requireNotTest(testRun, "음성 배치 · triggerBy=" + triggerBy + (reopened == null ? "" : " · reopen=" + reopened.execId()));
+        return runInWindow(testWindow(window, reopened),kinds, triggerBy, testRun, resume, fromExecId, workers, onExecId, reopened);
     }
 
     /** 운영 선별 테스트 기간({@code SOURCE_TEST_FROM/TO})이 있으면 시간창을 그것으로 바꾼다 — T1 구간 기록도 바뀐 창으로 남는다. */

@@ -58,9 +58,26 @@ class MockApiBlockFilterTest {
         assertThat(MockApiBlockFilter.isBlocked("/api/v1/mockingbird")).isFalse();
         assertThat(MockApiBlockFilter.isBlocked("/api/v1/voice/faultsX")).isFalse();
         assertThat(MockApiBlockFilter.isBlocked("/api/v1/voice/status")).isFalse();
-        assertThat(MockApiBlockFilter.isBlocked("/api/v1/voice/batches/daily")).isFalse();
         assertThat(MockApiBlockFilter.isBlocked("/internal/unstructured/run")).isFalse();
         assertThat(MockApiBlockFilter.isBlocked(null)).isFalse();
+    }
+
+    @Test
+    @DisplayName("운영 시험 실행 차단 — 음성 직접 실행 · 멱등 초기화 · 시뮬레이터 화면 · 샘플은 막고, 정기 배치 · admin 연동 · 사진 수동 실행은 둔다")
+    void blocksTestRunsButKeepsOperations() {
+        for (String p : new String[]{"/api/v1/voice/batches/daily", "/api/v1/voice/batches/periodic", "/api/v1/voice/batches/manual",
+                "/api/v1/voice/batches/resume", "/api/v1/voice/batches/on-demand", "/api/v1/voice/idempotency",
+                "/unstructured_collector_simulator.html", "/voice_collector_simulator.html", "/samples", "/samples/음성/a.wav"}) {
+            assertThat(MockApiBlockFilter.isBlocked(p)).as(p).isTrue();
+        }
+        for (String p : new String[]{"/api/v1/voice/batches/dailyX", "/api/v1/voice/batches/preserved", "/api/v1/voice/batches/progress",
+                "/api/v1/voice/batches/cancel", "/api/v1/voice/batches/pending", "/api/v1/voice/batches/watermark",
+                "/api/v1/image/batches", "/api/v1/image/progress", "/api/v1/image/cancel",
+                "/internal/batch/run", "/internal/batch/reprocess", "/internal/batch/cloud-send", "/internal/batch/status",
+                "/internal/schedule/refresh", "/internal/collect/unstructured-incremental", "/internal/collect/reprocess",
+                "/actuator/health", "/samplesX"}) {
+            assertThat(MockApiBlockFilter.isBlocked(p)).as(p).isFalse();
+        }
     }
 
     /** 실제 Tomcat 으로 — 인코딩 · 세미콜론 · 경로 정규화는 MockMvc 로는 재현되지 않는다. */
@@ -117,7 +134,14 @@ class MockApiBlockFilterTest {
                     {"GET", "/api/v1/voice/faults"},
                     {"PUT", "/api/v1/mock/modes/broker?value=REST"},
                     {"PUT", "/api/v1/mock/endpoints/broker?value=http://localhost:9999"},
-                    {"GET", "/api/v1/mock/modes"}}) {
+                    {"GET", "/api/v1/mock/modes"},
+                    {"POST", "/api/v1/voice/batches/daily?test=true"},
+                    {"POST", "/api/v1/voice/batches/manual?test=true"},
+                    {"POST", "/api/v1/voice/batches/on-demand"},
+                    {"DELETE", "/api/v1/voice/idempotency"},
+                    {"GET", "/unstructured_collector_simulator.html"},
+                    {"GET", "/voice_collector_simulator.html"},
+                    {"GET", "/samples/%EC%9D%8C%EC%84%B1/a.wav"}}) {
                 HttpResponse<String> r = send(c[0], c[1]);
                 assertThat(r.statusCode()).as(c[0] + " " + c[1]).isEqualTo(404);
                 assertThat(r.body()).as(c[1]).contains("운영 환경에서는 제공하지 않는 API 입니다");
@@ -145,6 +169,7 @@ class MockApiBlockFilterTest {
         @DisplayName("막지 않는 API 는 그대로 동작한다 — 필터가 전체를 막는 것이 아니다")
         void otherApisStillWork() throws Exception {
             assertThat(send("GET", "/api/v1/voice/batches/preserved").statusCode()).isEqualTo(200);
+            assertThat(send("GET", "/api/v1/image/progress").statusCode()).isEqualTo(200);
         }
     }
 }

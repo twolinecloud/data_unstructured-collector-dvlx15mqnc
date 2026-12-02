@@ -82,7 +82,8 @@ class UnstructuredReprocessChainTest {
                 new UnstructuredBatchProperties.Admin("", Duration.ofSeconds(2), Duration.ofSeconds(3)),
                 new UnstructuredBatchProperties.Schedule(300000, "Asia/Seoul"),
                 new UnstructuredBatchProperties.Batch(true, 1500)),
-                mock(egovframework.unstructured.collector.common.transfer.TransmitHoldClient.class));
+                mock(egovframework.unstructured.collector.common.transfer.TransmitHoldClient.class),
+                egovframework.unstructured.collector.common.config.TestRunGuard.allowAll());
         ReflectionTestUtils.setField(service, "catchupLookbackDays", 30);
     }
 

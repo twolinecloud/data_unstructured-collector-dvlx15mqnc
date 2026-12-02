@@ -165,12 +165,25 @@ class CloudSendServiceTest {
     }
 
     @Test
+    @DisplayName("운영 — 시험 배치는 계획에서 거절(시험 배치 확인은 이미지 확인 다음 · 장부는 묻지 않는다)")
+    void prodRejectsTestBatch() throws Exception {
+        when(logc.batchDetail("20261016TST001")).thenReturn(detail("20261016TST001", "TEST_BATCH", "SUCCESS", "WAIT"));
+        org.mockito.Mockito.doThrow(new UserFacingRejection(UnstructuredBatchService.MSG_TEST_BATCH, "클라우드 전송 거절 — 시험 배치"))
+                .when(batch).requireNotTestBatch(any(JsonNode.class), eq("클라우드 전송"));
+        assertRejected(() -> service.plan("20261016TST001", "UNSTRUCTURED", "admin01"), UnstructuredBatchService.MSG_TEST_BATCH);
+        verify(batch).requireNotTestBatch(org.mockito.ArgumentMatchers.argThat(b -> "20261016TST001".equals(b.path("exec_id").asText())),
+                eq("클라우드 전송"));
+        verify(holds, never()).holds();
+    }
+
+    @Test
     @DisplayName("화면 안내 — 400 · 503 문구는 공백 포함 60자 이내 · 영문 식별자 · 실행 ID 없음")
     void messagesFitTwoLines() {
         for (String m : List.of(CloudSendService.MSG_NO_TARGET, CloudSendService.MSG_NOT_UNSTRUCTURED_BATCH,
                 CloudSendService.MSG_IMAGE_NOT_SENT, CloudSendService.MSG_NOTHING_TO_SEND, CloudSendService.MSG_SEND_DONE,
                 CloudSendService.MSG_HOLD_NOT_FOUND, CloudSendService.MSG_CANNOT_RESEND, CloudSendService.MSG_SEND_UNAVAILABLE,
-                UnstructuredBatchService.MSG_BUSY, UnstructuredBatchService.MSG_LOG_UNAVAILABLE)) {
+                UnstructuredBatchService.MSG_BUSY, UnstructuredBatchService.MSG_LOG_UNAVAILABLE, UnstructuredBatchService.MSG_TEST_BATCH,
+                egovframework.unstructured.collector.common.config.TestRunGuard.MSG)) {
             assertThat(m.length()).as("%s", m).isLessThanOrEqualTo(UserFacingRejection.MAX_MESSAGE_LEN);
             assertThat(m).as("내부 변수 · 실행 ID 가 섞이지 않는다").doesNotContainPattern("[A-Za-z]");
         }

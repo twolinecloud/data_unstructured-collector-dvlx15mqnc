@@ -3,6 +3,7 @@ package egovframework.unstructured.collector.batch;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import egovframework.unstructured.collector.batch.schedule.BatchSchedule;
+import egovframework.unstructured.collector.common.config.TestRunGuard;
 import egovframework.unstructured.collector.common.config.VoiceProperties;
 import egovframework.unstructured.collector.common.logging.LogCollectorClient;
 import egovframework.unstructured.collector.common.transfer.TransmitHoldClient;
@@ -69,13 +70,17 @@ class UnstructuredBatchServiceTest {
     }
 
     private UnstructuredBatchService service(boolean includeImage) {
+        return service(includeImage, TestRunGuard.allowAll());
+    }
+
+    private UnstructuredBatchService service(boolean includeImage, TestRunGuard guard) {
         VoiceProperties vp = mock(VoiceProperties.class);
         when(vp.batch()).thenReturn(batch);
         UnstructuredBatchProperties props = new UnstructuredBatchProperties(
                 new UnstructuredBatchProperties.Admin("", Duration.ofSeconds(2), Duration.ofSeconds(3)),
                 new UnstructuredBatchProperties.Schedule(300000, "Asia/Seoul"),
                 new UnstructuredBatchProperties.Batch(includeImage, 1500));
-        UnstructuredBatchService s = new UnstructuredBatchService(voice, image, vp, logc, props, holds);
+        UnstructuredBatchService s = new UnstructuredBatchService(voice, image, vp, logc, props, holds, guard);
         ReflectionTestUtils.setField(s, "catchupLookbackDays", 30);
         return s;
     }
@@ -172,6 +177,26 @@ class UnstructuredBatchServiceTest {
         when(logc.batchDetail("20261001TST002")).thenReturn(detail("20261001TST002", "TEST_BATCH", "UNSTRUCTURED",
                 "2026-09-30T00:00:00", "2026-10-01T00:00:00"));
         assertThat(s.planReprocess("20261001TST002", "UNSTRUCTURED", null).testRun()).isTrue();
+    }
+
+    @Test
+    @DisplayName("운영 — 시험 배치(TEST_BATCH)는 재처리 · 클라우드 전송 계획에서 400 · 실제 배치는 그대로 · 개발은 시험으로 재처리")
+    void prodRejectsTestBatch() throws Exception {
+        UnstructuredBatchService prod = service(true, TestRunGuard.blockAll());
+        when(logc.pendingChain(anyString())).thenAnswer(inv -> List.of(chainBatch(inv.getArgument(0))));
+        when(logc.batchDetail("20261001TST002")).thenReturn(detail("20261001TST002", "TEST_BATCH", "UNSTRUCTURED",
+                "2026-09-30T00:00:00", "2026-10-01T00:00:00"));
+        assertRejected(() -> prod.planReprocess("20261001TST002", "UNSTRUCTURED", null), UnstructuredBatchService.MSG_TEST_BATCH,
+                "재처리 거절 — 시험 배치(TEST_BATCH)는 운영에서 다시 돌지 않는다: execId=20261001TST002");
+        assertRejected(() -> prod.requireNotTestBatch(logc.batchDetail("20261001TST002").path("batch"), "클라우드 전송"),
+                UnstructuredBatchService.MSG_TEST_BATCH, "클라우드 전송 거절 — 시험 배치(TEST_BATCH)");
+
+        when(logc.batchDetail("20260915UNS003")).thenReturn(detail("20260915UNS003", "VOICE_ANALYSIS", "UNSTRUCTURED",
+                "2026-09-14T00:00:00", "2026-09-15T00:00:00"));
+        assertThat(prod.planReprocess("20260915UNS003", "UNSTRUCTURED", "SEND").testRun()).isFalse();
+
+        assertThat(service(true).planReprocess("20261001TST002", "UNSTRUCTURED", null).testRun()).as("개발 · 로컬은 그대로").isTrue();
+        verify(voice, never()).run(any(), any(), any(), anyBoolean(), any(), any(), any(), any(), any());
     }
 
     @Test

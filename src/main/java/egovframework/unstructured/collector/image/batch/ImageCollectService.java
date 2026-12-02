@@ -89,6 +89,8 @@ public class ImageCollectService {
     private final VoiceProperties voiceProps;
     /** 작업 폴더 — 사진 미도착 장부({@value #MISS_LEDGER}) 자리. */
     private final VoiceDirState dirs;
+    /** 운영 보호 — 운영 프로필에서 시험 실행 · 시험용 옵션을 거절한다. */
+    private final egovframework.unstructured.collector.common.config.TestRunGuard testRunGuard;
 
     /** 사진 미도착 장부 — 작업 폴더 아래. DOC_ID 만 적는다(교정번호 없음). */
     static final String MISS_LEDGER = "inbound/photo-missing.tsv";
@@ -228,7 +230,49 @@ public class ImageCollectService {
     /** 다시 연 배치 — 실행 ID 와 원배치 T4 실패 행. */
     private record Reopen(String execId, List<com.fasterxml.jackson.databind.JsonNode> failedRows) {}
 
+    /** 운영에서는 시험 실행 · 시험용 옵션을 받지 않는다. */
+    private void requireNoTestOptions(ImageRunRequest req) {
+        if (!testRunGuard.blocked()) {
+            return;
+        }
+        List<String> opts = testOptionsOf(req);
+        if (!opts.isEmpty()) {
+            testRunGuard.reject("이미지 수집 · triggerBy=" + req.triggerBy() + " · 시험용 옵션 " + opts);
+        }
+    }
+
+    /** 시험 실행 · 시험용 옵션(SIM 접두 · 건수 상한 · 워커 수 · 가상 지연 · 장애 주입) — 교정번호 지정 · force 는 운영 옵션이라 뺀다. */
+    static List<String> testOptionsOf(ImageRunRequest req) {
+        List<String> opts = new ArrayList<>();
+        if (req == null) {
+            return opts;
+        }
+        if (Boolean.TRUE.equals(req.testRun())) {
+            opts.add("testRun");
+        }
+        if (Boolean.TRUE.equals(req.simBroker())) {
+            opts.add("simBroker");
+        }
+        if (req.injectFailures() != null && !req.injectFailures().isEmpty()) {
+            opts.add("injectFailures");
+        }
+        if (req.corrNoPrefix() != null && !req.corrNoPrefix().isBlank()) {
+            opts.add("corrNoPrefix");
+        }
+        if (req.limit() != null) {
+            opts.add("limit");
+        }
+        if (req.workers() != null) {
+            opts.add("workers");
+        }
+        if (req.virtualLatencyMs() != null && req.virtualLatencyMs() > 0) {
+            opts.add("virtualLatencyMs");
+        }
+        return opts;
+    }
+
     private ImageRunResult guarded(ImageRunRequest req, BiConsumer<String, Boolean> onExecId, Reopen reopen, BatchWindow window) {
+        requireNoTestOptions(req);
         if (!running.compareAndSet(false, true)) {
             throw new IllegalStateException("수용자 이미지 수집이 이미 돌고 있습니다 — " + execId);
         }

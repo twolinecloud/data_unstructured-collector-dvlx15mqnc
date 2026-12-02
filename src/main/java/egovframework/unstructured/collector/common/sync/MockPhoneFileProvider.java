@@ -28,9 +28,15 @@ public class MockPhoneFileProvider implements PhoneFileProvider {
     private final egovframework.unstructured.collector.common.config.VoiceModeState modeState;
     /** 더미 키 표식(CF) 장애 — 이 건의 파일 연계를 한 번만 거부한다. 운영 프로필에서는 아무 일도 하지 않는다. */
     private final egovframework.unstructured.collector.mock.ScenarioFaults scenarioFaults;
+    /** 운영 보호 — 운영 프로필에서는 더미 전화 파일을 만들지 않는다. */
+    private final egovframework.unstructured.collector.common.config.TestRunGuard testRunGuard;
 
     @Override
     public void request(VoiceTarget target) {
+        if (testRunGuard.blocked()) {
+            // 실제 통화 행에 무음 더미를 붙여 보내지 않는다 — 이 건은 실패로 남고 전화 연계 준비 뒤 긴급 재처리로 다시 돈다
+            throw new IllegalStateException("운영 환경에서는 더미 전화 파일을 만들지 않습니다 — 전화 연계(ESB) 준비 뒤 VOICE_PHONE_MODE=ESB");
+        }
         if (scenarioFaults.failOnce(egovframework.unstructured.collector.mock.FailureScenario.COLLECT_FAIL,
                 target.idempotencyKey())) {
             // 파일을 안 만들어 두면 수신 대기 제한(개발계 300초)까지 멈춰 있게 된다 — 제공자가 거부한 것으로 곧바로 끊는다

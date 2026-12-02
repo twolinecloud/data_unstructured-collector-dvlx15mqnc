@@ -3,6 +3,7 @@ package egovframework.unstructured.collector.batch;
 import com.fasterxml.jackson.databind.JsonNode;
 import egovframework.unstructured.collector.batch.schedule.BatchSchedule;
 import egovframework.unstructured.collector.batch.schedule.ScheduleTriggers;
+import egovframework.unstructured.collector.common.config.TestRunGuard;
 import egovframework.unstructured.collector.common.config.VoiceProperties;
 import egovframework.unstructured.collector.common.logging.LogCollectorClient;
 import egovframework.unstructured.collector.common.transfer.TransmitHoldClient;
@@ -47,6 +48,7 @@ public class UnstructuredBatchService {
     static final String MSG_BAD_BODY = "요청 형식이 올바르지 않습니다. 다시 시도해 주세요.";
     static final String MSG_ALREADY_DONE = "이미 처리가 끝난 배치입니다. 목록을 새로고침해 주세요.";
     static final String MSG_BUSY = "지금 처리 중인 배치입니다. 잠시 후 다시 시도해 주세요.";
+    static final String MSG_TEST_BATCH = "시험 배치는 운영 환경에서 다시 처리할 수 없습니다.";
     // ── 하위 장애(503 message) — 같은 규칙. 요청이 틀린 게 아니라 판단 근거를 못 읽었다(DownstreamUnavailableException) ──
     static final String MSG_LOG_UNAVAILABLE = "배치 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.";
     static final String MSG_CHAIN_UNAVAILABLE = "재처리를 시작하지 못했습니다. 잠시 후 다시 시도해 주세요.";
@@ -74,6 +76,8 @@ public class UnstructuredBatchService {
     private final LogCollectorClient logCollector;
     private final UnstructuredBatchProperties props;
     private final TransmitHoldClient holds;
+    /** 운영 보호 — 운영 프로필에서 시험 배치(TEST_BATCH) 재처리를 거절한다. */
+    private final TestRunGuard testRunGuard;
 
     /** 워터마크가 없을 때(첫 실행) 바로 실행이 되짚는 일수 — {@code /api/v1/voice/batches/on-demand} 와 같은 값. */
     @Value("${voice.batch.catchup-lookback-days:30}")
@@ -188,6 +192,7 @@ public class UnstructuredBatchService {
         if ("RUNNING".equals(send)) {
             throw new UnstructuredJobRunner.AlreadyRunningException("SENDING", execId.trim(), MSG_BUSY);
         }
+        requireNotTestBatch(b, "재처리");
         boolean testRun = voiceProps.batch().testJobId().equals(b.path("job_id").asText(""));
         boolean image = isImageBatch(b);
         Plan plan;
@@ -313,6 +318,15 @@ public class UnstructuredBatchService {
         }
         int i = triggerBy.indexOf('/');
         return i > 0 ? triggerBy.substring(0, i) : triggerBy.trim();
+    }
+
+    /** 운영에서는 시험 배치(TEST_BATCH · 음성 · 이미지)를 다시 처리 · 전송하지 않는다 — 긴급 재처리 · 클라우드 전송 계획이 부른다. */
+    void requireNotTestBatch(JsonNode b, String what) {
+        if (testRunGuard.blocked() && voiceProps.batch().testJobId().equals(b.path("job_id").asText(""))) {
+            String id = b.path("exec_id").asText("");
+            log.warn("[운영 보호] 시험 배치 {} 거절 — execId={}", what, id);
+            throw new UserFacingRejection(MSG_TEST_BATCH, what + " 거절 — 시험 배치(TEST_BATCH)는 운영에서 다시 돌지 않는다: execId=" + id);
+        }
     }
 
     /** 원배치가 수용자 이미지 배치인가 — 작업명('수용자 이미지 수집…') 또는 작업 ID({@code IMAGE_COLLECT}). */

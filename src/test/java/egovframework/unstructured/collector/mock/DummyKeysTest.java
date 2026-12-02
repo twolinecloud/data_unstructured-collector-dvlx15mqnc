@@ -147,10 +147,10 @@ class DummyKeysTest {
     @Test
     @DisplayName("녹취파일경로명(100자) — 깊은 데이터 루트면 뒤쪽만 남겨 넣는다(2026-10-02 로컬 검증에서 시딩이 통째로 실패)")
     void longOriginalDirFitsColumn() {
-        String deep = "C:/Users/someone/AppData/Local/Temp/claude/" + "x".repeat(120) + "/xvram/original_voice_files/meet";
+        String deep = "C:/Users/someone/AppData/Local/Temp/claude/" + "x".repeat(120) + "/sim/original_voice_files/meet";
         String fit = egovframework.unstructured.collector.voice.source.SimulationDataService.fitPath(deep, 100);
-        assertThat(fit).hasSize(100).startsWith("…").endsWith("/xvram/original_voice_files/meet");
-        String dev = "/k8s/unstructured_collector/xvram/original_voice_files/meet";
+        assertThat(fit).hasSize(100).startsWith("…").endsWith("/sim/original_voice_files/meet");
+        String dev = "/k8s/unstructured_collector/sim/original_voice_files/meet";
         assertThat(egovframework.unstructured.collector.voice.source.SimulationDataService.fitPath(dev, 100)).isEqualTo(dev);
     }
 

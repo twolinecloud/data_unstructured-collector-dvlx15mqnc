@@ -198,13 +198,15 @@ voice:
     retention-days: ${VOICE_INBOUND_RETENTION_DAYS:7}
 
   # ── 디렉터리 5종 — ROOT_DIR 아래 표준 배치 ────────────────────────────────
-  #   base-dir(ROOT_DIR) 을 비우면 OS 로 정한다: Windows C:/k8s/unstructured_collector · Linux/K8s /k8s/unstructured_collector
+  #   base-dir(ROOT_DIR) 을 비우면 OS · 프로필로 정한다: Windows C:/k8s/unstructured_collector · prod /kcais/unstructured_collector · 그 밖 Linux /k8s/unstructured_collector
+  #   개발계 · 운영 차트는 데이터 볼륨을 /kcais 에 붙이고 VOICE_BASE_DIR=/kcais/unstructured_collector 를 준다 — ROOT 가 /kcais 아래인데 볼륨이 없으면 기동을 멈춘다
   #   각 항목을 비우면 ROOT_DIR 로 파생되고, 채우면(환경변수) 그 값이 이긴다. 없는 폴더는 기동·생성·초기화 때 만든다.
-  #     xvarm-original  {ROOT}/xvram/original_voice_files   XVARM 접견 원본 (시뮬레이션 더미 파일)
+  #     xvarm-original  {ROOT}/sim/original_voice_files     시뮬레이션 원본(더미 파일 · 개발 · 로컬만 만든다 · 키 이름은 화면 API 호환)
   #     receive-meet    {ROOT}/esb/meet                     ESB 원본 수신 (접견) — 로컬 브로커 BROKER_OUTPUT_DIR 과 같아야 한다
   #     receive-phone   {ROOT}/esb/phone                    ESB 원본 수신 (전화)
-  #     work            {ROOT}/xvram/decoding               XVARM 접견 복호화 (작업 · 멱등 표식)
+  #     work            {ROOT}/decoding                     복호화(라이브러리) — 평문 음성 · 멱등 표식 .processed · 사진 미도착 장부 inbound
   #     receive-photo   {ROOT}/esb/photo                    보라미 동기화 사진 (SYNCED 에서만 · 2단계). BROKER 는 사진도 receive-meet 로 받는다
+  #   옛 배치 {ROOT}/xvram/{decoding · wf9-spool · original_voice_files} 는 기동 때 새 자리로 옮긴다(2026-12-02 · 설정으로 준 경로는 그대로).
   #   최종 결과 폴더(xenon)는 없다 — STT 결과는 에이전트 커넥터(bypass → 제논)로 보내고 PV 에 남기지 않는다(2026-10-01).
   dirs:
     base-dir: ${VOICE_BASE_DIR:}
@@ -269,7 +271,7 @@ voice:
   #   개발계 외부망 · Secret 결정 전까지 enabled=false 로 배포한다.
   risk-wf9:
     enabled: ${VOICE_RISK_WF9_ENABLED:false}
-    spool-dir: ${VOICE_RISK_WF9_SPOOL_DIR:}                 # 비우면 {ROOT}/xvram/wf9-spool(복호화 폴더 옆 · 같은 PVC)
+    spool-dir: ${VOICE_RISK_WF9_SPOOL_DIR:}                 # 비우면 {ROOT}/wf9-spool(복호화 폴더 옆 · 같은 PVC)
     skip-test-runs: ${VOICE_RISK_WF9_SKIP_TEST_RUNS:true}   # 시험 실행(TST · 시뮬레이터) 건은 넣지 않는다
     max-pending: ${VOICE_RISK_WF9_MAX_PENDING:300}
     max-spool-mb: ${VOICE_RISK_WF9_MAX_SPOOL_MB:4096}       # 배치와 같은 PVC — 가득 채우지 않게

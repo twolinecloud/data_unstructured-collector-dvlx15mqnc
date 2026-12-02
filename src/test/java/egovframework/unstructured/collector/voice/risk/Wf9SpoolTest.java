@@ -36,7 +36,7 @@ class Wf9SpoolTest {
 
     @BeforeEach
     void setUp() {
-        root = tmp.resolve("xvram/wf9-spool");
+        root = tmp.resolve("wf9-spool");
     }
 
     private Wf9Spool spool(Wf9TestSupport.Props p) {

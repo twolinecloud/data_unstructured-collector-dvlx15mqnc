@@ -157,7 +157,7 @@ public class VoiceBatchController {
                     | resume | 시작 단계 | 쓰는 보존물 |
                     |---|---|---|
                     | `FULL` | 수집부터 전부 | 없음 |
-                    | `FROM_ANALYZE` | STT 부터 | `{ROOT}/xvram/decoding/decrypted_*` |
+                    | `FROM_ANALYZE` | STT 부터 | `{ROOT}/decoding/decrypted_*` |
                     | `FROM_SEND` | 에이전트 커넥터 전송부터(STT 생략) | `{ROOT}/stt_temp/{execId}/*.json` |
 
                     **에이전트 커넥터 전송에서 깨진 건**은 `FROM_SEND` 로 잇습니다 — 보존된 전사를 STT 없이 다시 보냅니다.
@@ -301,7 +301,7 @@ public class VoiceBatchController {
                     - `db` — 로그 컬렉터를 통해 T1(`kcais.tb_batch_exec_log`) · T2(`tb_batch_step_log`) ·
                       T4(`tb_file_proc_log`, 상태별). 이 서비스는 로그 DB 에 직접 붙지 않습니다.
                       비정형은 3단계(COLLECT · ANALYZE · SEND) — T5(비식별·전송 로그)는 남지 않습니다
-                    - `files` — 복호화 보존물(`{ROOT}/xvram/decoding/decrypted_*`) · 전사 보존물(`{ROOT}/stt_temp/{execId}`).
+                    - `files` — 복호화 보존물(`{ROOT}/decoding/decrypted_*`) · 전사 보존물(`{ROOT}/stt_temp/{execId}`).
                       파일 이름은 처음 2개(`head`)·마지막 2개(`tail`)만 싣습니다
                     - `transfer` — 이 배치가 에이전트 커넥터에 보낸 수신증(최근 것부터, 메모리에 남은 만큼)
                     - `sql` · `cli` — 위를 **손으로** 확인할 때 그대로 복사해 쓰는 SQL 과 `ls`/`cat` 명령.
@@ -491,12 +491,12 @@ public class VoiceBatchController {
 
                     | | Windows / 로컬(local 프로파일) | Linux / 배포(K8s) |
                     |---|---|---|
-                    | ROOT_DIR | `C:/k8s/unstructured_collector` | `/k8s/unstructured_collector` (prod 프로파일은 `/kcais/unstructured_collector`) |
+                    | ROOT_DIR | `C:/k8s/unstructured_collector` | `/k8s/unstructured_collector` (prod 프로파일은 `/kcais/unstructured_collector` · 개발계 차트는 `VOICE_BASE_DIR=/kcais/unstructured_collector`) |
                     | XVARM 브로커 | `http://localhost:8082` | `http://borami-xvarm-broker-1joiuorqhl:8080` |
                     | 로그 컬렉터 | `http://localhost:8090/logc` | `http://log-collector-a2z96kgyrm:8080/logc` |
 
                     설정(환경변수 `VOICE_BASE_DIR` · `VOICE_BROKER_BASE_URL` · `LOG_COLLECTOR_BASE_URL`)이 있으면 그것이 이깁니다.
-                    표준 디렉터리 5종은 `{ROOT_DIR}/xvram/original_voice_files` · `esb/meet` · `esb/phone` · `xvram/decoding` 이고
+                    표준 디렉터리 5종은 `{ROOT_DIR}/sim/original_voice_files`(개발 · 로컬) · `esb/meet` · `esb/phone` · `decoding` 이고
                     없으면 자동 생성됩니다. STT 결과는 PV 에 남기지 않고 에이전트 커넥터(bypass → 제논)로 보냅니다.
                     """)
     @GetMapping("/config")

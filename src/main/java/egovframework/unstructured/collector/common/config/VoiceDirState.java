@@ -4,14 +4,20 @@ import egovframework.unstructured.collector.common.model.VoiceKind;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 /** 디렉터리 5종의 런타임 상태 — ROOT_DIR 아래 표준 배치. */
 @Log4j2
@@ -19,22 +25,32 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class VoiceDirState {
 
-    public static final String REL_XVARM_ORIGINAL = "xvram/original_voice_files";
+    /** 시뮬레이션 원본(개발 · 로컬 전용) — 설정 키 이름(xvarmOriginal · VOICE_XVARM_ORIGINAL_DIR)은 화면 API 호환으로 둔다. */
+    public static final String REL_SIM_ORIGINAL = "sim/original_voice_files";
     public static final String REL_RECEIVE_MEET = "esb/meet";
     public static final String REL_RECEIVE_PHONE = "esb/phone";
-    public static final String REL_WORK = "xvram/decoding";
+    /** 복호화(라이브러리) 작업 폴더 — 평문 음성 · 멱등 표식(.processed) · 사진 미도착 장부(inbound). */
+    public static final String REL_WORK = "decoding";
     /** 사진 동기화 폴더(SYNCED · 2단계 · 회의 D5) — 아래 5종과 달리 화면 경로 표 · 바꾸기 대상에는 아직 넣지 않았다. */
     public static final String REL_RECEIVE_PHOTO = "esb/photo";
+    /** WF9 스풀 — 복호화 폴더 옆(Wf9Spool · VOICE_RISK_WF9_SPOOL_DIR 이 비었을 때). */
+    public static final String REL_WF9_SPOOL = "wf9-spool";
+    /** 옛 배치의 부모 폴더(2026-12-02 전 {ROOT}/xvram/…) — 기동 때 새 자리로 옮긴다. */
+    static final String LEGACY_PARENT = "xvram";
 
     /** 화면 표기 순서·라벨 — 시뮬레이터 상단 서브헤더와 같다. */
     public static final List<String[]> LABELS = List.of(
-            new String[] {"xvarmOriginal", "XVARM 접견 원본", "더미 음성 파일이 놓이는 곳 (시뮬레이션 데이터 생성)"},
+            new String[] {"xvarmOriginal", "시뮬레이션 원본", "더미 음성 파일이 놓이는 곳 (개발 · 로컬 시뮬레이션 데이터 생성 · 운영은 만들지 않음)"},
             new String[] {"receiveMeet", "ESB 수신 (접견)", "브로커·ESB 가 떨구는 곳 — 로컬 브로커 BROKER_OUTPUT_DIR 과 같아야 한다"},
             new String[] {"receivePhone", "ESB 수신 (전화)", "ESB 전화 프로바이더가 떨구는 곳"},
-            new String[] {"work", "XVARM 복호화", "복호화 산출물 · 멱등 표식"});
+            new String[] {"work", "복호화", "복호화 산출물 · 멱등 표식 · 사진 미도착 장부"});
 
     private final VoiceProperties props;
     private final DeployEnvPreset env;
+
+    /** WF9 스풀 설정값 — 비었을 때만 옛 스풀을 옮긴다(설정으로 준 자리는 건드리지 않는다). */
+    @Value("${voice.risk-wf9.spool-dir:}")
+    private String wf9SpoolDir;
 
     private volatile String baseDir;
     private volatile String xvarmOriginal;
@@ -50,9 +66,99 @@ public class VoiceDirState {
         this.receiveMeet = c.get("receiveMeet");
         this.receivePhone = c.get("receivePhone");
         this.work = c.get("work");
-        log.info("[Dirs] ROOT_DIR={} · XVARM원본={} · 수신(접견={} 전화={}) · 복호화={} · 결과는 PV 에 남기지 않음(에이전트 커넥터 전송)",
-                baseDir, xvarmOriginal, receiveMeet, receivePhone, work);
+        migrateLegacyLayout();
+        log.info("[Dirs] ROOT_DIR={} · 시뮬레이션 원본={}{} · 수신(접견={} 전화={}) · 복호화={} · 결과는 PV 에 남기지 않음(에이전트 커넥터 전송)",
+                baseDir, xvarmOriginal, env.simulationAllowed() ? "" : "(운영 · 만들지 않음)", receiveMeet, receivePhone, work);
         ensureDirs();
+    }
+
+    /** 옛 배치({ROOT}/xvram/…)를 새 자리로 옮긴다 — 설정으로 경로를 준 폴더는 건드리지 않는다. */
+    private void migrateLegacyLayout() {
+        Path legacy = Path.of(baseDir, LEGACY_PARENT);
+        if (!Files.isDirectory(legacy, LinkOption.NOFOLLOW_LINKS)) {
+            return;
+        }
+        VoiceProperties.Dirs d = props.dirs();
+        if (norm(d.work()).isEmpty()) {
+            moveLegacy(legacy.resolve("decoding"), Path.of(work));
+            if (norm(wf9SpoolDir).isEmpty()) {
+                moveLegacy(legacy.resolve(REL_WF9_SPOOL), Path.of(work).resolveSibling(REL_WF9_SPOOL));
+            }
+        }
+        if (norm(d.xvarmOriginal()).isEmpty()) {
+            moveLegacy(legacy.resolve("original_voice_files"), Path.of(xvarmOriginal));
+        }
+        try (Stream<Path> left = Files.list(legacy)) {
+            long n = left.count();
+            if (n == 0) {
+                Files.delete(legacy);
+                log.info("[Dirs] 옛 폴더를 지웠다 — {} (비었음)", legacy);
+            } else {
+                log.warn("[Dirs] 옛 폴더에 항목 {}개가 남았다 — {} (새 자리에 같은 이름이 있거나 모르는 폴더 · 확인 뒤 지울 것)", n, legacy);
+            }
+        } catch (IOException e) {
+            log.warn("[Dirs] 옛 폴더를 정리하지 못했다 — {} ({})", legacy, e.toString());
+        }
+    }
+
+    /**
+     * 옛 폴더 하나를 새 자리로 옮긴다 — 빈 폴더는 지우기만, 새 자리가 없으면 이름 바꾸기(같은 볼륨),
+     * 있으면 파일 단위로 옮기고 같은 이름은 새 자리 것을 둔다. 실패해도 기동은 이어 가고 다음 기동 때 다시 한다.
+     */
+    static void moveLegacy(Path from, Path to) {
+        if (!Files.isDirectory(from, LinkOption.NOFOLLOW_LINKS) || from.toAbsolutePath().normalize().equals(to.toAbsolutePath().normalize())) {
+            return;
+        }
+        try {
+            boolean empty;
+            try (Stream<Path> s = Files.list(from)) {
+                empty = s.findAny().isEmpty();
+            }
+            if (empty) {
+                Files.delete(from);
+                return;
+            }
+            if (Files.notExists(to, LinkOption.NOFOLLOW_LINKS)) {
+                Files.createDirectories(to.getParent());
+                Files.move(from, to, StandardCopyOption.ATOMIC_MOVE);
+                log.info("[Dirs] 옛 경로를 옮겼다 — {} → {}", from, to);
+                return;
+            }
+            List<Path> files;
+            try (Stream<Path> s = Files.walk(from)) {
+                files = s.filter(p -> Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS)).toList();
+            }
+            int moved = 0;
+            int kept = 0;
+            for (Path f : files) {
+                Path dest = to.resolve(from.relativize(f).toString());
+                if (Files.exists(dest, LinkOption.NOFOLLOW_LINKS)) {
+                    kept++;
+                    continue;
+                }
+                Files.createDirectories(dest.getParent());
+                Files.move(f, dest);
+                moved++;
+            }
+            try (Stream<Path> s = Files.walk(from)) {
+                for (Path p : s.sorted(Comparator.reverseOrder()).toList()) {
+                    if (Files.isDirectory(p, LinkOption.NOFOLLOW_LINKS)) {
+                        try (Stream<Path> in = Files.list(p)) {
+                            if (in.findAny().isEmpty()) {
+                                Files.delete(p);
+                            }
+                        }
+                    }
+                }
+            }
+            if (kept == 0) {
+                log.info("[Dirs] 옛 경로를 합쳤다 — {} → {} (파일 {}개)", from, to, moved);
+            } else {
+                log.warn("[Dirs] 옛 경로를 합쳤다 — {} → {} (파일 {}개 · 새 자리에 같은 이름이 있어 남긴 {}개)", from, to, moved, kept);
+            }
+        } catch (IOException | RuntimeException e) {
+            log.warn("[Dirs] 옛 경로를 옮기지 못했다 — {} → {} ({}) · 다음 기동 때 다시 한다", from, to, e.toString());
+        }
     }
 
     public String baseDir() { return baseDir; }
@@ -71,7 +177,7 @@ public class VoiceDirState {
         return Path.of(kind == VoiceKind.MEET ? receiveMeet : receivePhone);
     }
 
-    /** XVARM 원본 폴더 — 접견·전화 더미 파일이 같은 폴더에 놓인다(이름으로 구분). */
+    /** 시뮬레이션 원본 폴더 — 접견·전화 더미 파일이 같은 폴더에 놓인다(이름으로 구분 · 개발 · 로컬 전용). */
     public Path xvarmOriginalDir(VoiceKind kind) {
         return Path.of(xvarmOriginal);
     }
@@ -85,6 +191,10 @@ public class VoiceDirState {
             labels.add(new String[] {"receivePhoto", "동기화 폴더 (사진)", "보라미가 사진을 넣는 곳"});
         }
         for (String[] l : labels) {
+            if ("xvarmOriginal".equals(l[0]) && !env.simulationAllowed()) {
+                out.put(l[0], "skipped");   // 시뮬레이션 원본 — 운영 저장소에는 만들지 않는다
+                continue;
+            }
             String d = "receivePhoto".equals(l[0]) ? receivePhoto() : snapshot().get(l[0]);
             try {
                 Path p = Path.of(d);
@@ -136,7 +246,7 @@ public class VoiceDirState {
         String b = norm(root);
         Map<String, String> m = new LinkedHashMap<>();
         m.put("baseDir", b);
-        m.put("xvarmOriginal", b + "/" + REL_XVARM_ORIGINAL);
+        m.put("xvarmOriginal", b + "/" + REL_SIM_ORIGINAL);
         m.put("receiveMeet", b + "/" + REL_RECEIVE_MEET);
         m.put("receivePhone", b + "/" + REL_RECEIVE_PHONE);
         m.put("work", b + "/" + REL_WORK);
@@ -148,7 +258,7 @@ public class VoiceDirState {
         List<Map<String, Object>> out = new ArrayList<>();
         out.add(preset("이 환경 기본 (" + (env.isWindows() ? "Windows" : "Linux") + ")", "configured", configured()));
         out.add(preset("Windows 로컬 " + DeployEnvPreset.ROOT_WINDOWS, "win", layoutOf(DeployEnvPreset.ROOT_WINDOWS)));
-        out.add(preset("Linux / K8s PV " + DeployEnvPreset.ROOT_LINUX, "pv", layoutOf(DeployEnvPreset.ROOT_LINUX)));
+        out.add(preset("Linux / K8s PV(개발계 · 운영) " + DeployEnvPreset.ROOT_PROD, "pv", layoutOf(DeployEnvPreset.ROOT_PROD)));
         return out;
     }
 

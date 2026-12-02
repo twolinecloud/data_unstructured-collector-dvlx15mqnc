@@ -1181,7 +1181,7 @@ public class VoiceCollectService {
         cleanupAll(st.toClean);
     }
 
-    /** 보존된 복호화 오디오를 찾는다 — {@code {ROOT}/xvram/decoding/decrypted_*}. */
+    /** 보존된 복호화 오디오를 찾는다 — {@code {ROOT}/decoding/decrypted_*}. */
     /** 실패한 건의 오디오를 작업 폴더에 약속된 이름({@code decrypted_<원본명>})으로 남긴다. */
     /** 성공했으니 보존 오디오를 지운다 — 평문 PII 를 필요 이상으로 남기지 않는다. */
     private void discardPreservedAudio(VoiceTarget target) {

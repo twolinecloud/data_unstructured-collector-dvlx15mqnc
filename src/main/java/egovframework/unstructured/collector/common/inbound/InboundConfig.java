@@ -75,7 +75,7 @@ public class InboundConfig {
         }
         if (mode == AcquireMode.SYNCED && naming == InboundNaming.MANIFEST) {
             throw new IllegalStateException("voice.inbound.naming=MANIFEST 는 아직 쓸 수 없다 — 보라미 목록 파일 형식이 정해지지 않았다(Q-a). "
-                    + "DOC_ID 또는 ORIGINAL 로 둔다(VOICE_INBOUND_NAMING)");
+                    + "DOC_ID · SAVE_NAME · ORIGINAL 중 하나로 둔다(VOICE_INBOUND_NAMING)");
         }
     }
 }

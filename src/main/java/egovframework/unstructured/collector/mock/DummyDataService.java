@@ -831,17 +831,19 @@ public class DummyDataService {
     private List<InboundKey> placedKeys(String px, String ipx, Object[] args, boolean dated) {
         List<InboundKey> keys = new ArrayList<>();
         try {
-            jdbc.query("SELECT R.TARE_FILE_NO, R.TARE_FILE_NM, F.DOC_ID FROM " + tables.rerdTfinDs() + " R"
+            jdbc.query("SELECT R.CORR_NO, R.CRT_DT, R.TARE_FILE_NO, R.TARE_FILE_NM, F.DOC_ID, F.CMMN_FILE_ID FROM " + tables.rerdTfinDs() + " R"
                     + " LEFT JOIN " + tables.smsmCmfiBs() + " F ON (F.CMMN_FILE_ID = R.TBLT_RECRD_FILE_ID OR F.CMMN_FILE_ID = R.TBLT_VTR_FILE_ID)"
                     + " WHERE R.TARE_FILE_NO LIKE ? AND " + ownerCond("R", dated), rs -> {
                 keys.add(new InboundKey(InboundKind.MEET, rs.getString("DOC_ID"), rs.getString("TARE_FILE_NM"), "",
-                        rs.getString("TARE_FILE_NO")));
+                        rs.getString("TARE_FILE_NO"), InboundKey.saveStem(InboundKey.MEET_PREFIX, rs.getString("CORR_NO"), InboundKey.regYmd(rs.getTimestamp("CRT_DT")),
+                        rs.getString("TARE_FILE_NO"), rs.getString("CMMN_FILE_ID"))));
             }, concat(px + "-MEET-%", args));
-            jdbc.query("SELECT B.CORR_NO, B.IMAGE_SN, F.DOC_ID, F.FILE_NM FROM " + tables.irimBsifDs() + " B"
+            jdbc.query("SELECT B.CORR_NO, B.IMAGE_SN, B.IMAGE_CMMN_FILE_ID, B.CRT_DT, F.DOC_ID, F.FILE_NM FROM " + tables.irimBsifDs() + " B"
                     + " LEFT JOIN " + tables.smsmCmfiBs() + " F ON F.CMMN_FILE_ID = B.IMAGE_CMMN_FILE_ID"
                     + " WHERE B.CORR_NO LIKE ? AND " + ownerCond("B", dated), rs -> {
                 keys.add(InboundKey.photo(rs.getString("DOC_ID"), rs.getString("FILE_NM"),
-                        rs.getString("CORR_NO") + "#" + rs.getInt("IMAGE_SN")));
+                        rs.getString("CORR_NO"), InboundKey.regYmd(rs.getTimestamp("CRT_DT")), rs.getInt("IMAGE_SN"),
+                        rs.getString("IMAGE_CMMN_FILE_ID")));
             }, concat(ipx + "%", args));
         } catch (Exception e) {
             log.debug("[Dummy] 동기화 파일 키 조회 건너뜀 — {}", rootMessage(e));

@@ -36,6 +36,7 @@
             <arg column="SOURCE_STT_PATH" javaType="java.lang.String"/>
             <arg column="OCCURRED_AT"     javaType="java.time.LocalDateTime"/>
             <arg column="DOC_FILE_NAME"   javaType="java.lang.String"/>
+            <arg column="CMMN_FILE_ID"    javaType="java.lang.String"/>
         </constructor>
     </resultMap>
 
@@ -97,6 +98,7 @@
             , CAST(NULL AS VARCHAR(1))    AS SOURCE_STT_PATH
             , R.CRT_DT                    AS OCCURRED_AT
             , F.FILE_NM                   AS DOC_FILE_NAME
+            , F.CMMN_FILE_ID              AS CMMN_FILE_ID
         FROM ${p.tRerd} R
         INNER JOIN ${p.tSmsm} F
                 ON F.CMMN_FILE_ID = R.TBLT_RECRD_FILE_ID
@@ -142,6 +144,7 @@
             , U.TELP_STT_FLPTH_NM         AS SOURCE_STT_PATH
             , U.CRT_DT                    AS OCCURRED_AT
             , CAST(NULL AS VARCHAR(1))    AS DOC_FILE_NAME
+            , CAST(NULL AS VARCHAR(1))    AS CMMN_FILE_ID
         FROM ${p.tImph} U
         WHERE ((U.CRT_DT &gt;= #{p.from} AND U.CRT_DT &lt; #{p.to})
             OR (U.MDFCN_DT &gt;= #{p.from} AND U.MDFCN_DT &lt; #{p.to}))
@@ -176,6 +179,7 @@
             , U.TELP_STT_FLPTH_NM         AS SOURCE_STT_PATH
             , U.CRT_DT                    AS OCCURRED_AT
             , CAST(NULL AS VARCHAR(1))    AS DOC_FILE_NAME
+            , CAST(NULL AS VARCHAR(1))    AS CMMN_FILE_ID
         FROM ${p.tImph} U
         WHERE ((U.CRT_DT &gt;= #{p.from} AND U.CRT_DT &lt; #{p.to})
             OR (U.MDFCN_DT &gt;= #{p.from} AND U.MDFCN_DT &lt; #{p.to}))

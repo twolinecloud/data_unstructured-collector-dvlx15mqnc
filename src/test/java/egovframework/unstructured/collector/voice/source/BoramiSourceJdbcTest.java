@@ -140,6 +140,19 @@ class BoramiSourceJdbcTest {
     }
 
     @Test
+    @DisplayName("접견 조회는 공통파일 ID(= 녹음 ID)도 끌어온다 — SAVE_NAME 규칙의 이름 끝자리 · 전화는 비어 있다")
+    void meetQueryCarriesCmmnFileId() {
+        VoiceTarget first = source.findMeetTargets(wide(), SPECL, 100).stream()
+                .filter(t -> t.idempotencyKey().equals("SIM-MEET-001"))
+                .findFirst().orElseThrow();
+        String recordFileId = jdbcTemplate.queryForObject(
+                "SELECT TBLT_RECRD_FILE_ID FROM " + tables.rerdTfinDs() + " WHERE TARE_FILE_NO = 'SIM-MEET-001'", String.class);
+
+        assertThat(first.cmmnFileId()).isNotBlank().isEqualTo(recordFileId);
+        assertThat(source.findPhoneTargets(wide(), SPECL, 100)).allSatisfy(t -> assertThat(t.cmmnFileId()).isNull());
+    }
+
+    @Test
     @DisplayName("XVARM 조인을 빼면(xvarm-join=NONE) 그 표를 아예 읽지 않는다 — 없는 표 이름이어도 7건 · FILE_KEY 비움 · DOC_ID 그대로")
     void meetQueryWithoutXvarmJoinNeverReadsXvarm() {
         List<VoiceTarget> targets = mapper.selectMeetTargets(params("NO_SUCH_XVARM_TABLE", false));

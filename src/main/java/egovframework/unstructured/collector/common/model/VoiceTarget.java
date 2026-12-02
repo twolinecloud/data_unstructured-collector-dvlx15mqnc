@@ -15,8 +15,17 @@ public record VoiceTarget(
         String srcFileName,        // 원본 파일명 — ESB 수신 파일이 {@code .DAT} 로 바뀌므로 포맷 판별에 쓴다
         String sourceSttPath,      // 전화 전용 — {@code TELP_STT_FLPTH_NM}
         LocalDateTime occurredAt,  // 접견일자 / 통화시작일시
-        String docFileName         // 접견 전용 — 공통파일기본 {@code TB_SMSM_CMFI_BS.FILE_NM}(원본 파일명)
+        String docFileName,        // 접견 전용 — 공통파일기본 {@code TB_SMSM_CMFI_BS.FILE_NM}(원본 파일명)
+        String cmmnFileId          // 접견 전용 — 공통파일 ID({@code TBLT_RECRD_FILE_ID} = {@code CMMN_FILE_ID}) · SAVE_NAME 규칙의 이름에 쓴다
 ) {
+
+    /** 공통파일 ID 없이 — 옛 호출 · 시험이 만든다({@code cmmnFileId = null}). */
+    public VoiceTarget(VoiceKind kind, String corrNo, String idempotencyKey, String docId, String fileKey,
+                       boolean encrypted, String decryptKey, String srcFilePath, String srcFileName,
+                       String sourceSttPath, LocalDateTime occurredAt, String docFileName) {
+        this(kind, corrNo, idempotencyKey, docId, fileKey, encrypted, decryptKey, srcFilePath, srcFileName,
+                sourceSttPath, occurredAt, docFileName, null);
+    }
 
     /** 공통파일 원본 파일명 없이 — 전화 · Mock · 시험이 만든다({@code docFileName = null}). */
     public VoiceTarget(VoiceKind kind, String corrNo, String idempotencyKey, String docId, String fileKey,

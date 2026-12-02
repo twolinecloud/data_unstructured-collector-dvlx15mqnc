@@ -202,7 +202,7 @@ public class ImageSourceService {
                                           boolean record) {
         // 최신 1장 = 생성·수정 일시가 가장 늦은 사진(같으면 생성 일시 · 순번) — ref/1201_수집쿼리.sql 과 같은 정렬(NVL 대신 COALESCE)
         StringBuilder sql = new StringBuilder()
-                .append("SELECT CORR_NO, IMAGE_SN, IMAGE_CMMN_FILE_ID FROM (")
+                .append("SELECT CORR_NO, IMAGE_SN, IMAGE_CMMN_FILE_ID, CRT_DT FROM (")
                 .append(" SELECT B.CORR_NO, B.IMAGE_SN, B.IMAGE_CMMN_FILE_ID, B.CRT_DT, B.MDFCN_DT,")
                 .append("        ROW_NUMBER() OVER (PARTITION BY B.CORR_NO")
                 .append(" ORDER BY GREATEST(B.CRT_DT, COALESCE(B.MDFCN_DT, B.CRT_DT)) DESC NULLS LAST,")
@@ -269,7 +269,8 @@ public class ImageSourceService {
         sql.append(" ORDER BY CORR_NO OFFSET 0 ROWS FETCH NEXT :limit ROWS ONLY");
         p.addValue("limit", Math.max(1, limit));
         List<ImageTarget> rows = new NamedParameterJdbcTemplate(jdbc).query(sql.toString(), p, (rs, i) ->
-                ImageTarget.latest(rs.getString("CORR_NO"), rs.getInt("IMAGE_SN"), rs.getString("IMAGE_CMMN_FILE_ID")));
+                ImageTarget.latest(rs.getString("CORR_NO"), rs.getInt("IMAGE_SN"), rs.getString("IMAGE_CMMN_FILE_ID"),
+                        egovframework.unstructured.collector.common.inbound.InboundKey.regYmd(rs.getTimestamp("CRT_DT"))));
         if (record) {
             // ① 실행 기록 — 첫 페이지만(값을 채운 SQL · 결과 표본)
             List<Map<String, Object>> out = new ArrayList<>();

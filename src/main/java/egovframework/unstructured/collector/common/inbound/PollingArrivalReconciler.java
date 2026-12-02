@@ -208,7 +208,7 @@ public class PollingArrivalReconciler implements ArrivalReconciler {
         Reconciled r = new Reconciled(true, kind, arrived, failed, ambiguous, unstable, extras, rounds, waited, stopped, done,
                 index, null);
         log.info("[Inbound:{}] 대조 끝 — {}", kind, r.summary());
-        if (index.total() == 0 && !failed.isEmpty() && !stopped) {
+        if (index.inboundTotal() == 0 && !failed.isEmpty() && !stopped) {
             log.warn("[Inbound:{}] 동기화 폴더가 비어 있다 — 보라미 배치 확인 ({})", kind, slash(index.root()));
         }
         return r;

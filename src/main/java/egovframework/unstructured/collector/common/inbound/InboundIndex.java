@@ -19,8 +19,13 @@ import java.util.Set;
 /** 동기화 폴더를 한 번 읽은 결과 — 폴더 목록(READDIR)으로 만든 이름별 파일 표(계획서 2.3.2 '한 번 보기'). */
 public final class InboundIndex {
 
-    /** 파일 하나 — 읽은 순간의 크기 · 수정 시각. */
-    public record Entry(Path path, long size, Instant modified) {
+    /** 파일 하나 — 읽은 순간의 크기 · 수정 시각 · ESB 후처리 정리 폴더에서 읽었나. */
+    public record Entry(Path path, long size, Instant modified, boolean sorted) {
+
+        /** 수신 폴더(보라미 · ESB 가 넣은 곳)의 파일. */
+        public Entry(Path path, long size, Instant modified) {
+            this(path, size, modified, false);
+        }
 
         public String name() {
             return path.getFileName().toString();
@@ -28,7 +33,11 @@ public final class InboundIndex {
 
         /** 확장자를 뺀 이름(소문자). 점으로 시작하는 이름은 통째로 stem 이다. */
         public String stem() {
-            String n = name();
+            return stemOf(name());
+        }
+
+        /** 파일명의 stem — 확장자를 뺀 이름(소문자). */
+        static String stemOf(String n) {
             int dot = n.lastIndexOf('.');
             return (dot > 0 ? n.substring(0, dot) : n).toLowerCase(Locale.ROOT);
         }
@@ -155,20 +164,22 @@ public final class InboundIndex {
         if (!conflicts.isEmpty()) {
             return Lookup.ambiguous(conflicts);
         }
+        // 수신 폴더(새로 온 것)를 정리 폴더(전에 옮긴 것)보다 먼저 · 그다음 최근 수정 시각
         Entry chosen = hits.stream()
-                .max(Comparator.comparing(Entry::modified).thenComparing(e -> e.path().toString()))
+                .max(Comparator.comparing((Entry e) -> !e.sorted()).thenComparing(Entry::modified)
+                        .thenComparing(e -> e.path().toString()))
                 .orElseThrow();
         return Lookup.found(chosen, hits.stream().filter(e -> e != chosen).toList());
     }
 
-    /** 기대 목록 어느 건에도 걸리지 않은 파일 수 — 대상 밖(보라미가 더 넣은 것 · 다른 날 재처리 몫). */
+    /** 기대 목록 어느 건에도 걸리지 않은 수신 폴더 파일 수 — 대상 밖(보라미가 더 넣은 것). 정리 폴더(재처리 몫)는 세지 않는다. */
     public int extrasAgainst(Collection<InboundKey> keys, InboundNaming naming) {
         Set<Path> matched = new HashSet<>();
         for (InboundKey k : keys) {
             Lookup l = find(k, naming);
             l.all().forEach(e -> matched.add(e.path()));
         }
-        return (int) files.stream().filter(e -> !matched.contains(e.path())).count();
+        return (int) files.stream().filter(e -> !e.sorted() && !matched.contains(e.path())).count();
     }
 
     public InboundKind kind() {
@@ -194,6 +205,11 @@ public final class InboundIndex {
     /** 대조 대상 파일 수. */
     public int total() {
         return files.size();
+    }
+
+    /** 수신 폴더의 대조 대상 파일 수 — 정리 폴더는 뺀다(보라미 · ESB 가 이번에 넣은 것). */
+    public int inboundTotal() {
+        return (int) files.stream().filter(e -> !e.sorted()).count();
     }
 
     public boolean doneMarker() {

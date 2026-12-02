@@ -28,6 +28,8 @@ public class SyncedFolderAcquirer implements SourceFileAcquirer {
     private final Clock clock;
     /** 배치 끝 정리 — 끝난 건 삭제 · 보관 기간 청소(2-5). 지우는 일은 여기서만 한다. */
     private final InboundCleaner cleaner;
+    /** ESB 후처리 — 대조로 도착이 확인된 파일을 정리 폴더로 옮긴다. 옮기는 일은 여기서만 한다. */
+    private final InboundSorter sorter;
 
     public SyncedFolderAcquirer(ArrivalReconciler reconciler, InboundLocator locator, VoiceProperties props,
                                 VoiceDirState dirs, Clock clock) {
@@ -37,6 +39,7 @@ public class SyncedFolderAcquirer implements SourceFileAcquirer {
         this.dirs = dirs;
         this.clock = clock;
         this.cleaner = new InboundCleaner(locator, props, clock);
+        this.sorter = new InboundSorter(locator, props, clock);
     }
 
     @Override
@@ -69,7 +72,21 @@ public class SyncedFolderAcquirer implements SourceFileAcquirer {
     @Override
     public Reconciled prepare(InboundKind kind, Collection<InboundKey> waitKeys, Collection<InboundKey> onceKeys,
                               WaitBudget budget, BooleanSupplier canceled, ArrivalReconciler.RoundListener listener) {
-        return reconciler.reconcile(kind, waitKeys, onceKeys, budget, canceled, listener);
+        return sorter.sort(reconciler.reconcile(kind, waitKeys, onceKeys, budget, canceled, listener));
+    }
+
+    /** 후처리 한 줄 — 기동 로그가 쓴다(정리 폴더 또는 하지 않는 사유). */
+    public String sortLine() {
+        String why = sorter.disabledReason(InboundKind.MEET);
+        if (why != null && why.equals(sorter.disabledReason(InboundKind.PHOTO))) {
+            return why;
+        }
+        return "후처리 정리 폴더 접견 " + sortedLabel(InboundKind.MEET) + " · 사진 " + sortedLabel(InboundKind.PHOTO);
+    }
+
+    private String sortedLabel(InboundKind kind) {
+        String why = sorter.disabledReason(kind);
+        return why != null ? why : slash(locator.sortedRoot(kind));
     }
 
     @Override
@@ -93,7 +110,7 @@ public class SyncedFolderAcquirer implements SourceFileAcquirer {
         Reconciled.Arrival a = take(key, reconciled, canceled);
         if (trace != null) {
             trace.add("동기화 폴더에서 찾기 — " + key.expectedLabel(props.inbound().naming())
-                            + " (배치 앞 대조 결과 · 크기를 한 번 더 확인 · 옮기거나 고치지 않음)", "SHELL",
+                            + " (배치 앞 대조 결과 · 후처리면 정리 폴더 · 크기를 한 번 더 확인 · 내용은 고치지 않음)", "SHELL",
                     "ls -la '" + slash(a.path().getParent()) + "' | grep -i '" + key.lookupName(props.inbound().naming()) + "'",
                     a.path().getFileName() + " · " + a.size() + " bytes"
                             + (a.copies().isEmpty() ? "" : " · 다른 날짜 폴더 사본 " + a.copies().size() + "개(성공하면 함께 정리)"));
@@ -101,7 +118,7 @@ public class SyncedFolderAcquirer implements SourceFileAcquirer {
         return a.path();
     }
 
-    /** 받은 동기화 파일의 {@code base-dir} 상대 경로(예 {@code esb/photo/20261129/{DOC_ID}.jpg}). 밖이면 절대 경로. */
+    /** 받은 동기화 파일의 {@code base-dir} 상대 경로(예 {@code photo/20261129/{DOC_ID}.jpg} · 후처리 안 하면 {@code esb/photo/…}). 밖이면 절대 경로. */
     @Override
     public String photoRecordKey(PhotoRequest req, Path received) {
         Path p = received.toAbsolutePath().normalize();
@@ -118,7 +135,8 @@ public class SyncedFolderAcquirer implements SourceFileAcquirer {
 
     @Override
     public String photoSourceLabel(boolean sim) {
-        return "동기화 폴더(" + slash(locator.root(InboundKind.PHOTO)) + ")" + (sim ? " · SIM 검증" : "");
+        String sorted = sorter.disabledReason(InboundKind.PHOTO) == null ? " → " + slash(locator.sortedRoot(InboundKind.PHOTO)) : "";
+        return "동기화 폴더(" + slash(locator.root(InboundKind.PHOTO)) + sorted + ")" + (sim ? " · SIM 검증" : "");
     }
 
     /** 끝난 건의 동기화 파일을 지우고 보관 기간 청소를 한다({@link InboundCleaner}). 예외를 밖으로 던지지 않는다. */
@@ -138,7 +156,7 @@ public class SyncedFolderAcquirer implements SourceFileAcquirer {
         Reconciled r = reconciled;
         if (r == null || !r.used() || !r.expected(key)) {
             log.warn("[Inbound:{}] 배치 앞 대조 목록에 없던 건 — {} · 지금 한 번 본다", key.kind(), key.expectedLabel(naming));
-            r = reconciler.reconcile(key.kind(), List.of(), List.of(key), WaitBudget.lookOnce(clock), canceled);
+            r = sorter.sort(reconciler.reconcile(key.kind(), List.of(), List.of(key), WaitBudget.lookOnce(clock), canceled));
         }
         String why = r.failure(key).orElse(null);
         if (why != null) {

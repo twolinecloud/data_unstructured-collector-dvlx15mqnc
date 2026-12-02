@@ -13,6 +13,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.FileTime;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -36,11 +37,37 @@ public class InboundCleaner {
     private final VoiceProperties props;
     /** KST 시계 — 보관 기간 · 날짜 폴더 판정. 시험이 바꿔 끼운다. */
     private final Clock clock;
+    /** 루트 파일의 나이 기준 — 운영은 도착 시각(ARRIVED) · 시험은 수정 시각(MODIFIED). */
+    private final AgeClock age;
+
+    /** 루트 파일 나이 — 보관 기간 청소가 이 시각으로 본다. */
+    @FunctionalInterface
+    public interface AgeClock {
+        /** 수정 시각만 — 시험이 수정 시각을 바꿔 오래된 파일을 만든다(Linux 는 그때 ctime 이 지금이 된다). */
+        AgeClock MODIFIED = (p, a) -> a.lastModifiedTime().toInstant();
+        /** 도착 시각 — 수정 시각과 ctime(쓰거나 옮긴 때) 중 늦은 것 · 원본 수정 시각을 둔 채 넣어도 일찍 지우지 않는다. ctime 이 없으면(Windows) 수정 시각. */
+        AgeClock ARRIVED = (p, a) -> {
+            Instant m = a.lastModifiedTime().toInstant();
+            try {
+                Object ct = Files.getAttribute(p, "unix:ctime", LinkOption.NOFOLLOW_LINKS);
+                return ct instanceof FileTime t && t.toInstant().isAfter(m) ? t.toInstant() : m;
+            } catch (IOException | UnsupportedOperationException | IllegalArgumentException | SecurityException e) {
+                return m;
+            }
+        };
+
+        Instant of(Path p, BasicFileAttributes a);
+    }
 
     public InboundCleaner(InboundLocator locator, VoiceProperties props, Clock clock) {
+        this(locator, props, clock, AgeClock.ARRIVED);
+    }
+
+    public InboundCleaner(InboundLocator locator, VoiceProperties props, Clock clock, AgeClock age) {
         this.locator = locator;
         this.props = props;
         this.clock = clock;
+        this.age = age;
     }
 
     /**
@@ -121,15 +148,22 @@ public class InboundCleaner {
         return r;
     }
 
-    /** 보관 기간 청소 — 루트의 오래된 파일 · 지난 날짜 폴더의 오래된 파일 · 비게 된 지난 날짜 폴더. */
+    /** 보관 기간 청소 — 수신 폴더와 정리 폴더 각각. */
     private String purge(InboundKind kind, Counter c) {
         int days = props.inbound().retentionDays();
         if (days <= 0) {
             return null;
         }
-        Path root = locator.root(kind);
         Instant cutoff = clock.instant().minus(Duration.ofDays(days));
         LocalDate cutoffDate = LocalDate.now(clock).minusDays(days);
+        String note = purge(kind, locator.root(kind), false, cutoff, cutoffDate, c);
+        Path sorted = locator.sortedRoot(kind);
+        String sortedNote = sorted == null ? null : purge(kind, sorted, true, cutoff, cutoffDate, c);
+        return note == null ? sortedNote : sortedNote == null ? note : note + " · " + sortedNote;
+    }
+
+    /** 한 폴더 — 루트의 오래된 파일(도착 시각) · 지난 날짜 폴더의 오래된 파일 · 비게 된 지난 날짜 폴더. 정리 폴더가 없으면 조용히 넘어간다. */
+    private String purge(InboundKind kind, Path root, boolean sorted, Instant cutoff, LocalDate cutoffDate, Counter c) {
         List<Path> oldDateDirs = new ArrayList<>();
         try (DirectoryStream<Path> ds = Files.newDirectoryStream(root)) {
             for (Path p : ds) {
@@ -138,7 +172,7 @@ public class InboundCleaner {
                     continue;
                 }
                 if (a.isRegularFile()) {
-                    if (a.lastModifiedTime().toInstant().isBefore(cutoff)) {
+                    if (age.of(p, a).isBefore(cutoff)) {
                         count(c, delete(kind, p, "보관 기간"));
                     }
                 } else if (a.isDirectory()) {
@@ -149,7 +183,10 @@ public class InboundCleaner {
                 }
             }
         } catch (IOException | DirectoryIteratorException | SecurityException e) {
-            String why = "보관 기간 청소 못 함 — 폴더를 읽지 못했다(" + e.getClass().getSimpleName() + ")";
+            if (sorted && e instanceof NoSuchFileException) {
+                return null;   // 정리 폴더가 아직 없다 — 옮긴 적이 없다
+            }
+            String why = (sorted ? "정리 폴더 " : "") + "보관 기간 청소 못 함 — 폴더를 읽지 못했다(" + e.getClass().getSimpleName() + ")";
             log.warn("[Inbound:{}] {} · {}", kind, why, slash(root));
             return why;
         }

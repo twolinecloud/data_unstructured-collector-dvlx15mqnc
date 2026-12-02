@@ -118,6 +118,8 @@ class SimInboundSyncTest {
         Path photoDir = Path.of(dirs.receivePhoto());
         emptyDir(meetDir);
         emptyDir(photoDir);
+        emptyDir(Path.of(dirs.sortedMeet()));
+        emptyDir(Path.of(dirs.sortedPhoto()));
         Files.deleteIfExists(Path.of(dirs.work()).resolve("inbound/photo-missing.tsv"));
         idempotency.clearAll();
         imageSim.clean();
@@ -245,6 +247,30 @@ class SimInboundSyncTest {
         assertThat(b2.successCnt()).as("실패: %s", b2.outcomes()).isEqualTo(4);
         assertThat(b2.skippedCnt()).isEqualTo(3);
         assertThat(b2.failCnt()).isZero();
+    }
+
+    @Test
+    @DisplayName("정리 폴더에 지난 사본이 있어도 흉내는 수신 폴더에 놓는다(보라미는 늘 수신 폴더에 넣는다) → 배치는 수신 것을 옮겨 덮어쓰고 성공 뒤 지운다")
+    void resyncPlacesIntoInboundEvenIfSortedCopyExists() throws IOException {
+        voiceSim.seed();
+        VoiceTarget t = simMeet().get(0);
+        Path placed = placedPath(t);
+        Path sortedCopy = Path.of(dirs.sortedMeet()).resolve(todayMeet.getFileName()).resolve(placed.getFileName());
+        Files.createDirectories(sortedCopy.getParent());
+        Files.move(placed, sortedCopy);   // 지난 배치가 옮겨 두고 실패한 것 흉내
+
+        Map<String, Object> m = part(sync.sync(meetOnly(null), "MANUAL"), "meet");
+
+        assertThat(m.get("placed")).as("수신 폴더에는 없었다 — 새로 놓는다").isEqualTo(1);
+        assertThat(m.get("overwritten")).isEqualTo(6);
+        assertThat(placed).isRegularFile();
+        assertThat(sortedCopy).as("정리 폴더 사본은 건드리지 않는다").isRegularFile();
+
+        VoiceBatchResult r = voice.run(wide(), List.of(VoiceKind.MEET), "TEST", true);
+
+        assertThat(r.successCnt()).as("실패: %s", r.outcomes()).isEqualTo(7);
+        assertThat(placed).doesNotExist();
+        assertThat(sortedCopy).as("수신 것으로 덮어쓰고 성공 뒤 지웠다").doesNotExist();
     }
 
     @Test

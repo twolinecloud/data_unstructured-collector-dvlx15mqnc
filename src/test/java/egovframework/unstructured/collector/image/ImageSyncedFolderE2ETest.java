@@ -113,14 +113,18 @@ class ImageSyncedFolderE2ETest {
     private egovframework.unstructured.collector.image.controller.ImageController imageController;
 
     private Path photoDir;
+    private Path sortedDir;
     private String today;
 
     @BeforeEach
     void setUp() throws IOException {
         sim.clean();
         photoDir = Path.of(dirs.receivePhoto());
+        sortedDir = Path.of(dirs.sortedPhoto());
         assertThat(photoDir).as("SYNCED 면 기동 때 사진 동기화 폴더를 만든다").isDirectory();
+        assertThat(sortedDir).as("후처리 정리 폴더도 만든다").isDirectory();
         emptyDir(photoDir);
+        emptyDir(sortedDir);
         Files.deleteIfExists(ledgerFile());
         today = LocalDate.now(ZoneId.of("Asia/Seoul")).format(DateTimeFormatter.BASIC_ISO_DATE);
         clearInvocations(acquirer, mockBroker);
@@ -170,6 +174,11 @@ class ImageSyncedFolderE2ETest {
         return dst;
     }
 
+    /** 후처리로 옮긴 자리 — 정리 폴더의 오늘 날짜 폴더(수신 날짜 폴더 이름 그대로). */
+    private Path sorted(int i) {
+        return sortedDir.resolve(today).resolve(docId(i) + ".jpg");
+    }
+
     private ImageCollectService.ImageRunResult runSim(Map<String, ImageStage> inject) {
         return collect.run(new ImageCollectService.ImageRunRequest(null, ImageSimulationService.PREFIX, null, 2, false,
                 0L, "TEST", true, null, inject));
@@ -200,9 +209,11 @@ class ImageSyncedFolderE2ETest {
         ImageOutcome miss = outcome(r, 5);
         assertThat(miss.failedAt()).isEqualTo(ImageStage.ACQUIRE);
         assertThat(miss.errMsg()).contains("동기화 폴더에 파일이 없다 — " + docId(5) + ".* · 한 번 확인 · 기다리지 않음");
-        assertThat(photos.find(corrNo(1)).get("filekey")).as("매핑 filekey = base-dir 상대 경로(계획서 2.3.3 1안)")
-                .isEqualTo("esb/photo/" + today + "/" + docId(1) + ".jpg");
-        assertThat(placed).allSatisfy(p -> assertThat(p).as("성공 건의 동기화 파일은 배치 끝에 지운다").doesNotExist());
+        assertThat(photos.find(corrNo(1)).get("filekey")).as("매핑 filekey = base-dir 상대 경로(계획서 2.3.3 1안) · 후처리로 옮긴 정리 폴더")
+                .isEqualTo("photo/" + today + "/" + docId(1) + ".jpg");
+        assertThat(placed).allSatisfy(p -> assertThat(p).as("수신 폴더에서는 옮겼다").doesNotExist());
+        assertThat(List.of(sorted(1), sorted(2), sorted(3), sorted(4)))
+                .allSatisfy(p -> assertThat(p).as("성공 건의 정리 폴더 파일은 배치 끝에 지운다").doesNotExist());
         assertThat(old).as("보관 기간 청소").doesNotExist();
         assertThat(old.getParent()).doesNotExist();
         assertThat(ledger()).contains(docId(5)).doesNotContain(corrNo(5)).doesNotContain(docId(1));
@@ -269,13 +280,15 @@ class ImageSyncedFolderE2ETest {
 
         assertThat(r.success()).as("실패: %s", r.outcomes()).isEqualTo(2);
         assertThat(outcome(r, 2).injected()).isTrue();
-        assertThat(shared).as("같은 사진을 쓰는 건이 실패했다 — 다시 읽게 남긴다").exists();
+        assertThat(shared).as("두 건이 쓰는 파일을 한 번만 옮겼다").doesNotExist();
+        assertThat(sorted(1)).as("같은 사진을 쓰는 건이 실패했다 — 정리 폴더에 남겨 다시 읽게 한다").exists();
         assertThat(own).doesNotExist();
+        assertThat(sorted(3)).doesNotExist();
 
         ImageCollectService.ImageRunResult again = runSim(null);
 
         assertThat(outcome(again, 2).isSuccess()).as("실패: %s", again.outcomes()).isTrue();
-        assertThat(shared).as("이번엔 그 사진을 쓰는 건이 모두 끝났다").doesNotExist();
+        assertThat(sorted(1)).as("이번엔 그 사진을 쓰는 건이 모두 끝났다").doesNotExist();
     }
 
     @Test
@@ -288,7 +301,8 @@ class ImageSyncedFolderE2ETest {
                 ImageSimulationService.PREFIX, 1, 2, false, 0L, "TEST", true, null, null));
 
         assertThat(r.success()).as("실패: %s", r.outcomes()).isEqualTo(1);
-        assertThat(p1).exists();
+        assertThat(p1).as("수신 폴더에서는 옮겼다").doesNotExist();
+        assertThat(sorted(1)).as("끝난 건도 정리 폴더에 남긴다").exists();
         assertThat(r.inbound()).contains("끝난 건 안 지움(일부만 본 실행)").contains("끝난 건 파일 0개 지움");
     }
 

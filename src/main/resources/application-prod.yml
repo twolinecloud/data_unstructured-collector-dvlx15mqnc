@@ -42,7 +42,8 @@ voice:
   #   복호화 {ROOT}/decoding(멱등 표식 · 사진 미도착 장부) · WF9 스풀 {ROOT}/wf9-spool — 옛 {ROOT}/xvram/… 는 기동 때 옮긴다 · 시뮬레이션 원본은 만들지 않는다
   #   ESB(IF_MOJ_AIP_001) — 보라미 WAS 송신 /app/esb/IF_MOJ_AIP_001/snd → AI 플랫폼 수신 /k8s/esb/IF_MOJ_AIP_001/rcv(ESB agent 기준 · 하위 폴더 없음)
   #   그 rcv 가 이 파드에서 보이는 경로를 VOICE_MEET_DIR · VOICE_PHOTO_DIR 로 준다(비우면 {ROOT}/esb/meet · {ROOT}/esb/photo)
-  #   접견 · 사진이 한 폴더로 오면 보관 청소(수정 시각 7일)가 서로의 파일에도 걸린다 — {ROOT}/meet · photo 로 나누는 후처리는 아직 없다
+  #   접견 · 사진이 한 폴더로 와도 도착이 확인된 파일은 후처리로 {ROOT}/meet · {ROOT}/photo 의 (YYYYMMDD/) 아래로 옮겨 읽는다(VOICE_INBOUND_SORT=false 면 안 옮김)
+  #   수신 폴더에 남는 것은 미도착 · 대상 밖 파일뿐 — 보관 청소(도착 시각 7일)는 수신 · 정리 폴더 둘 다 본다
   dirs:
     base-dir: ${VOICE_BASE_DIR:}
     xvarm-original: ${VOICE_XVARM_ORIGINAL_DIR:}
@@ -50,6 +51,8 @@ voice:
     receive-phone: ${VOICE_PHONE_DIR:}
     work: ${VOICE_WORK_DIR:}
     receive-photo: ${VOICE_PHOTO_DIR:}   # 사진 동기화 폴더(비우면 {ROOT}/esb/photo) — 접견 동기화 폴더는 receive-meet
+    sorted-meet: ${VOICE_MEET_SORTED_DIR:}     # ESB 후처리 정리 폴더(접견 · 비우면 {ROOT}/meet)
+    sorted-photo: ${VOICE_PHOTO_SORTED_DIR:}   # ESB 후처리 정리 폴더(사진 · 비우면 {ROOT}/photo)
 
   batch:
     schedule-enabled: ${VOICE_SCHEDULE_ENABLED:true}

@@ -39,7 +39,9 @@ public record VoiceProperties(
             /** 동기화 파일을 지우는 때 — SUCCESS(처리에 성공한 건만) · NEVER(시험 · 실데이터) */
             @DefaultValue("SUCCESS") DeleteAfter deleteAfter,
             /** 대상 밖 · 실패로 남은 동기화 파일의 보관 일수(R3) */
-            @DefaultValue("7") int retentionDays
+            @DefaultValue("7") int retentionDays,
+            /** ESB 후처리 — 대조로 도착이 확인된 파일을 정리 폴더(sorted-meet · sorted-photo 아래 (YYYYMMDD/))로 옮겨 읽는다. false = 수신 폴더에서 그대로 */
+            @DefaultValue("true") boolean sort
     ) {
         public Inbound {
             ignorePatterns = (ignorePatterns == null) ? List.of() : List.copyOf(ignorePatterns);
@@ -48,7 +50,7 @@ public record VoiceProperties(
         /** 설정 없이 만들 때(시험)의 값 — 위 {@code @DefaultValue} 와 같다. */
         public static Inbound defaults() {
             return new Inbound(InboundNaming.DOC_ID, true, 3, List.of("*.tmp", "*.part", ".*"),
-                    new Reconcile(300, 30, 1, ""), DeleteAfter.SUCCESS, 7);
+                    new Reconcile(300, 30, 1, ""), DeleteAfter.SUCCESS, 7, true);
         }
     }
 
@@ -187,7 +189,11 @@ public record VoiceProperties(
             /** XVARM 접견 원본 음성 스토리지 — 시뮬레이션 데이터 생성이 DB 파일명과 1:1 인 경량 더미 파일을 여기에 쓴다. */
             @DefaultValue("") String xvarmOriginal,
             /** 사진 동기화 폴더 — {@code acquire.mode=SYNCED}(2단계)에서 보라미가 사진을 넣는 전용 폴더(회의 D5). */
-            @DefaultValue("") String receivePhoto
+            @DefaultValue("") String receivePhoto,
+            /** ESB 후처리 정리 폴더(접견) — 비우면 {ROOT}/meet. 대조로 도착이 확인된 파일을 (YYYYMMDD/) 아래로 옮겨 둔다 */
+            @DefaultValue("") String sortedMeet,
+            /** ESB 후처리 정리 폴더(사진) — 비우면 {ROOT}/photo */
+            @DefaultValue("") String sortedPhoto
     ) {}
 
     /** 시뮬레이션 데이터(개발계 DB 메타 + 물리 더미 파일) 생성 정책. */

@@ -33,13 +33,13 @@ public class InboundConfig {
         XvarmJoin join = props.source().xvarmJoin();
         VoiceProperties.Inbound in = props.inbound();
         check(mode, join, in.naming());
-        SourceFileAcquirer acquirer = mode == AcquireMode.SYNCED
-                ? synced(props, dirs, Clock.system(KST))
+        SyncedFolderAcquirer synced = mode == AcquireMode.SYNCED ? synced(props, dirs, Clock.system(KST)) : null;
+        SourceFileAcquirer acquirer = synced != null ? synced
                 : new BrokerAcquirer(broker, mockBroker, watcher, dirs, modeState);
         log.info("[Mode] 파일 확보 — acquire={} · {} · xvarm-join={} · {} | 동기화 폴더 규칙({}): {}",
                 mode, acquirer.mode(), join,
-                mode == AcquireMode.SYNCED
-                        ? "접견 동기화 폴더 " + dirs.receiveMeet() + " · 사진 동기화 폴더 " + dirs.receivePhoto()
+                synced != null
+                        ? "접견 동기화 폴더 " + dirs.receiveMeet() + " · 사진 동기화 폴더 " + dirs.receivePhoto() + " · " + synced.sortLine()
                         : "사진 수신=접견 수신 폴더 공용(" + dirs.receiveMeet() + ")",
                 mode == AcquireMode.SYNCED ? "씀" : "SYNCED 에서 씀", rulesLine(in));
         if (mode == AcquireMode.SYNCED && join == XvarmJoin.TRACE) {
@@ -54,7 +54,8 @@ public class InboundConfig {
                 + " · 대조 " + in.reconcile().intervalSec() + "초 간격 · 예산 " + in.reconcile().budgetMin() + "분"
                 + " · 재처리 " + in.reconcile().reopenRounds() + "회"
                 + " · 끝 표식 " + (in.reconcile().doneMarker().isBlank() ? "안 봄" : in.reconcile().doneMarker())
-                + " · 지우기 " + in.deleteAfter() + " · 보관 " + in.retentionDays() + "일 · 제외 " + in.ignorePatterns();
+                + " · 지우기 " + in.deleteAfter() + " · 보관 " + in.retentionDays() + "일"
+                + " · 후처리 " + (InboundSorter.enabled(in) ? "정리 폴더로 옮김" : "안 함") + " · 제외 " + in.ignorePatterns();
     }
 
     /** 동기화 방식 — 폴더 읽기 · 대조기 · 확보를 같은 KST 시계로 묶는다. */

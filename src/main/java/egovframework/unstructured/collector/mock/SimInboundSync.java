@@ -494,10 +494,12 @@ public class SimInboundSync {
                 ambiguousUnsupported++;
             }
             List<InboundIndex.Entry> existing = index.named(it.key(), naming);
-            // 덮어쓸 자리 — 기대 이름과 같은 파일이 있으면 그것(지난 '같은 이름 둘'의 다른 확장자가 남지 않게), 없으면 가장 최근 것
-            InboundIndex.Entry newest = existing.stream().filter(e -> e.name().equalsIgnoreCase(it.name()))
+            // 덮어쓸 자리 — 수신 폴더에서만 고른다(정리 폴더는 수집기가 옮긴 곳 · 보라미는 늘 수신 폴더에 넣는다)
+            List<InboundIndex.Entry> inbound = existing.stream().filter(e -> !e.sorted()).toList();
+            // 기대 이름과 같은 파일이 있으면 그것(지난 '같은 이름 둘'의 다른 확장자가 남지 않게), 없으면 가장 최근 것
+            InboundIndex.Entry newest = inbound.stream().filter(e -> e.name().equalsIgnoreCase(it.name()))
                     .max(Comparator.comparing(InboundIndex.Entry::modified))
-                    .or(() -> existing.stream().max(Comparator.comparing(InboundIndex.Entry::modified)))
+                    .or(() -> inbound.stream().max(Comparator.comparing(InboundIndex.Entry::modified)))
                     .orElse(null);
             Path target = newest != null ? newest.path() : todayDir.resolve(it.name());
             try {

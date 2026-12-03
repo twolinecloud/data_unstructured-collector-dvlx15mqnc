@@ -13,7 +13,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** SAVE_NAME 규칙 — ref/1202_수집쿼리.sql 의 SAVE_FILE_NM 과 같은 이름으로 찾는다. */
+/** SAVE_NAME 규칙 — ref/1203_수집쿼리_전달용.sql 의 SAVE_FILE_NM 과 같은 이름으로 찾는다. */
 class InboundKeySaveNameTest {
 
     private static final Instant T = Instant.parse("2026-12-02T09:00:00Z");

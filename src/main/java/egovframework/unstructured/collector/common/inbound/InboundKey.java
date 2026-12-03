@@ -13,7 +13,7 @@ public record InboundKey(
         String originalName,  // 원본 파일명 — ORIGINAL 규칙에서 찾는 이름
         String ext,           // 기대 확장자(소문자 · 점 없이) — 공통파일 {@code FILE_NM} 에서 얻는다
         String bizKey,        // 건을 가리는 키(기록용) — 접견 녹취 키({@code TARE_FILE_NO}) · 사진 {@code 교정번호#순번}
-        String saveStem       // SAVE_NAME 규칙의 이름(확장자 빼고) — 1202 수집쿼리 SAVE_FILE_NM 과 같은 식 · 못 만들면 null
+        String saveStem       // SAVE_NAME 규칙의 이름(확장자 빼고) — 1203 수집쿼리 SAVE_FILE_NM 과 같은 식 · 못 만들면 null
 ) {
 
     /** 저장 이름 앞머리 — 접견 · 사진이 같은 수신 폴더에 떨어져도 갈린다. */

@@ -77,7 +77,12 @@ public class RiskWf9Pipeline {
             if (deid == null) {
                 throw Wf9Failure.permanent(Wf9Failure.Stage.DEID, "전처리 원문서를 가릴 커넥터 클라이언트가 없다");
             }
-            document = deid.deidentify(job.recFileId(), job.execId(), document);
+            JsonNode masked = deid.deidentify(job.recFileId(), job.execId(), document);
+            int restored = Wf9ProcessedDocument.restoreCodes(document, masked);
+            if (restored > 0) {
+                log.debug("[WF9] {} — 가린 문서 코드 칸 {}개 되돌림(화자 · 상태 · 사건)", job.shortId(), restored);
+            }
+            document = masked;
         }
 
         // ② 입력 규격 검사 — 위반이면 외부망으로 보내지 않고 포기 · 빠진 값은 가이드 v4 6 · 7장 기본값으로 채운다(경로 · 필드 이름만 로그)

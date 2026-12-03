@@ -70,6 +70,10 @@ class Wf9ProcessedFlowTest {
             }
             ObjectNode doc = (ObjectNode) body.get("document").deepCopy();
             ((ObjectNode) doc.path("input").path("speech_results").path(0).path("segments").path(0)).put("text", "[MASKED]");
+            // 실제 커넥터처럼 통과 키 밖의 코드 칸도 가린다(12-03 개발계 — speaker 가 바뀌어 WF9 입력 규격 위반)
+            ObjectNode sr0 = (ObjectNode) doc.path("input").path("speech_results").path(0);
+            sr0.put("prosody_status", "***");
+            sr0.path("segments").forEach(seg -> ((ObjectNode) seg).put("speaker", "***").put("segment_id", "***"));
             ObjectNode r = OM.createObjectNode();
             r.set("document", doc);
             r.putObject("mapping").put("[NAME_1]", "홍길동");
@@ -150,6 +154,38 @@ class Wf9ProcessedFlowTest {
         verify(portal).wf9(sent.capture());
         assertThat(sent.getValue()).contains("[MASKED]").contains(e.job().contactId())
                 .doesNotContain("홍길동").doesNotContain("mapping").doesNotContain(REC);
+        JsonNode sentSeg = OM.readTree(sent.getValue()).path("input").path("speech_results").path(0);
+        assertThat(sentSeg.path("segments").path(0).path("speaker").asText()).as("코드 칸 되돌림").isEqualTo("UNKNOWN");
+        assertThat(sentSeg.path("segments").path(0).path("segment_id").asText()).matches("SEG-\\d{4}");
+        assertThat(sentSeg.path("prosody_status").asText()).isNotEqualTo("***");
+    }
+
+    @Test
+    @DisplayName("코드 되돌림 — 정해진 값 · 구간 ID 꼴만 · 개인정보 같은 값은 가린 채 둔다 · 배열 길이가 다르면 손대지 않는다")
+    void restoreCodesOnlyAllowedValues() throws Exception {
+        JsonNode orig = OM.readTree("""
+                {"input":{"speech_results":[{"prosody_status":"analyzed","audio_status":"홍길동",
+                 "segments":[{"speaker":"INMATE","segment_id":"SEG-0001","text":"홍길동"},
+                             {"speaker":"홍길동","segment_id":"010-1234-5678","text":"x"}],
+                 "prosody_events":[{"feature":"pitch","direction":"up"}],
+                 "audio_events":[{"event_type":"SIGH"},{"event_type":"DOOR"}]}]}}""");
+        JsonNode masked = OM.readTree("""
+                {"input":{"speech_results":[{"prosody_status":"***","audio_status":"***",
+                 "segments":[{"speaker":"***","segment_id":"***","text":"***"},
+                             {"speaker":"***","segment_id":"***","text":"x"}],
+                 "prosody_events":[{"feature":"***","direction":"***"}],
+                 "audio_events":[{"event_type":"***"}]}]}}""");
+        assertThat(Wf9ProcessedDocument.restoreCodes(orig, masked)).isEqualTo(5);
+        JsonNode sr = masked.path("input").path("speech_results").path(0);
+        assertThat(sr.path("prosody_status").asText()).isEqualTo("analyzed");
+        assertThat(sr.path("audio_status").asText()).isEqualTo("***");
+        assertThat(sr.path("segments").path(0).path("speaker").asText()).isEqualTo("INMATE");
+        assertThat(sr.path("segments").path(0).path("segment_id").asText()).isEqualTo("SEG-0001");
+        assertThat(sr.path("segments").path(0).path("text").asText()).isEqualTo("***");
+        assertThat(sr.path("segments").path(1).path("speaker").asText()).isEqualTo("***");
+        assertThat(sr.path("segments").path(1).path("segment_id").asText()).isEqualTo("***");
+        assertThat(sr.path("prosody_events").path(0).path("feature").asText()).isEqualTo("pitch");
+        assertThat(sr.path("audio_events").path(0).path("event_type").asText()).as("길이 다름").isEqualTo("***");
     }
 
     @Test

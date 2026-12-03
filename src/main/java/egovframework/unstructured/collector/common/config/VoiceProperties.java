@@ -28,7 +28,7 @@ public record VoiceProperties(
 
     /** 동기화 폴더(보라미 배치가 넣어 주는 접견 · 사진 파일)를 읽는 규칙 — {@code acquire.mode=SYNCED} 에서만 쓴다(2단계). */
     public record Inbound(
-            /** 파일 이름 규칙 — DOC_ID(확장자를 뺀 이름 = 공통파일 DOC_ID) · SAVE_NAME(1202 수집쿼리 SAVE_FILE_NM) · ORIGINAL(녹취 파일명) · MANIFEST(보라미 목록 파일) */
+            /** 파일 이름 규칙 — DOC_ID(확장자를 뺀 이름 = 공통파일 DOC_ID) · SAVE_NAME(1203 수집쿼리 SAVE_FILE_NM) · ORIGINAL(녹취 파일명) · MANIFEST(보라미 목록 파일) */
             @DefaultValue("DOC_ID") InboundNaming naming,
             /** {@code {YYYYMMDD}}(KST) 하위 폴더를 쓰나 — 날짜의 뜻이 미확정(Q-a)이라 찾을 때는 루트와 최근 N일을 모두 본다 */
             @DefaultValue("true") boolean dateSubdir,
@@ -272,7 +272,7 @@ public record VoiceProperties(
     /** 동기화 파일 이름 규칙(Q-a) — DOC_ID · SAVE_NAME · ORIGINAL(녹취 파일명) · MANIFEST(보라미 목록 파일). */
     public enum InboundNaming {
         DOC_ID,    // 문서 ID 로 된 파일명
-        SAVE_NAME, // MEET_{교정번호}_{녹취키}_{공통파일ID} · PHOTO_{교정번호}_{순번}_{공통파일ID} (ref/1202_수집쿼리.sql)
+        SAVE_NAME, // MEET_{교정번호}_{생성일}_{녹취키}_{공통파일ID} · PHOTO_{교정번호}_{생성일}_{순번}_{공통파일ID} (ref/1203_수집쿼리_전달용.sql)
         ORIGINAL,  // 녹취 원본 파일명
         MANIFEST   // 보라미 목록 파일로 이름을 잇는다
     }

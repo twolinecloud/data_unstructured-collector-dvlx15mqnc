@@ -174,8 +174,8 @@ voice:
     mode: ${VOICE_ACQUIRE_MODE:SYNCED}         # SYNCED | BROKER(되돌리기)
 
   # ── 동기화 폴더 규칙 — SYNCED 에서만 쓴다(2단계). BROKER 에서는 기동 로그에만 보인다 ──
-  #   naming        : 파일 이름 규칙 — DOC_ID({DOC_ID}.{확장자} · 기본) | SAVE_NAME(ref/1202_수집쿼리.sql SAVE_FILE_NM — MEET_{교정번호}_{녹취키}_{공통파일ID} ·
-  #                   PHOTO_{교정번호}_{순번}_{공통파일ID} · 메타빌드가 이 이름으로 떨궈 주면 켠다) | ORIGINAL(원본 파일명) | MANIFEST(목록 파일) [보라미 확인 Q-a]
+  #   naming        : 파일 이름 규칙 — DOC_ID({DOC_ID}.{확장자} · 기본) | SAVE_NAME(ref/1203_수집쿼리_전달용.sql SAVE_FILE_NM — MEET_{교정번호}_{생성일}_{녹취키}_{공통파일ID} ·
+  #                   PHOTO_{교정번호}_{생성일}_{순번}_{공통파일ID} · 생성일 = CRT_DT YYYYMMDD · 메타빌드가 이 이름으로 떨궈 주면 켠다) | ORIGINAL(원본 파일명) | MANIFEST(목록 파일) [보라미 확인 Q-a]
   #   date-subdir   : 날짜 폴더({YYYYMMDD}/) 아래에 넣어 주나 [Q-a] · lookback-days : 대조할 때 거슬러 볼 날짜 폴더 수
   #   ignore-patterns: 쓰는 중 · 숨김 파일 — 대조에서 뺀다
   #   reconcile     : 배치 1회 대조 — interval-sec 간격 · budget-min 예산(5분 × 6 = 30분 [Q-e]) · 미도착 건 재확인 reopen-rounds 회 ·

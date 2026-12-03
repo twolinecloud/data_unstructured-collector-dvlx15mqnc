@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import egovframework.unstructured.collector.common.config.VoiceDirState;
 import egovframework.unstructured.collector.common.model.SttResult;
 import egovframework.unstructured.collector.common.model.VoiceTarget;
+import egovframework.unstructured.collector.voice.stt.ProcessSttClient;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -35,6 +36,8 @@ public class Wf9Spool {
 
     static final String JOB_FILE = "job.json";
     static final String DOC_FILE = "doc.json";
+    /** 온프레미스 전처리 원문서(가리기 전) — 작업자가 커넥터 speech-results 로 가린 뒤 보낸다. */
+    static final String PROCESSED_FILE = "processed.json";
     static final String TMP_PREFIX = ".tmp-";
     /** 이 모드로 가린 전사만 넣는다 — 커넥터 응답 {@code mode}({@code VoiceDeidentClient.Result#mode}). */
     public static final String DEIDENT_MODE = "DEIDENT";
@@ -83,6 +86,12 @@ public class Wf9Spool {
 
     /** 가린 전사로 WF9 입력 문서를 만들어 넣는다 — 예외를 던지지 않는다(배치 결과에 영향 없음). */
     public boolean offer(String execId, VoiceTarget target, SttResult masked, String deidMode, boolean testRun) {
+        return offer(execId, target, masked, deidMode, testRun, null);
+    }
+
+    /** 온프레미스 전처리 원문서가 있으면 그것을(작업자가 가린다), 없으면 가린 전사로 만든 텍스트 전용 문서를 넣는다. */
+    public boolean offer(String execId, VoiceTarget target, SttResult masked, String deidMode, boolean testRun,
+                         ProcessSttClient.Processed processed) {
         if (!props.enabled() || target == null) {
             return false;
         }
@@ -116,10 +125,16 @@ public class Wf9Spool {
                 log.debug("[WF9] 이미 대기 중 — {}", target.shortId());
                 return false;
             }
-            String contactId = "C-" + UUID.randomUUID().toString().replace("-", "");
-            Wf9TextDocument.Built built = Wf9TextDocument.of(JSON, contactId, contactTypeOf(target),
-                    target.occurredAt().withNano(0).atZone(Wf9Job.KST).toOffsetDateTime().toString(), masked,
-                    props.analyzeMaxSec());
+            // 전처리 원문서는 contact_id 를 이미 실었다(호출 때 준 무작위 ID) — 모양이 다르면 텍스트 전용으로 간다
+            Wf9TextDocument.Built built = processed == null ? null
+                    : Wf9ProcessedDocument.of(processed.document(), props.analyzeMaxSec());
+            String docFile = built == null ? DOC_FILE : PROCESSED_FILE;
+            String contactId = built == null ? "C-" + UUID.randomUUID().toString().replace("-", "") : processed.contactId();
+            if (built == null) {
+                built = Wf9TextDocument.of(JSON, contactId, contactTypeOf(target),
+                        target.occurredAt().withNano(0).atZone(Wf9Job.KST).toOffsetDateTime().toString(), masked,
+                        props.analyzeMaxSec());
+            }
             if (built.segments() == 0) {
                 log.warn("[WF9] 스풀 건너뜀 — {} · 분석 길이(analyze-max-sec {}초) 안에 실을 구간이 없다", target.shortId(),
                         props.analyzeMaxSec());
@@ -134,9 +149,9 @@ public class Wf9Spool {
             }
             tmp = base.resolve(TMP_PREFIX + jobId + "-" + UUID.randomUUID().toString().substring(0, 8));
             Files.createDirectories(tmp);
-            Files.write(tmp.resolve(DOC_FILE), doc);
+            Files.write(tmp.resolve(docFile), doc);
             Wf9Job job = new Wf9Job(jobId, target.idempotencyKey().strip(), target.corrNo().strip(), target.kind().name(),
-                    target.occurredAt().withNano(0).toString(), execId, contactId, DOC_FILE, built.cutSec(), clock.millis(),
+                    target.occurredAt().withNano(0).toString(), execId, contactId, docFile, built.cutSec(), clock.millis(),
                     0, 0L, null, 0L);
             Files.writeString(tmp.resolve(JOB_FILE), JSON.writeValueAsString(job), StandardCharsets.UTF_8);
             try {
@@ -146,7 +161,8 @@ public class Wf9Spool {
                 return false;
             }
             tmp = null;
-            log.info("[WF9] 스풀 적재 — {} · 구간 {}개{}", target.shortId(), built.segments(),
+            log.info("[WF9] 스풀 적재 — {} · {} · 구간 {}개{}", target.shortId(),
+                    PROCESSED_FILE.equals(docFile) ? "전처리 원문서(작업자가 가림)" : "가린 전사", built.segments(),
                     built.cutSec() == null ? "" : " · 앞 " + Math.round(built.cutSec()) + "초만(D9)");
             return true;
         } catch (Exception e) {

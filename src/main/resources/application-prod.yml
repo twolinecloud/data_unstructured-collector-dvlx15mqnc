@@ -31,7 +31,7 @@ voice:
   broker:
     mode: ${VOICE_BROKER_MODE:REST}
   stt:
-    mode: ${VOICE_STT_MODE:NPU}
+    mode: ${VOICE_STT_MODE:PROCESS}           # 온프레미스 전처리 audio/process(전사 · 낱말 · 운율 한 번에) — 주소는 GENON_STT_BASE_URL · 실호출은 GENON_STT_MODE=REST
   decrypt:
     mode: ${VOICE_DECRYPT_MODE:REAL}
   # 제논 WF9 — 운영 기본 REST(실호출) · MOCK 이면 늘 빈 결과라 위험 신호가 조용히 0건이 된다 · 키가 비면 작업자가 멈춰 기다린다
@@ -87,3 +87,8 @@ unstructured:
       enabled: false
     daily:
       enabled: false
+
+# 온프레미스 전처리(voice.stt.mode=PROCESS) 호출점 — 운영은 외부망 제논 기본 주소를 쓰지 않는다(비우면 실호출하지 않음 · 외부망이면 건마다 거부)
+genon:
+  stt:
+    base-url: ${GENON_STT_BASE_URL:}

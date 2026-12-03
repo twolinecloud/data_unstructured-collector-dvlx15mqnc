@@ -373,7 +373,7 @@ public class GenonSttClient implements SttClient {
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException("제논 호출 모드는 MOCK · REST 중 하나다: " + value);
         }
-        if (m == GenonSttProperties.Mode.REST && !hasKey()) {
+        if (m == GenonSttProperties.Mode.REST && keyMissing()) {
             throw new IllegalStateException("GENON_STT_API_KEY 가 비어 있어 REST 로 바꿀 수 없다 — 배포 Secret 에 키를 넣고 다시 띄울 것");
         }
         String before = callMode.name();
@@ -387,6 +387,21 @@ public class GenonSttClient implements SttClient {
         return callMode == GenonSttProperties.Mode.MOCK
                 ? "제논 STT — 호출 MOCK(외부망 안 부름 · 제논 모양 응답)"
                 : "제논 STT — " + baseUrl + TRANSCRIBE + (hasKey() ? "" : " (키 없음)");
+    }
+
+    /** REST 로 보낼 수 없을 만큼 키가 없나 — 키가 필요 없는 호출점(require-key=false)이면 false. */
+    public boolean keyMissing() {
+        return props.requireKey() && !hasKey();
+    }
+
+    /** 주소가 외부망 제논(genon.ai)인가 — 온프레미스 전처리(PROCESS)가 원본 음성을 밖으로 보내는지 가린다. */
+    public boolean externalHost() {
+        try {
+            String host = URI.create(baseUrl).getHost();
+            return host != null && (host.equals("genon.ai") || host.endsWith(".genon.ai"));
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 
     public boolean hasKey() {
@@ -521,7 +536,7 @@ public class GenonSttClient implements SttClient {
     /** 차례를 얻고(동시 1건) 모드대로 보낸다. 성공 · 실패 모두 마지막 호출 요약을 남긴다. */
     GenonCall send(String path, Path file, AudioInspector.Check check, Map<String, String> fields) {
         GenonSttProperties.Mode mode = callMode;
-        if (mode == GenonSttProperties.Mode.REST && !hasKey()) {
+        if (mode == GenonSttProperties.Mode.REST && keyMissing()) {
             throw remember(path, new GenonSttException(GenonSttException.Kind.CONFIG,
                     "제논 STT 설정 오류 — GENON_STT_API_KEY 가 비어 있다(보내지 않음)"));
         }
@@ -567,9 +582,12 @@ public class GenonSttClient implements SttClient {
         int attempts = 0;
         while (true) {
             attempts++;
-            HttpRequest req = HttpRequest.newBuilder(URI.create(baseUrl + path))
+            HttpRequest.Builder rb = HttpRequest.newBuilder(URI.create(baseUrl + path));
+            if (hasKey()) {
+                rb.header("Authorization", "Bearer " + props.apiKey().trim());   // 키 없이 받는 온프레미스 호출점(require-key=false)은 싣지 않는다
+            }
+            HttpRequest req = rb
                     .timeout(Duration.ofSeconds(Math.max(1, props.timeoutSec())))
-                    .header("Authorization", "Bearer " + props.apiKey().trim())
                     .header("Content-Type", "multipart/form-data; boundary=" + boundary)
                     .header("Accept", "application/json")
                     .POST(multipart(boundary, fields, file, check))

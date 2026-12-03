@@ -740,6 +740,10 @@ public class VoiceBatchController {
         if (modeState.stt() == VoiceProperties.SttMode.GENON) {
             return genonStt.endpoint();
         }
+        if (modeState.stt() == VoiceProperties.SttMode.PROCESS) {
+            // 온프레미스 전처리 — 주소 · 호출 모드는 genon.stt 를 같이 쓴다(경로만 audio/process)
+            return "온프레미스 전처리 audio/process — " + genonStt.endpoint().replace("/audio/transcribe", "/audio/process");
+        }
         String base = blankToNull(props.stt().baseUrl());
         return base == null ? "NPU STT 주소 미설정" : base;
     }

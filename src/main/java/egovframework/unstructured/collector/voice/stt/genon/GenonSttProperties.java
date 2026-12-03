@@ -19,7 +19,8 @@ public record GenonSttProperties(
         @DefaultValue("3") int busyRetries,
         @DefaultValue("5000") long busyRetryMaxWaitMs,
         @DefaultValue("1800") int chunkMaxSec,
-        @DefaultValue("15") int chunkSearchSec
+        @DefaultValue("15") int chunkSearchSec,
+        @DefaultValue("true") boolean requireKey   // REST 에 키가 꼭 있어야 하나 — 키 없이 받는 온프레미스 호출점이면 false
 ) {
 
     /** MOCK — 네트워크 없이 제논과 같은 모양을 돌려준다 · REST — 실제로 부른다. */

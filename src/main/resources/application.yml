@@ -240,7 +240,7 @@ voice:
     rvs-key-path: ${VOICE_RVS_KEY_PATH:}     # 접견 복호화 키(rvs_key.txt) — 미수령(Q8)
 
   stt:
-    mode: ${VOICE_STT_MODE:MOCK}             # MOCK | NPU | GENON(제논 — 아래 genon.stt)
+    mode: ${VOICE_STT_MODE:MOCK}             # MOCK | NPU | GENON(제논 — 아래 genon.stt) | PROCESS(온프레미스 전처리 audio/process — 주소 · 호출 모드 · 키는 genon.stt)
     base-url: ${VOICE_STT_BASE_URL:}
     timeout-sec: ${VOICE_STT_TIMEOUT_SEC:300}
     mock-latency-ms: ${VOICE_STT_MOCK_LATENCY_MS:0}   # MOCK 가상 지연(NPU 응답 흉내) — 성능 테스트가 회차마다 덮어쓴다
@@ -351,6 +351,7 @@ genon:
     busy-retry-max-wait-ms: ${GENON_STT_BUSY_RETRY_MAX_WAIT_MS:5000}
     chunk-max-sec: ${GENON_STT_CHUNK_MAX_SEC:1800}
     chunk-search-sec: ${GENON_STT_CHUNK_SEARCH_SEC:15}
+    require-key: ${GENON_STT_REQUIRE_KEY:true}   # 키 없이 받는 온프레미스 호출점이면 false(그때는 Authorization 을 싣지 않는다)
 
 logging:
   level:

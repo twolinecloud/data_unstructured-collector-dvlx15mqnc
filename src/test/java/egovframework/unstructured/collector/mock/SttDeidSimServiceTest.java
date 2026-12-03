@@ -351,7 +351,7 @@ class SttDeidSimServiceTest {
 
     private SttDeidSimService service(AgentConnectorProperties.Mode connectorMode, SttDeidProperties p) {
         GenonSttClient genon = new GenonSttClient(new GenonSttProperties(GenonSttProperties.Mode.MOCK, "", "", "2026-12-11", 10, 2,
-                20_971_520L, 600, 1, 30, 3, 300, 600, 15), OM);
+                20_971_520L, 600, 1, 30, 3, 300, 600, 15, true), OM);
         AgentConnectorClient ac = mock(AgentConnectorClient.class);
         when(ac.effectiveMode()).thenReturn(connectorMode);
         AgentConnectorProperties cp = new AgentConnectorProperties(connectorMode,

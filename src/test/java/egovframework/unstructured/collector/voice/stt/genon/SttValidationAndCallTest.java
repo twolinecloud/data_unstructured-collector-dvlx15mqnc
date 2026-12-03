@@ -468,7 +468,7 @@ class SttValidationAndCallTest {
     }
 
     private static GenonSttProperties props(GenonSttProperties.Mode mode, String key, int timeoutSec, String baseUrl) {
-        return new GenonSttProperties(mode, baseUrl, key, "2026-12-11", timeoutSec, 5, MAX, 600, 1, 30, 3, 300, 600, 15);
+        return new GenonSttProperties(mode, baseUrl, key, "2026-12-11", timeoutSec, 5, MAX, 600, 1, 30, 3, 300, 600, 15, true);
     }
 
     private static AudioInspector.Check check(Path p, String name, String mime) {

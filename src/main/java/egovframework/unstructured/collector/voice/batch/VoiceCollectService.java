@@ -21,7 +21,9 @@ import egovframework.unstructured.collector.common.model.VoiceTarget;
 import egovframework.unstructured.collector.voice.perf.PerfStage;
 import egovframework.unstructured.collector.voice.perf.PerfStageMeter;
 import egovframework.unstructured.collector.voice.source.BoramiSourceClient;
+import egovframework.unstructured.collector.voice.stt.ProcessSttClient;
 import egovframework.unstructured.collector.voice.stt.SttClient;
+import egovframework.unstructured.collector.voice.stt.SttRouter;
 import egovframework.unstructured.collector.common.transfer.AgentConnectorClient;
 import egovframework.unstructured.collector.voice.transfer.VoiceTransferDocument;
 import egovframework.unstructured.collector.common.sync.FileArrivalWatcher;
@@ -1053,6 +1055,8 @@ public class VoiceCollectService {
 
             // ── ANALYZE — STT ─────────────────────────────────────────────────
             step = FileProcOutcome.STEP_ANALYZE;
+            // 온프레미스 전처리(PROCESS)면 WF9 원문서도 함께 받는다 — 이 건 처리 동안만 메모리에 둔다(재처리로 이어 간 건은 없다)
+            ProcessSttClient.Processed processed = null;
             if (stt == null) {
                 beginAnalyze(ctx);
                 if (stageFault.shouldFail(StageFaultState.Stage.ANALYZE)) {
@@ -1061,7 +1065,8 @@ public class VoiceCollectService {
                 }
                 long mStt = meter.start();
                 try {
-                    stt = sttClient.transcribe(plain);
+                    processed = sttClient instanceof SttRouter router ? router.processed(plain) : null;
+                    stt = processed != null ? processed.stt() : sttClient.transcribe(plain);
                 } catch (RuntimeException e) {
                     // 중단 요청으로 깬 가상 지연은 STT 에러가 아니다
                     if (!progress.isCancelRequested()) {
@@ -1104,7 +1109,7 @@ public class VoiceCollectService {
                         voiceDeident.deident(ctx.execId, target, pid, stt);
                 stt = stt.withDeidentified(d.text(), d.segments());
                 // WF9(접견·전화 위험 신호) — 가린 전사(전문 · 구간)로 만든 문서만 스풀에 넣고 바로 다음 단계로.
-                wf9Spool.offer(ctx.execId, target, stt, d.mode(), ctx.testRun);
+                wf9Spool.offer(ctx.execId, target, stt, d.mode(), ctx.testRun, processed);
                 tDeidented = System.currentTimeMillis();
                 ctx.addDeident(tDeidented - tAnalyzed);
             }

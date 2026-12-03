@@ -205,7 +205,7 @@ class GenonLongTranscribeTest {
 
     private GenonSttClient client(GenonSttProperties.Mode mode) {
         return new GenonSttClient(new GenonSttProperties(mode, "http://127.0.0.1:" + server.getAddress().getPort(),
-                "test-key", "2026-12-11", 10, 5, MAX, 600, 1, 30, 3, 300, 600, 15), om);
+                "test-key", "2026-12-11", 10, 5, MAX, 600, 1, 30, 3, 300, 600, 15, true), om);
     }
 
     /** 2kHz 잡음 WAV — 내용은 상관없고 길이만 본다. */

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import egovframework.unstructured.collector.common.logging.LogCollectorClient;
 import lombok.extern.log4j.Log4j2;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
@@ -31,9 +32,18 @@ public class RiskWf9Pipeline {
     private final LogCollectorClient logCollector;
     private final RiskWf9Properties props;
     private final ObjectMapper om;
+    /** 전처리 원문서(processed.json)를 가리는 커넥터 speech-results — 없으면 그 작업은 다시 할 수 없는 실패다. */
+    private final SpeechResultsDeidClient deid;
 
     public RiskWf9Pipeline(GenonPortalClient portal, LogCollectorClient logCollector, RiskWf9Properties props,
                            ObjectMapper objectMapper) {
+        this(portal, logCollector, props, objectMapper, null);
+    }
+
+    @Autowired
+    public RiskWf9Pipeline(GenonPortalClient portal, LogCollectorClient logCollector, RiskWf9Properties props,
+                           ObjectMapper objectMapper, SpeechResultsDeidClient deid) {
+        this.deid = deid;
         this.portal = portal;
         this.logCollector = logCollector;
         this.props = props;
@@ -61,6 +71,13 @@ public class RiskWf9Pipeline {
             document = om.readTree(Files.readAllBytes(doc));
         } catch (Exception e) {
             throw Wf9Failure.permanent(Wf9Failure.Stage.INPUT, "가린 문서를 읽지 못함 — " + e.getClass().getSimpleName());
+        }
+        // ①-2 온프레미스 전처리 원문서면 커넥터가 구조 그대로 가린다(잔존 개인정보 422 · 형식 400 은 포기 — 외부망으로 보내지 않는다)
+        if (Wf9Spool.PROCESSED_FILE.equals(doc.getFileName().toString())) {
+            if (deid == null) {
+                throw Wf9Failure.permanent(Wf9Failure.Stage.DEID, "전처리 원문서를 가릴 커넥터 클라이언트가 없다");
+            }
+            document = deid.deidentify(job.recFileId(), job.execId(), document);
         }
 
         // ② 입력 규격 검사 — 위반이면 외부망으로 보내지 않고 포기 · 빠진 값은 가이드 v4 6 · 7장 기본값으로 채운다(경로 · 필드 이름만 로그)

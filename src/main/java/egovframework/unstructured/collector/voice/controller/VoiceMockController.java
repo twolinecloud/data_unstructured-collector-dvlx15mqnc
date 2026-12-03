@@ -407,7 +407,7 @@ public class VoiceMockController {
                 "broker", List.of("MOCK", "REST"),
                 "phone", List.of("MOCK", "ESB"),
                 "decrypt", List.of("SKIP", "REAL"),
-                "stt", List.of("MOCK", "NPU", "GENON")));
+                "stt", List.of("MOCK", "NPU", "GENON", "PROCESS")));
         return out;
     }
 

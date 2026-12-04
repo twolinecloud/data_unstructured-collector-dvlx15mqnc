@@ -56,7 +56,7 @@ public class MockPhoneFileProvider implements PhoneFileProvider {
         }
     }
 
-    /** 복호화가 REAL 이고 이 건이 암호화 대상이면 실제로 암호화해 준다 — 접견 Mock 브로커와 같은 규약. */
+    /** 복호화가 REAL 이고 이 건이 암호화 대상이면 실제로 암호화해 준다 — 접견 동기화 흉내(SimInboundSync)와 같은 규약. */
     private byte[] maybeEncrypt(byte[] plain, VoiceTarget target) {
         if (modeState.decrypt() != VoiceProperties.DecryptMode.REAL || !target.encrypted()) {
             return plain;

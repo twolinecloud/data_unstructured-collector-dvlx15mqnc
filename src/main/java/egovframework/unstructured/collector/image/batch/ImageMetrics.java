@@ -54,7 +54,7 @@ public final class ImageMetrics {
         return n == 0 ? 0d : round1(nanos.get(s).sum() / 1_000_000d / n);
     }
 
-    /** 단계별 평균·최대·건수·에러 — 화면 막대 순서대로. 한 번도 안 돈 가상 지연 · 동기화 폴더 대조(브로커 방식) 단계는 뺀다. */
+    /** 단계별 평균·최대·건수·에러 — 화면 막대 순서대로. 한 번도 안 돈 가상 지연 · 동기화 폴더 대조(받을 건 없음) 단계는 뺀다. */
     public List<Map<String, Object>> snapshot() {
         List<Map<String, Object>> out = new ArrayList<>();
         for (ImageStage s : ImageStage.values()) {

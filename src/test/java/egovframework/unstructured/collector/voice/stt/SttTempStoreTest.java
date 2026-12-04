@@ -34,7 +34,7 @@ class SttTempStoreTest {
     private SttTempStore store;
 
     private static VoiceTarget target(String key) {
-        return new VoiceTarget(VoiceKind.MEET, "SIM00000000000001", key, "DOC1", "KEY1",
+        return new VoiceTarget(VoiceKind.MEET, "SIM00000000000001", key, "DOC1",
                 true, null, "/src", "mock_meet_001.m4a", null, LocalDateTime.now());
     }
 

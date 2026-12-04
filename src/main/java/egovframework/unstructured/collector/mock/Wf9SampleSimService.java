@@ -90,7 +90,7 @@ public class Wf9SampleSimService {
         VoiceKind kind = "PHONE".equalsIgnoreCase(req.kind()) ? VoiceKind.PHONE : VoiceKind.MEET;
         LocalDateTime at = (req.contactDtm() == null ? LocalDateTime.now().minusMinutes(10) : req.contactDtm()).withNano(0);
         String key = KEY_PREFIX + LocalDateTime.now().format(TS);
-        VoiceTarget target = new VoiceTarget(kind, req.corrNo().strip(), key, null, null, false, null, null,
+        VoiceTarget target = new VoiceTarget(kind, req.corrNo().strip(), key, null, false, null, null,
                 key + ".wav", null, at);
 
         List<String> lines = req.lines() == null || req.lines().isEmpty() ? DEFAULT_LINES

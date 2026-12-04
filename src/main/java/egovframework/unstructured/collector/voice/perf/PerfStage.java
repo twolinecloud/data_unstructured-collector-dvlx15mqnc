@@ -3,7 +3,7 @@ package egovframework.unstructured.collector.voice.perf;
 /** 성능 테스트가 시간을 재는 건별 단계 — 결과 화면의 막대 그래프 순서다. */
 public enum PerfStage {
 
-    /** 원본 확보 — 브로커 추출 요청(접견)·전화 연계 요청 + 수신 폴더 도착 대기. */
+    /** 원본 확보 — 접견은 동기화 폴더에서 집기 · 전화는 연계 요청 + 수신 폴더 도착 대기. */
     ACQUIRE("확보"),
     /** 복호화 — K8s Secret 키 AES(접견) / 모의 AES(전화). */
     DECRYPT("복호화"),

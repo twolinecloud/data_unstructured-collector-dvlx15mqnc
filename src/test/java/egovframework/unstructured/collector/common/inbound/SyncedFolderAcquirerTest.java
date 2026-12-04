@@ -76,7 +76,7 @@ class SyncedFolderAcquirerTest {
     }
 
     private static VoiceTarget target(String docId) {
-        return new VoiceTarget(VoiceKind.MEET, "CORR1", "TARE-" + docId, docId, null, false, null, "/data001",
+        return new VoiceTarget(VoiceKind.MEET, "CORR1", "TARE-" + docId, docId, false, null, "/data001",
                 "mock_meet_001.m4a", null, LocalDateTime.now(), docId + ".m4a");
     }
 
@@ -178,19 +178,18 @@ class SyncedFolderAcquirerTest {
         SyncedFolderAcquirer a = acquirer();
         InboundKey key = InboundKey.photo("DOCP", "IMG_0001.JPG", "C1#1");
         Reconciled r = a.prepare(InboundKind.PHOTO, List.of(key), List.of(), WaitBudget.lookOnce(clock), () -> false, null);
-        SourceFileAcquirer.PhotoRequest req = new SourceFileAcquirer.PhotoRequest("DOCP", null, "RID1", "img_C1_1.bin", false, key);
         List<String[]> trace = new ArrayList<>();
 
-        Path got = a.acquirePhoto(req, r, () -> false, (title, kind, command, result) -> trace.add(new String[]{title, kind, command, result}));
+        Path got = a.acquirePhoto(key, r, () -> false, (title, kind, command, result) -> trace.add(new String[]{title, kind, command, result}));
 
         assertThat(got).isEqualTo(file);
         assertThat(trace).hasSize(1);
         assertThat(trace.get(0)[1]).isEqualTo("SHELL");
         assertThat(trace.get(0)[2]).contains("docp");
         assertThat(trace.get(0)[3]).startsWith("DOCP.jpg · 6 bytes");
-        assertThat(a.photoRecordKey(req, got)).isEqualTo("esb/photo/20261129/DOCP.jpg");
+        assertThat(a.photoSourcePath(got)).isEqualTo("esb/photo/20261129/DOCP.jpg");
         Path outside = tmp.getParent().resolve("elsewhere/DOCP.jpg");
-        assertThat(a.photoRecordKey(req, outside)).isEqualTo(outside.toAbsolutePath().normalize().toString().replace('\\', '/'));
+        assertThat(a.photoSourcePath(outside)).isEqualTo(outside.toAbsolutePath().normalize().toString().replace('\\', '/'));
     }
 
     @Test
@@ -210,12 +209,11 @@ class SyncedFolderAcquirerTest {
 
         InboundKey key = InboundKey.photo("DOCP", "IMG_0001.JPG", "C1#1");
         Reconciled r = a.prepare(InboundKind.PHOTO, List.of(key), List.of(), WaitBudget.lookOnce(clock), () -> false, null);
-        SourceFileAcquirer.PhotoRequest req = new SourceFileAcquirer.PhotoRequest("DOCP", null, "RID1", "img_C1_1.bin", false, key);
-        Path got = a.acquirePhoto(req, r, () -> false, null);
+        Path got = a.acquirePhoto(key, r, () -> false, null);
 
         assertThat(got).as("루트에 온 사진은 오늘 날짜 폴더로").isEqualTo(tmp.resolve("photo/20261129/DOCP.jpg"));
         assertThat(rcvPhoto).doesNotExist();
-        assertThat(a.photoRecordKey(req, got)).isEqualTo("photo/20261129/DOCP.jpg");
+        assertThat(a.photoSourcePath(got)).isEqualTo("photo/20261129/DOCP.jpg");
         assertThat(a.photoSourceLabel(false)).isEqualTo("동기화 폴더(" + slash(photo) + " → " + slash(tmp.resolve("photo")) + ")");
         assertThat(a.sortLine()).isEqualTo("후처리 정리 폴더 접견 " + slash(tmp.resolve("meet")) + " · 사진 " + slash(tmp.resolve("photo")));
         assertThat(acquirer().sortLine()).as("정리 폴더 없는 구성").startsWith("후처리 안 함");

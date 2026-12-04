@@ -21,7 +21,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * 성능 시험 — 기본 부하 한 회차와 임계 시험(워커 램프업)을 끝까지 돌린다.
  *
- * <p>로컬 H2 · 브로커 MOCK · 로그 컬렉터 미연동. 정합성 점검은 컬렉터가 없어 '확인 불가' 로 남는 것이 맞다.</p>
+ * <p>로컬 H2 · 로그 컬렉터 미연동. 정합성 점검은 컬렉터가 없어 '확인 불가' 로 남는 것이 맞다.</p>
  */
 @SpringBootTest
 @ActiveProfiles("local")
@@ -33,13 +33,12 @@ class PerfRunServiceTest {
     @DynamicPropertySource
     static void dirs(DynamicPropertyRegistry registry) {
         registry.add("voice.source.mode", () -> "MOCK");
-        registry.add("voice.broker.mode", () -> "MOCK");
         registry.add("log-collector.enabled", () -> "false");
         registry.add("voice.dirs.base-dir", () -> tmp.toString());
         registry.add("voice.dirs.receive-meet", () -> tmp.resolve("raw/meet").toString());
         registry.add("voice.dirs.receive-phone", () -> tmp.resolve("raw/phone").toString());
         registry.add("voice.dirs.work", () -> tmp.resolve("work").toString());
-        registry.add("voice.dirs.xvarm-original", () -> tmp.resolve("xvarm_original").toString());
+        registry.add("voice.dirs.sim-original", () -> tmp.resolve("sim_original").toString());
         registry.add("voice.sync.wait-timeout-sec", () -> "15");
         registry.add("voice.sync.stable-check-ms", () -> "50");
     }

@@ -32,12 +32,12 @@ public class InmatePhotoRepository {
         STALE      // 더 최신 사진이 이미 있어 덮지 않았다
     }
 
-    /** 매핑 한 행. */
-    public record PhotoRow(String corrNo, int imageSn, String imageCmmnFileId, String docId, String fileKey,
+    /** 매핑 한 행. {@code sourcePath} 는 표의 {@code filekey} 열(옛 XVARM 파일키 자리 · 열 이름 그대로) — 받은 동기화 파일의 상대 경로. */
+    public record PhotoRow(String corrNo, int imageSn, String imageCmmnFileId, String docId, String sourcePath,
                            String photoPath, long fileSize, String fileExt, String execId) {}
 
-    /** 이미 매핑된 사진 — 변경이 없으면 다시 받지 않는다. */
-    public record Mapped(String corrNo, int imageSn, String docId, String fileKey, String photoPath) {}
+    /** 이미 매핑된 사진 — 변경이 없으면 다시 받지 않는다. {@code sourcePath} = {@code filekey} 열. */
+    public record Mapped(String corrNo, int imageSn, String docId, String sourcePath, String photoPath) {}
 
     private final AdminDb db;
     private final ImageProperties props;
@@ -71,7 +71,7 @@ public class InmatePhotoRepository {
      */
     public String upsertSqlFor(PhotoRow r, java.sql.Timestamp now) {
         String v = "(" + String.join(", ", lit(r.corrNo()), String.valueOf(r.imageSn()), lit(r.imageCmmnFileId()),
-                lit(r.docId()), lit(r.fileKey()), lit(r.photoPath()), String.valueOf(r.fileSize()), lit(r.fileExt()),
+                lit(r.docId()), lit(r.sourcePath()), lit(r.photoPath()), String.valueOf(r.fileSize()), lit(r.fileExt()),
                 lit(now), lit(r.execId()), lit(now), lit(now)) + ")";
         String cols = "(corr_no, image_sn, image_cmmn_file_id, doc_id, filekey, photo_path, file_size, file_ext,\n"
                 + "  proc_dtm, last_batch_exec_id, reg_dtm, mod_dtm)";
@@ -87,7 +87,7 @@ public class InmatePhotoRepository {
         return "SELECT image_sn FROM " + photo() + " WHERE corr_no = " + lit(r.corrNo()) + " FOR UPDATE;\n"
                 + "-- 없으면\nINSERT INTO " + photo() + " " + cols + "\nVALUES " + v + ";\n"
                 + "-- 있으면(기존 순번 <= 새 순번)\nUPDATE " + photo() + " SET image_sn = " + r.imageSn()
-                + ", filekey = " + lit(r.fileKey()) + ", photo_path = " + lit(r.photoPath()) + ", … , mod_dtm = " + lit(now)
+                + ", filekey = " + lit(r.sourcePath()) + ", photo_path = " + lit(r.photoPath()) + ", … , mod_dtm = " + lit(now)
                 + "\n WHERE corr_no = " + lit(r.corrNo()) + ";";
     }
 
@@ -145,7 +145,7 @@ public class InmatePhotoRepository {
                         + "   WHERE p.image_sn <= EXCLUDED.image_sn"
                         + " RETURNING (xmax = 0) AS inserted",
                 (rs, i) -> rs.getBoolean("inserted"),
-                r.corrNo(), r.imageSn(), r.imageCmmnFileId(), r.docId(), r.fileKey(), r.photoPath(), r.fileSize(),
+                r.corrNo(), r.imageSn(), r.imageCmmnFileId(), r.docId(), r.sourcePath(), r.photoPath(), r.fileSize(),
                 r.fileExt(), now, r.execId(), now, now);
         if (inserted.isEmpty()) {
             return MapResult.STALE;   // 더 최신 사진이 이미 있다 — 덮지 않았다
@@ -163,7 +163,7 @@ public class InmatePhotoRepository {
             db.jdbc().update("INSERT INTO " + photo()
                             + " (corr_no, image_sn, image_cmmn_file_id, doc_id, filekey, photo_path, file_size, file_ext,"
                             + "  proc_dtm, last_batch_exec_id, reg_dtm, mod_dtm) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-                    r.corrNo(), r.imageSn(), r.imageCmmnFileId(), r.docId(), r.fileKey(), r.photoPath(), r.fileSize(),
+                    r.corrNo(), r.imageSn(), r.imageCmmnFileId(), r.docId(), r.sourcePath(), r.photoPath(), r.fileSize(),
                     r.fileExt(), now, r.execId(), now, now);
             result = MapResult.INSERTED;
         } else if (cur.get(0) != null && cur.get(0) > r.imageSn()) {
@@ -172,7 +172,7 @@ public class InmatePhotoRepository {
             db.jdbc().update("UPDATE " + photo()
                             + " SET image_sn = ?, image_cmmn_file_id = ?, doc_id = ?, filekey = ?, photo_path = ?, file_size = ?,"
                             + "     file_ext = ?, proc_dtm = ?, last_batch_exec_id = ?, mod_dtm = ? WHERE corr_no = ?",
-                    r.imageSn(), r.imageCmmnFileId(), r.docId(), r.fileKey(), r.photoPath(), r.fileSize(), r.fileExt(),
+                    r.imageSn(), r.imageCmmnFileId(), r.docId(), r.sourcePath(), r.photoPath(), r.fileSize(), r.fileExt(),
                     now, r.execId(), now, r.corrNo());
             result = MapResult.UPDATED;
         }

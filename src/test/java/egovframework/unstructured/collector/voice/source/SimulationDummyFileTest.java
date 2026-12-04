@@ -34,7 +34,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ExtendWith(SpringExtension.class)
 @SpringBootTest(properties = {
         "voice.source.mode=MOCK",
-        "voice.broker.mode=MOCK",
         "voice.decrypt.mode=REAL",
         "log-collector.enabled=false",
         "agent-connector.enabled=false",
@@ -80,7 +79,7 @@ class SimulationDummyFileTest {
         modeState.set("decrypt", VoiceProperties.DecryptMode.REAL.name());
         sim.seed();
 
-        Path meetDir = dirs.xvarmOriginalDir(VoiceKind.MEET);
+        Path meetDir = dirs.simOriginalDir(VoiceKind.MEET);
         // 2번은 CMMN_FILE_ENC_YN='N' — 평문이어야 한다
         Path plain = meetDir.resolve("mock_meet_%03d.m4a".formatted(SimulationDataService.MEET_UNENCRYPTED));
         Path cipher = meetDir.resolve("mock_meet_001.m4a");
@@ -109,7 +108,7 @@ class SimulationDummyFileTest {
         modeState.set("decrypt", VoiceProperties.DecryptMode.REAL.name());
         sim.seed();
 
-        Path f = dirs.xvarmOriginalDir(VoiceKind.PHONE).resolve("mock_phone_001.wav");
+        Path f = dirs.simOriginalDir(VoiceKind.PHONE).resolve("mock_phone_001.wav");
         assertThat(f).exists();
         assertThat(AudioFormatDetector.byMagic(Files.readAllBytes(f)))
                 .as("암호문이면 오디오 매직 넘버가 아니다").isNotEqualTo("wav");
@@ -127,8 +126,8 @@ class SimulationDummyFileTest {
             sim.seed();
 
             for (Path f : List.of(
-                    dirs.xvarmOriginalDir(VoiceKind.MEET).resolve("mock_meet_001.m4a"),
-                    dirs.xvarmOriginalDir(VoiceKind.PHONE).resolve("mock_phone_001.wav"))) {
+                    dirs.simOriginalDir(VoiceKind.MEET).resolve("mock_meet_001.m4a"),
+                    dirs.simOriginalDir(VoiceKind.PHONE).resolve("mock_phone_001.wav"))) {
                 assertThat(AudioFormatDetector.byMagic(Files.readAllBytes(f)))
                         .as("%s 는 평문 오디오여야 한다", f.getFileName()).isEqualTo("wav");
             }

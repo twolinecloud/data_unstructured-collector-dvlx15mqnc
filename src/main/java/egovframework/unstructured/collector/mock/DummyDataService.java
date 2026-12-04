@@ -76,7 +76,7 @@ public class DummyDataService {
     private final ScenarioFaults scenarioFaults;
     private final MockDataProperties mockProps;
 
-    /** 생성 알림 — 동기화 폴더 방식이면 보라미가 넣어 줄 파일을 흉내 낸다({@code SimInboundSync} · XVARM 제거 2-7). 시험이 직접 만들면 없다. */
+    /** 생성 알림 — 보라미가 동기화 폴더에 넣어 줄 파일을 흉내 낸다({@code SimInboundSync}). 시험이 직접 만들면 없다. */
     private org.springframework.context.ApplicationEventPublisher events;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -201,7 +201,7 @@ public class DummyDataService {
         out.put("append", p.append());
         out.put("db", db.label());
         out.put("dirsEnsured", dirs.ensureDirs());
-        out.put("ensured", voiceSim.ensureXvarmMockTables());
+        out.put("ensured", voiceSim.ensureCommonFileMockTable());
         if (!p.append()) {
             out.put("cleanedBefore", p.target() == DummyTarget.DASHBOARD ? cleanDashboard() : cleanSimulator());
         }
@@ -336,7 +336,7 @@ public class DummyDataService {
 
     // ── 유형별 ───────────────────────────────────────────────────────────
 
-    /** 접견 — 특이수용자 → 녹취파일내역 → 공통파일기본 → XVARM 1:1:1:1 + XVARM 원본 더미(접견 원본 스토리지). */
+    /** 접견 — 특이수용자 → 녹취파일내역 → 공통파일기본 1:1:1 + 시뮬레이션 원본 더미(접견 원본 폴더 · 동기화 폴더 파일은 동기화 흉내가 넣는다). */
     private Map<String, Object> meet(Plan p, List<FailureScenario> order, Slots slots, MediaDecryptor enc, SqlLog sql,
                                      List<FileJob> jobs) {
         DummyTarget t = p.target();
@@ -344,11 +344,10 @@ public class DummyDataService {
         int seq0 = nextSeq(sql, tables.rerdTfinDs(), "TARE_FILE_NO", DummyKeys.meetKeyHead(t, d),
                 t.prefix() + DummyDataType.MEET.letter() + DummyKeys.ymd8(d));
         checkSeq(seq0, order.size());
-        Path meetDir = dirs.xvarmOriginalDir(VoiceKind.MEET);
+        Path meetDir = dirs.simOriginalDir(VoiceKind.MEET);
         String encYn = enc != null ? props.source().flag().encrypted() : "N";
         List<Object[]> inmates = new ArrayList<>();
         List<Object[]> cmfi = new ArrayList<>();
-        List<Object[]> xvarm = new ArrayList<>();
         List<Object[]> rerd = new ArrayList<>();
         Collector c = new Collector(order);
         for (int i = 0; i < order.size(); i++) {
@@ -364,7 +363,6 @@ public class DummyDataService {
             String doc = DummyKeys.docId(t, d, seq);
             inmates.add(inmateRow(corr, i, crt, t));
             cmfi.add(new Object[] {cmfiId, doc, fileNm, "01", "A", crt, "Y", encYn, flagNotDeleted(), crt, t.usr(), crt, t.usr()});
-            xvarm.add(new Object[] {doc, slash(file)});
             // 접견구분 1(일반 예약) · 녹음 ID(TBLT_RECRD_FILE_ID) = 공통파일 — 수집쿼리 v5 조인
             rerd.add(new Object[] {key, "CI00001", "1", DummyKeys.ymd8(at.toLocalDate()), seq, corr, DummyKeys.ymd8(at.toLocalDate()),
                     cmfiId, DummyKeys.recordFileId(t, d, seq), fileNm, hms(at), hms(at.plusMinutes(10)), "1024",
@@ -377,14 +375,13 @@ public class DummyDataService {
         sql.batch(jdbc, "INSERT INTO " + tables.smsmCmfiBs()
                 + " (CMMN_FILE_ID, DOC_ID, FILE_NM, CORR_WRK_SE_CD, FILE_TY_CD, REG_DT, RPRS_YN, CMMN_FILE_ENC_YN, DEL_YN,"
                 + "  CRT_DT, CRT_USR_ID, MDFCN_DT, MDFCN_USR_ID) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", cmfi);
-        sql.batch(jdbc, "INSERT INTO " + tables.asysContentElement() + " (ELEMENTID, FILEKEY) VALUES (?,?)", xvarm);
         sql.batch(jdbc, "INSERT INTO " + tables.rerdTfinDs()
                 + " (TARE_FILE_NO, CORR_INSTT_CD, ADNC_SE_CD, RCPT_YMD, RCPT_SN, CORR_NO, ADNC_YMD,"
                 + "  TBLT_RECRD_FILE_ID, TBLT_VTR_FILE_ID, TARE_FILE_NM, TARE_BGNG_HMS, TARE_END_HMS, TARE_FILE_MG_VL, TARE_FLPTH_NM,"
                 + "  DEL_YN, RECRD_FILE_DEL_YN, RECRD_BKUP_FILE_DEL_YN, CRT_DT, CRT_USR_ID, MDFCN_DT, MDFCN_USR_ID)"
                 + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", rerd);
         Map<String, Object> out = c.result(DummyDataType.MEET, seq0, order.size());
-        out.put("rows", Map.of("inmates", inmates.size(), "meet", rerd.size(), "cmfi", cmfi.size(), "xvarm", xvarm.size()));
+        out.put("rows", Map.of("inmates", inmates.size(), "meet", rerd.size(), "cmfi", cmfi.size()));
         out.put("originalDir", slash(meetDir));
         return out;
     }
@@ -397,7 +394,7 @@ public class DummyDataService {
         int seq0 = nextSeq(sql, tables.imphUcdrDs(), "VRFC_ESTL_ID", DummyKeys.phoneKeyHead(t, d),
                 t.prefix() + DummyDataType.PHONE.letter() + DummyKeys.ymd8(d));
         checkSeq(seq0, order.size());
-        Path phoneDir = dirs.xvarmOriginalDir(VoiceKind.PHONE);
+        Path phoneDir = dirs.simOriginalDir(VoiceKind.PHONE);
         VoiceProperties.Flag flag = props.source().flag();
         List<Object[]> inmates = new ArrayList<>();
         List<Object[]> calls = new ArrayList<>();
@@ -448,7 +445,6 @@ public class DummyDataService {
         String encYn = ienc != null ? props.source().flag().encrypted() : "N";
         List<Object[]> images = new ArrayList<>();
         List<Object[]> cmfi = new ArrayList<>();
-        List<Object[]> xvarm = new ArrayList<>();
         Collector c = new Collector(order);
         for (int i = 0; i < order.size(); i++) {
             FailureScenario s = order.get(i);
@@ -461,11 +457,10 @@ public class DummyDataService {
                 images.add(new Object[] {corr, sn, sn == 3 ? "2" : "1", fid, crt, t.usr(), crt, t.usr()});
                 if (sn <= 2) {
                     String doc = DummyKeys.imageDocId(t, d, seq, sn);
-                    Path file = dir.resolve(corr + "_" + sn + (ienc != null ? ".jpg.enc" : ".jpg"));
                     cmfi.add(new Object[] {fid, doc, corr + "_" + sn + ".jpg", "01", "A", crt, "Y", encYn, flagNotDeleted(),
                             crt, t.usr(), crt, t.usr()});
-                    xvarm.add(new Object[] {doc, slash(file)});
                     if (sn == 2) {
+                        Path file = dir.resolve(corr + "_" + sn + (ienc != null ? ".jpg.enc" : ".jpg"));
                         jobs.add(new FileJob(DummyDataType.IMAGE, () -> writeFile(file, SampleImage.jpeg(corr), ienc)));
                     }
                 }
@@ -478,9 +473,8 @@ public class DummyDataService {
         sql.batch(jdbc, "INSERT INTO " + tables.smsmCmfiBs()
                 + " (CMMN_FILE_ID, DOC_ID, FILE_NM, CORR_WRK_SE_CD, FILE_TY_CD, REG_DT, RPRS_YN, CMMN_FILE_ENC_YN, DEL_YN,"
                 + "  CRT_DT, CRT_USR_ID, MDFCN_DT, MDFCN_USR_ID) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", cmfi);
-        sql.batch(jdbc, "INSERT INTO " + tables.asysContentElement() + " (ELEMENTID, FILEKEY) VALUES (?,?)", xvarm);
         Map<String, Object> out = c.result(DummyDataType.IMAGE, seq0, order.size());
-        out.put("rows", Map.of("inmates", order.size(), "image", images.size(), "cmfi", cmfi.size(), "xvarm", xvarm.size()));
+        out.put("rows", Map.of("inmates", order.size(), "image", images.size(), "cmfi", cmfi.size()));
         out.put("originalDir", slash(dir));
         out.put("corrNoPrefix", t.imagePrefix());
         out.put("note", t == DummyTarget.SIMULATOR
@@ -734,8 +728,8 @@ public class DummyDataService {
     private synchronized Map<String, Object> deleteDashboard(LocalDate before) {
         DummyTarget t = DummyTarget.DASHBOARD;
         SqlLog sql = new SqlLog();
-        // 개발계 MOCK_DEV — 공통파일·XVARM 테이블이 아직 없으면 만든다.
-        String ensured = voiceSim.ensureXvarmMockTables();
+        // 개발계 MOCK_DEV — 공통파일기본 표가 아직 없으면 만든다.
+        String ensured = voiceSim.ensureCommonFileMockTable();
         Map<String, Object> rows = new LinkedHashMap<>();
         LocalDateTime cut = before == null ? null : before.atStartOfDay();
         String cond = "CRT_USR_ID = ?" + (cut == null ? "" : " AND CRT_DT < ?");
@@ -755,11 +749,7 @@ public class DummyDataService {
         String cmfiCond = "(CMMN_FILE_ID LIKE ? OR CMMN_FILE_ID LIKE ?) AND " + cond;
         Object[] cmfiArgs = concat(new Object[] {px + "CMFI%", ipx + "F%"}, args);
         new TransactionTemplate(txManager).executeWithoutResult(st -> {
-            // 자식(XVARM · 공통파일 · 녹취 · 통화 · 사진) → 부모(특이수용자). XVARM 은 생성자 컬럼이 없어 우리 공통파일의 문서ID 로 한정한다
-            rows.put("xvarm", safeDelete(sql, tables.asysContentElement(),
-                    "(ELEMENTID LIKE ? OR ELEMENTID LIKE ?) AND ELEMENTID IN (SELECT DOC_ID FROM " + tables.smsmCmfiBs()
-                            + " WHERE " + cmfiCond + ")",
-                    concat(new Object[] {px + "DOC%", ipx + "D%"}, cmfiArgs)));
+            // 자식(공통파일 · 녹취 · 통화 · 사진) → 부모(특이수용자)
             rows.put("cmfi", safeDelete(sql, tables.smsmCmfiBs(), cmfiCond, cmfiArgs));
             rows.put("meet", safeDelete(sql, tables.rerdTfinDs(), "TARE_FILE_NO LIKE ? AND " + cond, concat(px + "-MEET-%", args)));
             rows.put("phone", safeDelete(sql, tables.imphUcdrDs(), "VRFC_ESTL_ID LIKE ? AND " + cond, concat(px + "-PHONE-%", args)));
@@ -789,8 +779,8 @@ public class DummyDataService {
         Predicate<String> dated = name -> before == null
                 || DummyKeys.dashboardDateOf(name).map(dd -> dd.isBefore(before)).orElse(false);
         Map<String, Integer> files = new LinkedHashMap<>();
-        files.put("meetOriginal", deleteFiles(dirs.xvarmOriginalDir(VoiceKind.MEET), n -> n.startsWith(t.filePrefix() + "meet_") && dated.test(n)));
-        files.put("phoneOriginal", deleteFiles(dirs.xvarmOriginalDir(VoiceKind.PHONE), n -> n.startsWith(t.filePrefix() + "phone_") && dated.test(n)));
+        files.put("meetOriginal", deleteFiles(dirs.simOriginalDir(VoiceKind.MEET), n -> n.startsWith(t.filePrefix() + "meet_") && dated.test(n)));
+        files.put("phoneOriginal", deleteFiles(dirs.simOriginalDir(VoiceKind.PHONE), n -> n.startsWith(t.filePrefix() + "phone_") && dated.test(n)));
         files.put("imageOriginal", deleteFiles(imageSim.originalDir(), n -> n.startsWith(ipx) && dated.test(n)));
         int saved = 0;
         Path root = store.outputRoot();

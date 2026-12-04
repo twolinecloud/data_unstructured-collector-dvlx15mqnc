@@ -1,0 +1,7 @@
+# 테스트 전용 — local 프로필 파일(src/main/resources/application-local.yml)의 대조 예산 1분을 덮는다.
+#   이유는 config/application.yml 과 같다 — 동기화 폴더에 파일이 없는 건이 기다리지 않게.
+voice:
+  inbound:
+    reconcile:
+      interval-sec: 1
+      budget-min: 0

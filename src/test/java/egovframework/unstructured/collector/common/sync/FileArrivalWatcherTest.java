@@ -18,9 +18,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * 수신 파일 탐색 — <b>브로커가 알려준 이름을 우선하는지</b>가 핵심이다.
+ * 수신 파일 탐색(전화 · ESB 파일 연계) — <b>알려준 이름을 우선하는지</b>가 핵심이다.
  *
- * <p>파일명을 우리가 정책으로 추측하면, 브로커(또는 실제 XVARM)가 다른 이름으로 만들었을 때
+ * <p>파일명을 우리가 정책으로 추측하면, 보내는 쪽이 다른 이름으로 만들었을 때
  * 영영 찾지 못하고 타임아웃이 난다. 에러 메시지도 "대기 타임아웃" 이라 원인이 드러나지 않는다.</p>
  */
 class FileArrivalWatcherTest {
@@ -29,19 +29,13 @@ class FileArrivalWatcherTest {
     Path tmp;
 
     private VoiceProperties props(Path meet, Path phone) {
-        return props(meet, phone, VoiceProperties.AcquireMode.BROKER);
-    }
-
-    private VoiceProperties props(Path meet, Path phone, VoiceProperties.AcquireMode acquire) {
         return new VoiceProperties(
                 new VoiceProperties.Source(VoiceProperties.SourceMode.MOCK, "", "",
-                        new VoiceProperties.Schema("", "", "", "", ""),
+                        new VoiceProperties.Schema("", "", "", ""),
                         new VoiceProperties.Flag("Y", "Y", "N", "Y"),
-                        VoiceProperties.XvarmMode.MOCK_DEV, new VoiceProperties.XvarmMock("sm", "xvarm"),
+                        VoiceProperties.CommonFileMode.MOCK_DEV, new VoiceProperties.CommonFileMock("sm"),
                         new VoiceProperties.LocalH2("jdbc:h2:mem:t", "sa", "", 10, 0),
-                        new VoiceProperties.DirectDb("jdbc:postgresql://localhost:1/x", "", "u", "", 1000, 1, 0, 60000, true),
-                        VoiceProperties.XvarmJoin.TRACE),
-                new VoiceProperties.Broker(VoiceProperties.BrokerMode.MOCK, "", java.util.List.of(), 10, 3),
+                        new VoiceProperties.DirectDb("jdbc:postgresql://localhost:1/x", "", "u", "", 1000, 1, 0, 60000, true)),
                 new VoiceProperties.Phone(VoiceProperties.PhoneMode.MOCK),
                 new VoiceProperties.Sync(20, 3, EsbFileNamingPolicy.Policy.ORIGINAL),
                 new VoiceProperties.Dirs(tmp.toString(), meet.toString(), phone.toString(), tmp.resolve("w").toString(),
@@ -51,39 +45,35 @@ class FileArrivalWatcherTest {
                 new VoiceProperties.Batch(20, false,
                         List.of("0", "1"), List.of("1", "4", "5", "7"), 500, "VOICE_ANALYSIS", "TEST_BATCH", "UNSTRUCTURED", false),
                 new VoiceProperties.Sim(false),
-                new VoiceProperties.Acquire(acquire), VoiceProperties.Inbound.defaults());
+                VoiceProperties.Inbound.defaults());
     }
 
     private VoiceTarget meetTarget() {
-        return new VoiceTarget(VoiceKind.MEET, "CORR1", "TARE-0001", "DOC1", "FK1",
+        return new VoiceTarget(VoiceKind.MEET, "CORR1", "TARE-0001", "DOC1",
                 true, null, "/data001", "mock_meet_001.m4a", null, LocalDateTime.now());
     }
 
     private VoiceTarget phoneTarget() {
-        return new VoiceTarget(VoiceKind.PHONE, "CORR1", "VRFC-0001", null, null,
+        return new VoiceTarget(VoiceKind.PHONE, "CORR1", "VRFC-0001", null,
                 true, "KEY1", "/data002", "mock_phone_001.wav", null, LocalDateTime.now());
     }
 
     private FileArrivalWatcher watcher(Path meet) throws Exception {
-        return watcher(meet, VoiceProperties.AcquireMode.BROKER);
-    }
-
-    private FileArrivalWatcher watcher(Path meet, VoiceProperties.AcquireMode acquire) throws Exception {
         Path phone = tmp.resolve("phone");
         Files.createDirectories(meet);
         Files.createDirectories(phone);
-        VoiceProperties p = props(meet, phone, acquire);
+        VoiceProperties p = props(meet, phone);
         egovframework.unstructured.collector.common.config.VoiceDirState dirs = new egovframework.unstructured.collector.common.config.VoiceDirState(p, new egovframework.unstructured.collector.common.config.DeployEnvPreset(new org.springframework.mock.env.MockEnvironment(), p, ""));
         dirs.resetToConfigured();
         return new FileArrivalWatcher(p, dirs, new EsbFileNamingPolicy());
     }
 
     @Test
-    @DisplayName("브로커가 알려준 파일명을 우선한다 — 정책으로 추측한 이름과 달라도 찾는다")
+    @DisplayName("알려준 파일명을 우선한다 — 정책으로 추측한 이름과 달라도 찾는다")
     void hintWinsOverPolicy() throws Exception {
         Path meet = tmp.resolve("meet");
         FileArrivalWatcher w = watcher(meet);
-        // 브로커가 우리 정책과 전혀 다른 이름으로 만들었다
+        // 보내는 쪽이 우리 정책과 전혀 다른 이름으로 만들었다
         Files.write(meet.resolve("R_IF001_BOR_KAI_20260915120000000_12345.DAT"), SilentWav.of(1));
 
         VoiceFile f = w.await(meetTarget(), "R_IF001_BOR_KAI_20260915120000000_12345.DAT");
@@ -182,89 +172,52 @@ class FileArrivalWatcherTest {
     // 파일이 요청 시각보다 이전으로 보여 갓 만들어진 파일을 지워 버린다(CI 에서 그랬다).
 
     @Test
-    @DisplayName("요청 전에 남아 있던 파일을 치운다 — 그 이름이 비어야 브로커가 새로 만들 수 있다")
-    void clearStaleRemovesLeftover() throws Exception {
-        Path meet = tmp.resolve("meet-stale");
-        FileArrivalWatcher w = watcher(meet);
-        Path leftover = meet.resolve("mock_meet_001.m4a");
+    @DisplayName("요청 전에 남아 있던 전화 파일을 치운다 — 그 이름이 비어야 새로 온 파일과 섞이지 않는다")
+    void clearPhoneLeftoverRemovesLeftover() throws Exception {
+        FileArrivalWatcher w = watcher(tmp.resolve("meet-stale"));
+        Path leftover = tmp.resolve("phone").resolve("mock_phone_001.wav");
         Files.write(leftover, SilentWav.of(1));
 
-        assertThat(w.clearStale(meetTarget())).isTrue();
+        assertThat(w.clearPhoneLeftover(phoneTarget())).isTrue();
         assertThat(leftover).doesNotExist();
     }
 
     @Test
     @DisplayName("치울 것이 없으면 아무 일도 하지 않는다")
-    void clearStaleIsQuietWhenNothingIsThere() throws Exception {
-        Path meet = tmp.resolve("meet-clean");
-        FileArrivalWatcher w = watcher(meet);
+    void clearPhoneLeftoverIsQuietWhenNothingIsThere() throws Exception {
+        FileArrivalWatcher w = watcher(tmp.resolve("meet-clean"));
 
-        assertThat(w.clearStale(meetTarget())).isFalse();
+        assertThat(w.clearPhoneLeftover(phoneTarget())).isFalse();
     }
 
     @Test
     @DisplayName("치운 뒤에 온 파일은 그대로 받는다 — 잔재 정리가 새 파일을 잡아먹으면 안 된다")
     void acceptsFileWrittenAfterClearing() throws Exception {
-        Path meet = tmp.resolve("meet-fresh");
-        FileArrivalWatcher w = watcher(meet);
-        Files.write(meet.resolve("mock_meet_001.m4a"), SilentWav.of(1));
-        w.clearStale(meetTarget());
-        // 브로커가 같은 이름으로 새로 만든다
-        Files.write(meet.resolve("mock_meet_001.m4a"), SilentWav.of(1));
+        FileArrivalWatcher w = watcher(tmp.resolve("meet-fresh"));
+        Path phone = tmp.resolve("phone");
+        Files.write(phone.resolve("mock_phone_001.wav"), SilentWav.of(1));
+        w.clearPhoneLeftover(phoneTarget());
+        // 연계가 같은 이름으로 새로 떨군다
+        Files.write(phone.resolve("mock_phone_001.wav"), SilentWav.of(1));
 
-        VoiceFile f = w.await(meetTarget(), "mock_meet_001.m4a");
+        VoiceFile f = w.await(phoneTarget(), "mock_phone_001.wav");
 
         assertThat(f.sizeBytes()).isPositive();
     }
 
-    // ── 동기화 방식(SYNCED · 2단계)에서는 요청 전 잔재 삭제를 하지 않는다 ─────────────
-    // 그 이름의 파일은 보라미가 미리 넣어 준 원본이다 — 지우면 다시 받을 길이 없다(2026-11-28 XVARM 제거 1단계).
+    // ── 접견은 요청 전 잔재 삭제를 하지 않는다 ─────────────
+    // 그 이름의 파일은 보라미가 동기화 폴더에 넣어 준 원본이다 — 지우면 다시 받을 길이 없다.
 
     @Test
-    @DisplayName("SYNCED — 접견 잔재 삭제를 거절한다(파일 그대로 · false)")
-    void syncedRefusesToClearMeetFile() throws Exception {
+    @DisplayName("접견 잔재 삭제는 거절한다(파일 그대로 · false)")
+    void refusesToClearMeetFile() throws Exception {
         Path meet = tmp.resolve("meet-synced");
-        FileArrivalWatcher w = watcher(meet, VoiceProperties.AcquireMode.SYNCED);
+        FileArrivalWatcher w = watcher(meet);
         Path synced = meet.resolve("mock_meet_001.m4a");
         Files.write(synced, SilentWav.of(1));
 
-        assertThat(w.clearStale(meetTarget())).isFalse();
+        assertThat(w.clearPhoneLeftover(meetTarget())).isFalse();
         assertThat(synced).exists();
-    }
-
-    @Test
-    @DisplayName("SYNCED — 사진 잔재 삭제도 거절한다(파일 그대로 · false)")
-    void syncedRefusesToClearPhotoFile() throws Exception {
-        Path meet = tmp.resolve("meet-synced-photo");
-        FileArrivalWatcher w = watcher(meet, VoiceProperties.AcquireMode.SYNCED);
-        Path synced = meet.resolve("img_SIMIMG00001_2.jpg");
-        Files.writeString(synced, "jpg");
-
-        assertThat(w.clearStale(meet, "img_SIMIMG00001_2.jpg")).isFalse();
-        assertThat(synced).exists();
-    }
-
-    @Test
-    @DisplayName("SYNCED 여도 전화는 그대로 지운다 — 전화는 확보 방식과 무관(ESB 전화 연계 · 요청 → 대기)")
-    void syncedStillClearsPhoneLeftover() throws Exception {
-        FileArrivalWatcher w = watcher(tmp.resolve("meet-synced-phone"), VoiceProperties.AcquireMode.SYNCED);
-        Path leftover = tmp.resolve("phone").resolve("mock_phone_001.wav");
-        Files.write(leftover, SilentWav.of(1));
-
-        assertThat(w.clearStale(phoneTarget())).isTrue();
-        assertThat(leftover).doesNotExist();
-    }
-
-    @Test
-    @DisplayName("BROKER(되돌리기) — 사진 잔재는 브로커 방식 그대로 지운다")
-    void brokerClearsPhotoLeftover() throws Exception {
-        Path meet = tmp.resolve("meet-broker-photo");
-        FileArrivalWatcher w = watcher(meet);
-        Path leftover = meet.resolve("img_SIMIMG00001_2.jpg");
-        Files.writeString(leftover, "jpg");
-
-        assertThat(w.clearStale(meet, "img_SIMIMG00001_2.jpg")).isTrue();
-        assertThat(leftover).doesNotExist();
     }
 
     @Test

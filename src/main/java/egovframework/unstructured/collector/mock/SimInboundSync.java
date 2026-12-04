@@ -1,6 +1,5 @@
 package egovframework.unstructured.collector.mock;
 
-import egovframework.unstructured.collector.common.broker.MockXvarmBrokerClient;
 import egovframework.unstructured.collector.common.config.BoramiTableNames;
 import egovframework.unstructured.collector.common.config.VoiceDirState;
 import egovframework.unstructured.collector.common.config.VoiceProperties;
@@ -55,7 +54,7 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
-/** 보라미 동기화 흉내 — 시뮬레이션 · 더미 데이터에 맞춰 동기화 폴더에 파일을 넣는다(XVARM 제거 2-7 · 개발계 · 로컬 전용). */
+/** 보라미 동기화 흉내 — 시뮬레이션 · 더미 데이터에 맞춰 동기화 폴더에 파일을 넣는다(개발계 · 로컬 전용). */
 @Log4j2
 @Component
 @Profile({"dev", "local"})
@@ -74,7 +73,7 @@ public class SimInboundSync {
     private final SourceFileAcquirer acquirer;
     private final BoramiSourceClient source;
     private final IdempotencyGuard idempotency;
-    private final MockXvarmBrokerClient bodies;
+    private final SimMediaBodies bodies;
     private final BoramiTableNames tables;
     private final ImageProperties imageProps;
     private final JdbcTemplate jdbc;
@@ -90,7 +89,7 @@ public class SimInboundSync {
     private volatile Map<String, Object> lastRun;
 
     public SimInboundSync(VoiceProperties props, VoiceDirState dirs, SourceFileAcquirer acquirer, BoramiSourceClient source,
-                          IdempotencyGuard idempotency, MockXvarmBrokerClient bodies, BoramiTableNames tables,
+                          IdempotencyGuard idempotency, SimMediaBodies bodies, BoramiTableNames tables,
                           ImageProperties imageProps, JdbcTemplate jdbc,
                           @Value("${voice.sim.inbound-sync-auto:true}") boolean auto) {
         this.props = props;
@@ -205,10 +204,10 @@ public class SimInboundSync {
         void run() throws IOException;
     }
 
-    /** 데이터를 만든 직후 — 동기화 방식이고 자동이 켜져 있을 때만. 깨져도 데이터 생성은 그대로 끝난다. */
+    /** 데이터를 만든 직후 — 자동이 켜져 있을 때만. 깨져도 데이터 생성은 그대로 끝난다. */
     @EventListener
     public void onSeeded(SimSeededEvent e) {
-        if (!auto || !acquirer.reconcilesBatch()) {
+        if (!auto) {
             return;
         }
         try {
@@ -224,11 +223,6 @@ public class SimInboundSync {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("trigger", trigger);
         out.put("mode", acquirer.mode());
-        out.put("used", acquirer.reconcilesBatch());
-        if (!acquirer.reconcilesBatch()) {
-            out.put("note", "브로커 방식 — 동기화 폴더를 쓰지 않아 흉내 낼 것이 없다(voice.acquire.mode=BROKER)");
-            return out;
-        }
         Set<InboundKind> kinds = r.kinds() == null || r.kinds().isEmpty()
                 ? EnumSet.allOf(InboundKind.class) : EnumSet.copyOf(r.kinds());
         int limit = Math.max(1, Math.min(HARD_LIMIT, r.limit() == null ? props.batch().maxFilesPerRun() : r.limit()));
@@ -289,7 +283,6 @@ public class SimInboundSync {
     public Map<String, Object> status() {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("mode", acquirer.mode());
-        m.put("used", acquirer.reconcilesBatch());
         m.put("auto", auto);
         m.put("naming", props.inbound().naming().name());
         m.put("dateSubdir", props.inbound().dateSubdir());

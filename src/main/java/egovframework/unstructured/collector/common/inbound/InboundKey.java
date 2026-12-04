@@ -9,7 +9,7 @@ import java.util.Locale;
 /** 동기화 폴더에서 찾을 파일 하나 — DB 조회 결과로 만든다(계획서 2.3.1). */
 public record InboundKey(
         InboundKind kind,     // 접견 · 사진 — 어느 폴더에서 찾나
-        String docId,         // 공통파일 DOC_ID(= XVARM ELEMENTID)
+        String docId,         // 공통파일 DOC_ID — 이름 규칙 DOC_ID 의 파일 이름
         String originalName,  // 원본 파일명 — ORIGINAL 규칙에서 찾는 이름
         String ext,           // 기대 확장자(소문자 · 점 없이) — 공통파일 {@code FILE_NM} 에서 얻는다
         String bizKey,        // 건을 가리는 키(기록용) — 접견 녹취 키({@code TARE_FILE_NO}) · 사진 {@code 교정번호#순번}
@@ -20,7 +20,7 @@ public record InboundKey(
     public static final String MEET_PREFIX = "MEET";
     public static final String PHOTO_PREFIX = "PHOTO";
 
-    /** SAVE_NAME 규칙 없이 — 시험 · 브로커 방식이 만든다({@code saveStem = null}). */
+    /** SAVE_NAME 규칙 없이 — 시험이 만든다({@code saveStem = null}). */
     public InboundKey(InboundKind kind, String docId, String originalName, String ext, String bizKey) {
         this(kind, docId, originalName, ext, bizKey, null);
     }

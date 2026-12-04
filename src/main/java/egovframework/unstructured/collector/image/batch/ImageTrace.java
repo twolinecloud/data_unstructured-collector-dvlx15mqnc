@@ -14,13 +14,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 @Component
 public class ImageTrace {
 
-    /** 단계 — 화면의 ①~⑤ 와 사후 검증. */
+    /** 단계 — 화면의 ①~④ 와 사후 검증. */
     public enum Step {
         QUERY("① 최신 이미지 조회"),
-        DOC_ID("② DOC_ID"),
-        FILEKEY("③ FILEKEY"),
-        RECEIVE("④ 브로커 수신 · 복호화"),
-        MAP("⑤ 저장 · DB 매핑 UPSERT"),
+        DOC_ID("② 문서ID(DOC_ID) 조회"),
+        RECEIVE("③ 동기화 폴더 확보 · 복호화"),
+        MAP("④ 저장 · DB 매핑 UPSERT"),
         VERIFY("검증");
 
         private final String label;

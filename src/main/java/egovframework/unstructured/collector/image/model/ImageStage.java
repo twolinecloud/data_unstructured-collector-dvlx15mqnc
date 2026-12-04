@@ -5,9 +5,9 @@ import egovframework.unstructured.collector.common.model.StepType;
 /** 수용자 이미지 파이프라인의 단계 — 리포트의 단계별 시간과 실패 지점이 이 순서다. */
 public enum ImageStage {
     QUERY("최신 이미지 조회", StepType.COLLECT),     // 최신 이미지 조회 — 청크(페이지)마다 한 번
-    FILEKEY("FILEKEY 추출", StepType.COLLECT),  // FILEKEY 추출 — 청크마다 한 번
-    INBOUND("동기화 폴더 대조", StepType.COLLECT),   // 동기화 폴더 대조 — 청크마다 한 번, 동기화(SYNCED) 방식에서만 돈다
-    ACQUIRE("파일 수신(브로커)", StepType.COLLECT),  // 파일 수신(브로커) — 건마다, 못 받은 건은 대조 사유로 실패한다
+    DOC_ID("문서ID 조회", StepType.COLLECT),       // 공통파일기본 DOC_ID · 파일명 · 암호화 여부 — 청크마다 한 번
+    INBOUND("동기화 폴더 대조", StepType.COLLECT),   // 동기화 폴더 대조 — 청크마다 한 번
+    ACQUIRE("동기화 폴더에서 확보", StepType.COLLECT), // 대조 결과로 파일 집기 — 건마다, 못 받은 건은 대조 사유로 실패한다
     VIRTUAL("가상 처리 지연", StepType.ANALYZE),    // 가상 처리 지연 — 건마다(시뮬레이션)
     DECRYPT("복호화", StepType.ANALYZE),         // 복호화 · 이미지 확인 — 건마다
     SAVE("저장", StepType.STORE),               // 저장 — 내부 저장소에 저장(건마다)

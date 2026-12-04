@@ -51,7 +51,7 @@ class MockApiBlockFilterTest {
     @DisplayName("막는 범위 — 정확히 그 경로와 그 아래만")
     void blockedPaths() {
         assertThat(MockApiBlockFilter.isBlocked("/api/v1/mock")).isTrue();
-        assertThat(MockApiBlockFilter.isBlocked("/api/v1/mock/modes/broker")).isTrue();
+        assertThat(MockApiBlockFilter.isBlocked("/api/v1/mock/modes/commonFile")).isTrue();
         assertThat(MockApiBlockFilter.isBlocked("/api/v1/voice/faults")).isTrue();
         assertThat(MockApiBlockFilter.isBlocked("/api/v1/voice/faults/SEND")).isTrue();
 
@@ -92,12 +92,11 @@ class MockApiBlockFilterTest {
         @DynamicPropertySource
         static void props(DynamicPropertyRegistry registry) {
             registry.add("voice.source.mode", () -> "MOCK");
-            registry.add("voice.broker.mode", () -> "MOCK");
             registry.add("voice.dirs.base-dir", () -> tmp.toString());
             registry.add("voice.dirs.receive-meet", () -> tmp.resolve("raw/meet").toString());
             registry.add("voice.dirs.receive-phone", () -> tmp.resolve("raw/phone").toString());
             registry.add("voice.dirs.work", () -> tmp.resolve("work").toString());
-            registry.add("voice.dirs.xvarm-original", () -> tmp.resolve("xvarm_original").toString());
+            registry.add("voice.dirs.sim-original", () -> tmp.resolve("sim_original").toString());
             registry.add("log-collector.enabled", () -> "false");
             registry.add("voice.batch.schedule-enabled", () -> "false");
         }
@@ -132,8 +131,7 @@ class MockApiBlockFilterTest {
                     {"PUT", "/api/v1/voice/faults/SEND?mode=ALL"},
                     {"DELETE", "/api/v1/voice/faults"},
                     {"GET", "/api/v1/voice/faults"},
-                    {"PUT", "/api/v1/mock/modes/broker?value=REST"},
-                    {"PUT", "/api/v1/mock/endpoints/broker?value=http://localhost:9999"},
+                    {"PUT", "/api/v1/mock/modes/commonFile?value=REAL"},
                     {"GET", "/api/v1/mock/modes"},
                     {"POST", "/api/v1/voice/batches/daily?test=true"},
                     {"POST", "/api/v1/voice/batches/manual?test=true"},

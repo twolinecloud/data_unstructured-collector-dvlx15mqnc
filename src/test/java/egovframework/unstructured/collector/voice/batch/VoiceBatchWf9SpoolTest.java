@@ -2,9 +2,12 @@ package egovframework.unstructured.collector.voice.batch;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import egovframework.unstructured.collector.common.inbound.InboundKind;
 import egovframework.unstructured.collector.common.model.BatchWindow;
 import egovframework.unstructured.collector.common.model.FileProcOutcome;
 import egovframework.unstructured.collector.common.model.SttResult;
+import egovframework.unstructured.collector.mock.DummyTarget;
+import egovframework.unstructured.collector.mock.SimInboundSync;
 import egovframework.unstructured.collector.voice.risk.RiskWf9Pipeline;
 import egovframework.unstructured.collector.voice.risk.Wf9Job;
 import egovframework.unstructured.collector.voice.risk.Wf9Spool;
@@ -24,6 +27,7 @@ import java.nio.file.Files;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
 
@@ -51,13 +55,12 @@ class VoiceBatchWf9SpoolTest {
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry registry) {
         registry.add("voice.source.mode", () -> "MOCK");
-        registry.add("voice.broker.mode", () -> "MOCK");
         registry.add("log-collector.enabled", () -> "false");
         registry.add("voice.dirs.base-dir", () -> tmp.toString());
         registry.add("voice.dirs.receive-meet", () -> tmp.resolve("raw/meet").toString());
         registry.add("voice.dirs.receive-phone", () -> tmp.resolve("raw/phone").toString());
         registry.add("voice.dirs.work", () -> tmp.resolve("work").toString());
-        registry.add("voice.dirs.xvarm-original", () -> tmp.resolve("xvarm_original").toString());
+        registry.add("voice.dirs.sim-original", () -> tmp.resolve("sim_original").toString());
         registry.add("voice.sync.wait-timeout-sec", () -> "15");
         registry.add("voice.sync.stable-check-ms", () -> "50");
         registry.add("voice.risk-wf9.enabled", () -> "true");
@@ -81,14 +84,16 @@ class VoiceBatchWf9SpoolTest {
     private IdempotencyGuard idempotency;
     @Autowired
     private egovframework.unstructured.collector.voice.source.SimulationDataService sim;
+    @Autowired
+    private SimInboundSync inboundSync;
 
     private final ObjectMapper om = new ObjectMapper();
     private final List<String> originals = new CopyOnWriteArrayList<>();
 
     @BeforeEach
     void reset() throws Exception {
+        idempotency.clearAll();   // 시딩보다 먼저 — 시딩 직후 보라미 동기화 흉내는 처리 표식이 남은 접견을 넣지 않는다
         sim.seed();
-        idempotency.clearAll();
         for (Wf9Spool.Entry e : spool.list()) {
             spool.delete(e);
         }
@@ -102,6 +107,11 @@ class VoiceBatchWf9SpoolTest {
                     ? stt.segments().stream().map(s -> "가린 구간 " + s.id()).toList() : null;
             return new VoiceDeidentClient.Result("가린 전문", segs, Wf9Spool.DEIDENT_MODE, null, 1);
         }).when(deident).deident(anyString(), any(), any(), any());
+    }
+
+    /** 보라미 동기화 흉내로 SIM 접견 파일을 다시 넣는다 — 성공 건 파일은 배치 끝에 지운다. */
+    private void placeMeets() {
+        inboundSync.sync(new SimInboundSync.Request(Set.of(InboundKind.MEET), null, null, null, null, DummyTarget.SIMULATOR, null), "TEST");
     }
 
     private VoiceBatchResult runBatch() {
@@ -154,6 +164,7 @@ class VoiceBatchWf9SpoolTest {
 
         // 같은 녹음을 다시 처리해도(멱등 장부를 비운 재수집) 대기 중인 작업은 그대로 하나다.
         idempotency.clearAll();
+        placeMeets();   // 첫 실행이 성공 건 파일을 지웠다
         VoiceBatchResult again = runBatch();
         assertThat(again.successCnt()).isEqualTo(14);
         List<Wf9Spool.Entry> after = spool.list();
@@ -166,6 +177,7 @@ class VoiceBatchWf9SpoolTest {
     void nonDeidentModeSpoolsNothing() throws Exception {
         for (String mode : new String[]{"MOCK", "BYPASS"}) {
             idempotency.clearAll();
+            placeMeets();   // 앞 회차가 성공 건 파일을 지웠다
             doAnswer(inv -> {
                 SttResult stt = inv.getArgument(3);
                 return new VoiceDeidentClient.Result(stt.text(), null, mode, null, 0);

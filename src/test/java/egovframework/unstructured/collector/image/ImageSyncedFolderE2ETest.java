@@ -1,6 +1,5 @@
 package egovframework.unstructured.collector.image;
 
-import egovframework.unstructured.collector.common.broker.MockXvarmBrokerClient;
 import egovframework.unstructured.collector.common.config.BoramiTableNames;
 import egovframework.unstructured.collector.common.config.VoiceDirState;
 import egovframework.unstructured.collector.common.inbound.InboundKey;
@@ -55,7 +54,7 @@ import static org.mockito.Mockito.verify;
  *
  * <p>청크(여기선 2명)마다 받을 건만 대조하고 대기 예산은 배치 하나가 같이 쓰는지, 못 받은 건은 장부에 적혀 다음 실행에서 한 번만 보는지
  * ((가)/(나) 두 무리), 성공 · 변경 없음 건의 동기화 파일은 배치 끝에 DOC_ID 단위로 지우고 같은 사진을 쓰는 건이 하나라도 실패하면
- * 남기는지, 일부만 본 실행은 지우지 않는지, 폴더를 못 읽으면 기다리지 않는지, 이 경로에서 브로커가 한 번도 불리지 않는지 본다.</p>
+ * 남기는지, 일부만 본 실행은 지우지 않는지, 폴더를 못 읽으면 기다리지 않는지, 본다.</p>
  */
 @SpringBootTest(properties = {
         "image.admin-db.url=jdbc:h2:mem:admin-synced-photo;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE",
@@ -63,16 +62,13 @@ import static org.mockito.Mockito.verify;
         "image.admin-db.password=",
         "image.chunk-size=2",
         "voice.source.mode=MOCK",
-        "voice.broker.mode=MOCK",
         "voice.decrypt.mode=REAL",
         "log-collector.enabled=false",
         "agent-connector.enabled=false",
         "voice.sim.seed-on-startup=false",
         "voice.sync.wait-timeout-sec=10",
         "voice.sync.stable-check-ms=20",
-        // 동기화 폴더 방식 · XVARM 조인 없음(2-8 목표 설정) · 예산 0 = 한 번 보고 끝(시험이 30분을 기다리지 않게)
-        "voice.acquire.mode=SYNCED",
-        "voice.source.xvarm-join=NONE",
+        // 예산 0 = 한 번 보고 끝(시험이 30분을 기다리지 않게)
         "voice.inbound.reconcile.budget-min=0",
         // 파일은 시험이 직접 놓고 뺀다 — 시뮬레이션 생성 뒤 자동 동기화 흉내(SimInboundSync · 2-7)를 끈다
         "voice.sim.inbound-sync-auto=false"
@@ -95,8 +91,6 @@ class ImageSyncedFolderE2ETest {
 
     @MockitoSpyBean
     private SourceFileAcquirer acquirer;
-    @MockitoSpyBean
-    private MockXvarmBrokerClient mockBroker;
     @Autowired
     private ImageCollectService collect;
     @Autowired
@@ -121,13 +115,13 @@ class ImageSyncedFolderE2ETest {
         sim.clean();
         photoDir = Path.of(dirs.receivePhoto());
         sortedDir = Path.of(dirs.sortedPhoto());
-        assertThat(photoDir).as("SYNCED 면 기동 때 사진 동기화 폴더를 만든다").isDirectory();
+        assertThat(photoDir).as("기동 때 사진 동기화 폴더를 만든다").isDirectory();
         assertThat(sortedDir).as("후처리 정리 폴더도 만든다").isDirectory();
         emptyDir(photoDir);
         emptyDir(sortedDir);
         Files.deleteIfExists(ledgerFile());
         today = LocalDate.now(ZoneId.of("Asia/Seoul")).format(DateTimeFormatter.BASIC_ISO_DATE);
-        clearInvocations(acquirer, mockBroker);
+        clearInvocations(acquirer);
     }
 
     @AfterEach
@@ -189,7 +183,7 @@ class ImageSyncedFolderE2ETest {
     }
 
     @Test
-    @DisplayName("정상 4 · 미도착 1 — 청크 셋이 예산 하나 · 성공 건 파일은 배치 끝에 지움 · 미도착은 장부(DOC_ID 만) · filekey 상대 경로 · 브로커 0회")
+    @DisplayName("정상 4 · 미도착 1 — 청크 셋이 예산 하나 · 성공 건 파일은 배치 끝에 지움 · 미도착은 장부(DOC_ID 만) · filekey 상대 경로")
     void normalMissingSharedBudgetCleanup() throws IOException {
         assertThat(acquirer).isInstanceOf(SyncedFolderAcquirer.class);
         sim.seed(5);
@@ -219,8 +213,6 @@ class ImageSyncedFolderE2ETest {
         assertThat(ledger()).contains(docId(5)).doesNotContain(corrNo(5)).doesNotContain(docId(1));
         verify(acquirer, times(1)).openBudget(any());
         verify(acquirer, times(3)).prepare(eq(InboundKind.PHOTO), any(), any(), any(), any(), any());
-        verify(mockBroker, never()).extractFile(any());
-        verify(mockBroker, never()).extract(any(), any());
         assertThat(r.inbound()).contains("대조 3회(청크)").contains("미도착 장부 1건").contains("끝난 사진 4건")
                 .contains("끝난 건 파일 4개 지움").contains("보관 기간 청소 1개").contains("빈 날짜 폴더 1개");
         assertThat(r.stages()).anySatisfy(s -> {
@@ -232,7 +224,6 @@ class ImageSyncedFolderE2ETest {
         Map<String, Object> st = imageController.status();
         @SuppressWarnings("unchecked")
         Map<String, Object> inbound = (Map<String, Object>) st.get("inbound");
-        assertThat(inbound.get("used")).isEqualTo(true);
         assertThat(st.get("acquire")).isEqualTo(inbound.get("mode"));
         assertThat(inbound.get("missLedger")).isEqualTo(1);
         @SuppressWarnings("unchecked")

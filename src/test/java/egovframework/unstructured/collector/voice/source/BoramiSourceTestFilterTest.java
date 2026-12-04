@@ -41,7 +41,7 @@ class BoramiSourceTestFilterTest {
     @DynamicPropertySource
     static void dirs(DynamicPropertyRegistry registry) {
         registry.add("log-collector.enabled", () -> "false");
-        registry.add("voice.dirs.xvarm-original", () -> tmp.resolve("xvarm_original").toString());
+        registry.add("voice.dirs.sim-original", () -> tmp.resolve("sim_original").toString());
         registry.add("voice.dirs.work", () -> tmp.resolve("work").toString());
     }
 

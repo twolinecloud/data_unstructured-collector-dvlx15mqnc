@@ -4,12 +4,11 @@
 agent-connector:
   mode: MOCK
 
-# 파일 확보 — 운영 기본은 SYNCED · NONE(2026-11-28 XVARM 제거 2-8)이지만, 기존 시험은 Mock 브로커가 파일을 만들어 주는
-#   브로커 방식을 전제로 짜여 있다. 그 시험들은 그대로 브로커 방식으로 돌리고, 동기화 방식 시험은 시험마다 켠다
-#   (voice.acquire.mode=SYNCED · voice.source.xvarm-join=NONE · 예산). 브로커 방식이 4단계에서 지워질 때 이 고정도 지운다.
-#   운영 기본값 자체는 InboundConfigTest 가 본다(코드 기본값 · 설정 파일). 프로필 파일(local · dev)은 이 값을 덮지 않는다(파일 확보를 정하지 않음).
+# 파일 확보 — 동기화 폴더 방식 하나뿐이다(2026-12-04 XVARM 브로커 제거). 동기화 폴더에 파일이 없는 건이 대조 예산만큼
+#   기다리지 않게 예산 0 · 간격 1초로 둔다. 늦은 도착 · 기다림을 보는 시험은 시험마다 예산을 켠다.
+#   프로필 파일(local 1분 · dev 5분)이 이 값을 덮으므로 config/application-local.yml · application-dev.yml 에도 같은 값을 둔다.
 voice:
-  acquire:
-    mode: BROKER
-  source:
-    xvarm-join: TRACE
+  inbound:
+    reconcile:
+      interval-sec: 1
+      budget-min: 0

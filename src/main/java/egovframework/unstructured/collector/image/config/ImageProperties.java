@@ -10,7 +10,7 @@ public record ImageProperties(
         @DefaultValue("1") String imageSeCd,
         /** 복호화한 사진을 둘 저장소. 비우면 {@code {ROOT_DIR}/image} */
         @DefaultValue("") String outputDir,
-        /** 건을 동시에 처리할 워커 수(브로커 수신 · 복호화 · 저장 · 매핑). 이미지는 작아 확보·STT 처럼 나누지 않는다 */
+        /** 건을 동시에 처리할 워커 수(확보 · 이미지 확인 · 저장 · 매핑). 이미지는 작아 확보·STT 처럼 나누지 않는다 */
         @DefaultValue("4") int workers,
         /** 청크 크기 — 보라미 최신 사진을 이 수만큼씩 {@code CORR_NO} 커서로 끝까지(0건이 나올 때까지) 조회·처리한다. */
         @DefaultValue("2000") int chunkSize,

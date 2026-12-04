@@ -1,6 +1,5 @@
 package egovframework.unstructured.collector.image.controller;
 
-import egovframework.unstructured.collector.common.broker.XvarmBrokerClient;
 import egovframework.unstructured.collector.common.config.DbKindDetector;
 import egovframework.unstructured.collector.common.config.VoiceModeState;
 import egovframework.unstructured.collector.image.batch.ImageCollectService;
@@ -33,8 +32,7 @@ import java.util.Map;
  * 수용자 이미지 수집 API — 보라미 최신 사진을 받아(복호화는 기본 생략 · 사진 평문 정책) 저장하고 Admin DB 에 매핑한다.
  */
 @Tag(name = "2. 수용자 이미지 수집",
-        description = "보라미 TB_IRIM_BSIF_DS(사진) → TB_SMSM_CMFI_BS(DOC_ID) → 파일 확보(동기화 폴더 {DOC_ID}.* 대조 · "
-                + "또는 브로커 방식 ASYSCONTENTELEMENT(FILEKEY) → 브로커 수신 · voice.acquire.mode) → "
+        description = "보라미 TB_IRIM_BSIF_DS(사진) → TB_SMSM_CMFI_BS(DOC_ID) → 파일 확보(사진 동기화 폴더 {DOC_ID}.* 대조) → "
                 + "이미지 확인(복호화 기본 생략 · image.decrypt=SKIP) → Target 저장 → Admin DB TB_SRC_INMATE_PHOTO 매핑")
 @RestController
 @RequestMapping(value = "/api/v1/image", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -48,21 +46,19 @@ public class ImageController {
     private final ImageFileStore store;
     private final ImageProperties props;
     private final VoiceModeState modes;
-    private final XvarmBrokerClient broker;
     private final DbKindDetector dbKind;
     private final ImageSimulationService sim;
     private final ImageTrace trace;
 
     @Operation(summary = "지금 구성 · Admin DB 상태",
-            description = "원천(보라미) DB · 조회 테이블 · 브로커·복호화 모드 · 저장소 · Admin DB 연결과 매핑 테이블 존재 여부. "
+            description = "원천(보라미) DB · 조회 테이블 · 파일 확보(사진 동기화 폴더) · 복호화 모드 · 저장소 · Admin DB 연결과 매핑 테이블 존재 여부. "
                     + "`admin.photoTable=false` 면 DDL(`db/admin/V1__tb_src_inmate_photo.sql`)을 먼저 적용해야 한다.")
     @GetMapping("/status")
     public Map<String, Object> status() {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("source", dbKind.label());
         m.put("tables", source.tables());
-        m.put("broker", broker.mode());
-        // 파일 확보 방식 · 사진 동기화 폴더 상태(이름 없이) · 미도착 장부 건수 — 브로커 칸은 4단계에서 뺀다(XVARM 제거 2-6)
+        // 파일 확보 방식 · 사진 동기화 폴더 상태(이름 없이) · 미도착 장부 건수
         Map<String, Object> inbound = collect.inboundStatus();
         m.put("acquire", inbound.get("mode"));
         m.put("inbound", inbound);
@@ -110,8 +106,8 @@ public class ImageController {
     }
 
     @Operation(summary = "단계별 실행 기록",
-            description = "마지막(또는 진행 중) 수집이 실제로 수행한 명령과 결과 — ① 최신 이미지 조회 SQL(첫 페이지) · ②③ DOC_ID/FILEKEY 조인 SQL · "
-                    + "④ 브로커 추출 cURL · 수신 파일 · 복호화 · ⑤ 저장 파일 · UPSERT SQL · 매핑 확인(첫 건 표본). "
+            description = "마지막(또는 진행 중) 수집이 실제로 수행한 명령과 결과 — ① 최신 이미지 조회 SQL(첫 페이지) · ② DOC_ID 조회 SQL · "
+                    + "③ 동기화 폴더 확보 · 받은 파일 · 복호화 · ④ 저장 파일 · UPSERT SQL · 매핑 확인(첫 건 표본). "
                     + "SQL 은 값을 채운 형태라 그대로 복사해 DB 에서 돌려 대조할 수 있다. `after` 뒤의 seq 만 돌려준다.")
     @GetMapping("/trace")
     public Map<String, Object> trace(@RequestParam(defaultValue = "0") int after) {

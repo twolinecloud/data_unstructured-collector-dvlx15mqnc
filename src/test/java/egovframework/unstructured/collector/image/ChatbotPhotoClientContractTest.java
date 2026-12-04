@@ -115,7 +115,6 @@ class ChatbotPhotoClientContractTest {
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry registry) {
         registry.add("voice.source.mode", () -> "MOCK");
-        registry.add("voice.broker.mode", () -> "MOCK");
         registry.add("voice.decrypt.mode", () -> "SKIP");
         registry.add("log-collector.enabled", () -> "false");
         registry.add("agent-connector.enabled", () -> "false");

@@ -28,7 +28,7 @@ class BatchResultSerializationTest {
     private final ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
 
     private static VoiceTarget meet(int i) {
-        return new VoiceTarget(VoiceKind.MEET, "CORR" + i, "TARE-000" + i, "DOC", "FK",
+        return new VoiceTarget(VoiceKind.MEET, "CORR" + i, "TARE-000" + i, "DOC",
                 true, null, "/data001", "mock_meet_00" + i + ".m4a", null, LocalDateTime.now());
     }
 

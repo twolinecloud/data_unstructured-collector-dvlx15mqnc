@@ -75,11 +75,11 @@ public class VoiceMockController {
                     1. **멱등 표식** — 이걸 지워야 같은 대상을 다시 처리할 수 있습니다
                     2. **수신 디렉터리의 파일** — 접견·전화 수신 폴더
                     3. **작업 디렉터리의 산출물** — 복호화 결과·Mock 기존 STT 텍스트
-                    4. **DB 메타 데이터** — 접견 5건(re·im·sm·xvarm 4단 1:1:1:1) · 전화 5건(im 통화내역 + im 특이수용자 1:1).
+                    4. **DB 메타 데이터** — 접견 5건(re·im·sm 3단 1:1:1) · 전화 5건(im 통화내역 + im 특이수용자 1:1).
                        트랙마다 3건은 어제(일배치 창), 2건은 최근 10분(주기배치 창). 로컬은 H2, 개발계는 borami-db(PostgreSQL)에 넣습니다.
-                       XVARM 모드가 `MOCK_DEV` 면 누락 테이블(`sm.tb_smsm_cmfi_bs` · `xvarm.asyscontentelement`)을 먼저 만듭니다
-                    5. **물리 더미 파일** — DB 파일명과 1:1 인 경량 파일(수십 byte)을 XVARM 원본 스토리지
-                       (`{xvarmOriginalBase}/meet` · `/phone`)에 씁니다
+                       공통파일 표 모드가 `MOCK_DEV` 면 누락 테이블(`sm.tb_smsm_cmfi_bs`)을 먼저 만듭니다
+                    5. **물리 더미 파일** — DB 파일명과 1:1 인 경량 파일(수십 byte)을 시뮬레이션 원본 폴더
+                       (`voice.dirs.sim-original` · 접견 · 전화가 한 폴더 · 이름으로 구분)에 씁니다 · 접견 · 사진 동기화 폴더 파일은 [보라미 동기화 흉내]가 넣습니다
                     6. **Mock 규모** 를 시연 기본(10건)으로 되돌립니다
 
                     `POST /api/v1/mock/reset` 은 같은 동작의 옛 이름입니다.
@@ -113,10 +113,10 @@ public class VoiceMockController {
 
                     | target | 지우는 것 |
                     |---|---|
-                    | `SIMULATOR` (기본 — 인자 없이 부르면 이것) | 음성 SIM 행(수용자·녹취·통화·공통파일·XVARM) · XVARM 원본 더미(`mock_*`) · 이미지 SIM(`SIMIMG…` 보라미 행 · Admin 매핑 · 더미 원본 · 저장 사진) · 멱등 표식 · 수신 파일 · 재처리 보존물 — 대시보드 더미(DMY)의 것은 남김 |
-                    | `DASHBOARD` | `DMY` 접두 + 생성자 `dmyadm` 행(보라미 · MOCK_DEV 공통파일/XVARM) · Admin 사진 매핑 · 더미 원본 · 저장 사진 · DMY 멱등 표식/보존물 |
+                    | `SIMULATOR` (기본 — 인자 없이 부르면 이것) | 음성 SIM 행(수용자·녹취·통화·공통파일) · 시뮬레이션 원본 더미(`mock_*`) · 이미지 SIM(`SIMIMG…` 보라미 행 · Admin 매핑 · 더미 원본 · 저장 사진) · 멱등 표식 · 수신 파일 · 재처리 보존물 — 대시보드 더미(DMY)의 것은 남김 |
+                    | `DASHBOARD` | `DMY` 접두 + 생성자 `dmyadm` 행(보라미 · MOCK_DEV 공통파일) · Admin 사진 매핑 · 더미 원본 · 저장 사진 · DMY 멱등 표식/보존물 |
 
-                    - 삭제 조건은 **접두 + `CRT_USR_ID`** 를 같이 겁니다(XVARM 은 생성자 컬럼이 없어 접두 + 우리 공통파일의 문서ID 로 한정).
+                    - 삭제 조건은 **접두 + `CRT_USR_ID`** 를 같이 겁니다.
                     - **로그 컬렉터 수행 이력(T1~T5)은 지우지 않습니다** — 다른 서비스 소유입니다. 시험 이력(TST)까지 지우려면 `DELETE /api/v1/mock/test-data`.
                     - `DASHBOARD` 는 dev/local 프로필에서만 됩니다(운영은 404).
                     """)
@@ -187,7 +187,7 @@ public class VoiceMockController {
                        어떤 경우에도 걸리지 않습니다.
                     2. **로컬 산출물** — 멱등 표식·수신 파일·작업 파일·**재처리 보존물**(`{ROOT}/stt_temp/**` 전사 · `{ROOT}/decoding/decrypted_*` 복호화 오디오)
                     3. **전송 수신증** — 시험 배치(EXEC_ID 에 `TST`)가 에이전트 커넥터에 보낸 수신증(수집기 메모리). STT 결과는 PV 에 남기지 않는다
-                    4. **시뮬레이션 데이터** — 음성: DB 의 SIM 접두 메타 행 일괄 DELETE + XVARM 원본 더미 파일 삭제 (= `DELETE /sim-data`)
+                    4. **시뮬레이션 데이터** — 음성: DB 의 SIM 접두 메타 행 일괄 DELETE + 시뮬레이션 원본 더미 파일 삭제 (= `DELETE /sim-data`)
                        · 수용자 이미지: 6번 탭 [SIM 데이터 정리] 와 같은 정리 (= `DELETE /api/v1/mock/image/sim` — 보라미 SIMIMG… 행 ·
                        Admin 매핑 `tb_src_inmate_photo` · 더미 원본 · `{ROOT}/image` 저장 사진). 응답의 `imageSim`
 
@@ -308,7 +308,7 @@ public class VoiceMockController {
     // ══════════════════════════════════════════════════════════════════════
 
     @Operation(summary = "디렉터리 경로 조회",
-            description = "현재 경로 4종(XVARM 원본 / 수신 접견·전화 / 작업)과 기동 설정값, 프리셋을 돌려줍니다. 최종 결과 폴더(xenon)는 없습니다 — 에이전트 커넥터 전송.")
+            description = "현재 경로 4종(시뮬레이션 원본 / 수신 접견·전화 / 작업)과 기동 설정값, 프리셋을 돌려줍니다. 최종 결과 폴더(xenon)는 없습니다 — 에이전트 커넥터 전송.")
     @GetMapping("/dirs")
     public Map<String, Object> getDirs() {
         return dirsView();
@@ -325,8 +325,7 @@ public class VoiceMockController {
                     ```
 
                     STT 결과는 PV 에 남기지 않고 에이전트 커넥터(bypass → 제논)로 보냅니다.
-                    수신 폴더(`receiveMeet`)를 바꾸면 **로컬 브로커의 `BROKER_OUTPUT_DIR` 도 같은 곳**이어야
-                    접견 배치가 파일을 찾습니다 — [브로커 연결 확인] 으로 대조하십시오.
+                    수신 폴더(`receiveMeet`)는 보라미 동기화 폴더입니다 — 바꾸면 접견 배치가 그 폴더에서 파일을 찾습니다.
                     변경은 이 프로세스에만 남고 재기동하면 설정값으로 돌아갑니다.
                     """)
     @PutMapping("/dirs")
@@ -403,8 +402,7 @@ public class VoiceMockController {
         out.put("configured", modeState.configured());
         out.put("allowed", Map.of(
                 "source", List.of("MOCK", "DIRECT_JDBC", "ESB_HTTP2DB"),
-                "xvarm", List.of("MOCK_DEV", "REAL"),
-                "broker", List.of("MOCK", "REST"),
+                "commonFile", List.of("MOCK_DEV", "REAL"),
                 "phone", List.of("MOCK", "ESB"),
                 "decrypt", List.of("SKIP", "REAL"),
                 "stt", List.of("MOCK", "NPU", "GENON", "PROCESS")));
@@ -416,9 +414,8 @@ public class VoiceMockController {
                     스위치 하나를 **즉시** 바꿉니다. 재시작이 필요 없습니다.
 
                     - `source` : MOCK / DIRECT_JDBC(개발계 DB) / ESB_HTTP2DB(메타빌드)
-                    - `xvarm`  : MOCK_DEV(개발계 DB 에 우리가 만든 공통파일·XVARM 테이블) / REAL(실 테이블) — 개발계 DB 모드 전용
-                    - `broker` : MOCK / REST — 접견 전용
-                    - `phone`  : MOCK / ESB — 전화 전용. 브로커와 별개입니다
+                    - `commonFile` : MOCK_DEV(개발계 DB 에 우리가 만든 공통파일기본 표) / REAL(실 표) — 개발계 DB 모드 전용
+                    - `phone`  : MOCK / ESB — 전화 전용. 접견 · 사진(동기화 폴더)과 별개입니다
                     - `decrypt`: SKIP / REAL
                     - `stt`    : MOCK / NPU / GENON(제논 — 실호출 여부는 11번 탭의 MOCK · REST)
 
@@ -433,33 +430,6 @@ public class VoiceMockController {
         out.put("before", before);
         out.put("after", value.toUpperCase());
         out.put("current", modeState.snapshot());
-        return out;
-    }
-
-    @Operation(summary = "브로커 주소 변경",
-            description = """
-                    XVARM 브로커 주소(`voice.broker.base-url`)를 **재시작 없이** 바꿉니다.
-
-                    브로커가 사는 곳은 환경마다 다릅니다.
-
-                    | 환경 | 주소 |
-                    |---|---|
-                    | 개발계 K8s | `http://borami-xvarm-broker-1joiuorqhl:8080` |
-                    | 로컬 PC (IntelliJ) | `http://localhost:8082` |
-
-                    모드만 `REST` 로 올리고 주소를 안 바꾸면 접견 배치가 **전건 실패**합니다.
-                    빈 값도 허용합니다 — 그 실패를 일부러 재현해 볼 수 있어야 하기 때문입니다.
-
-                    변경은 **이 프로세스에만** 남습니다. 재기동하면 설정값으로 돌아갑니다.
-                    """)
-    @PutMapping("/endpoints/broker")
-    public Map<String, Object> setBrokerBaseUrl(@RequestParam(required = false, defaultValue = "") String value) {
-        String before = modeState.setBrokerBaseUrl(value);
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("endpoint", "broker");
-        out.put("before", before);
-        out.put("after", modeState.brokerBaseUrl());
-        out.put("configured", modeState.configuredBrokerBaseUrl());
         return out;
     }
 

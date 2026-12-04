@@ -11,7 +11,7 @@ import java.util.List;
 @EgovMapper
 public interface BoramiVoiceMapper {
 
-    /** 접견 녹음 대상 — 특이수용자 → 녹취파일내역 → 공통파일기본 → XVARM 4단 조인. */
+    /** 접견 녹음 대상 — 특이수용자 → 녹취파일내역 → 공통파일기본 3단 조회(파일은 동기화 폴더에서 DOC_ID 로 찾는다). */
     List<VoiceTarget> selectMeetTargets(@Param("p") BoramiQueryParams p);
 
     /** 전화 녹음 대상 — 사용자통화내역 + 특이수용자 조인(정공법). */

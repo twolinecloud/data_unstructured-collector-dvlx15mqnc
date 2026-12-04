@@ -6,7 +6,7 @@ import java.util.Optional;
 /** 비정형 파이프라인 단계 — 공통코드 C05 중 비정형 체인 4단계 {@code [수집 COLLECT] → [정제/분석 ANALYZE] → [비식별 DEIDENT] → [적재/전송 SEND]}. */
 public enum StepType {
 
-    COLLECT((short) 1, "수집"),     // 수집 — 대상 조회 · 브로커 추출/수신
+    COLLECT((short) 1, "수집"),     // 수집 — 대상 조회 · 동기화 폴더 대조/ESB 수신 · 복호화
     ANALYZE((short) 2, "정제/분석"),  // 정제/분석 — 음성 STT · 이미지 복호화와 이미지 확인
     DEIDENT((short) 3, "비식별"),    // 비식별 — 전사 텍스트 비식별(음성만)
     SEND((short) 4, "적재/전송"),     // 적재/전송 — 에이전트 커넥터 전송(음성만)

@@ -1,6 +1,5 @@
 package egovframework.unstructured.collector.voice.batch;
 
-import egovframework.unstructured.collector.common.broker.MockXvarmBrokerClient;
 import egovframework.unstructured.collector.common.config.VoiceDirState;
 import egovframework.unstructured.collector.common.config.VoiceProperties;
 import egovframework.unstructured.collector.common.inbound.SourceFileAcquirer;
@@ -50,7 +49,7 @@ import static org.mockito.Mockito.verify;
  *
  * <p>정상 · 누락 · 모호가 T4 성공 · 실패 건수와 사유로 남는지, 실패 건의 동기화 파일이 남는지(재처리가 다시 읽게),
  * 재처리(같은 실행 ID)가 늦게 온 파일을 처리하는지, 폴더를 못 읽으면 접견만 기다리지 않고 실패하고 전화는 도는지,
- * 이 경로에서 브로커 · 요청 전 잔재 삭제가 한 번도 불리지 않는지 본다.</p>
+ * 이 경로에서 요청 전 잔재 삭제가 한 번도 불리지 않는지 본다.</p>
  */
 @SpringBootTest
 @ActiveProfiles("local")
@@ -62,18 +61,15 @@ class VoiceSyncedFolderE2ETest {
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry registry) {
         registry.add("voice.source.mode", () -> "MOCK");
-        registry.add("voice.broker.mode", () -> "MOCK");
         registry.add("log-collector.enabled", () -> "false");
         registry.add("voice.dirs.base-dir", () -> tmp.toString());
         registry.add("voice.dirs.receive-meet", () -> tmp.resolve("esb/meet").toString());
         registry.add("voice.dirs.receive-phone", () -> tmp.resolve("raw/phone").toString());
         registry.add("voice.dirs.work", () -> tmp.resolve("work").toString());
-        registry.add("voice.dirs.xvarm-original", () -> tmp.resolve("xvarm_original").toString());
+        registry.add("voice.dirs.sim-original", () -> tmp.resolve("sim_original").toString());
         registry.add("voice.sync.wait-timeout-sec", () -> "15");
         registry.add("voice.sync.stable-check-ms", () -> "50");
-        // 동기화 폴더 방식 · XVARM 조인 없음(2-8 목표 설정) · 예산 0 = 한 번 보고 끝(시험이 30분을 기다리지 않게)
-        registry.add("voice.acquire.mode", () -> "SYNCED");
-        registry.add("voice.source.xvarm-join", () -> "NONE");
+        // 예산 0 = 한 번 보고 끝(시험이 30분을 기다리지 않게)
         registry.add("voice.inbound.reconcile.budget-min", () -> "0");
         // 파일은 시험이 직접 놓고 뺀다 — 시뮬레이션 생성 뒤 자동 동기화 흉내(SimInboundSync · 2-7)를 끈다
         registry.add("voice.sim.inbound-sync-auto", () -> "false");
@@ -95,8 +91,6 @@ class VoiceSyncedFolderE2ETest {
     private VoiceDirState dirs;
     @Autowired
     private SourceFileAcquirer acquirer;
-    @MockitoSpyBean
-    private MockXvarmBrokerClient mockBroker;
     @MockitoSpyBean
     private FileArrivalWatcher watcher;
     @Autowired
@@ -130,7 +124,7 @@ class VoiceSyncedFolderE2ETest {
         }
         today = Files.createDirectories(meetDir.resolve(
                 LocalDate.now(ZoneId.of("Asia/Seoul")).format(DateTimeFormatter.BASIC_ISO_DATE)));
-        clearInvocations(mockBroker, watcher);
+        clearInvocations(watcher);
     }
 
     /** 시뮬레이션 접견 대상 — 교정번호 · 녹취 키 순(놓는 자리를 정하려고). */
@@ -156,7 +150,7 @@ class VoiceSyncedFolderE2ETest {
     }
 
     @Test
-    @DisplayName("정상 5 · 누락 1 · 모호 1 → 성공 5 · COLLECT 실패 2(사유) · 성공 건 파일은 배치 끝에 지우고 실패 건 파일은 남긴다 · 브로커 · 잔재 삭제 0회")
+    @DisplayName("정상 5 · 누락 1 · 모호 1 → 성공 5 · COLLECT 실패 2(사유) · 성공 건 파일은 배치 끝에 지우고 실패 건 파일은 남긴다 · 잔재 삭제 0회")
     void normalMissingAmbiguous() throws IOException {
         assertThat(acquirer).isInstanceOf(SyncedFolderAcquirer.class);
         List<VoiceTarget> ts = meetTargets();
@@ -182,9 +176,7 @@ class VoiceSyncedFolderE2ETest {
         assertThat(amb2).exists();
         assertThat(ok).as("성공 건의 동기화 파일은 배치 끝(전송 마감 뒤)에 지운다")
                 .allSatisfy(p -> assertThat(p).doesNotExist());
-        verify(mockBroker, never()).extract(any(), any());
-        verify(mockBroker, never()).extract(any());
-        verify(watcher, never()).clearStale(any(VoiceTarget.class));
+        verify(watcher, never()).clearPhoneLeftover(any(VoiceTarget.class));
     }
 
     @Test
@@ -238,7 +230,6 @@ class VoiceSyncedFolderE2ETest {
         Map<String, Object> st = controller.status();
 
         Map<String, Object> inbound = (Map<String, Object>) st.get("inbound");
-        assertThat(inbound.get("used")).isEqualTo(true);
         assertThat((String) inbound.get("mode")).startsWith("SYNCED");
         assertThat(((Map<String, Object>) st.get("modes")).get("acquire")).isEqualTo(inbound.get("mode"));
         Map<String, Object> meet = (Map<String, Object>) inbound.get("meet");

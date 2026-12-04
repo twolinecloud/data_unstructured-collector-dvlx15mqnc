@@ -1,5 +1,5 @@
 -- ════════════════════════════════════════════════════════════════════════════
---  보라미 Mock 스키마 — 음성 수집이 조회하는 4개 테이블 + XVARM 메타
+--  보라미 Mock 스키마 — 음성 수집이 조회하는 4개 테이블
 -- ════════════════════════════════════════════════════════════════════════════
 --  출처: c9uviulsfMXZ-비정형-120926-021740.pdf (교정본부 제공 전수 컬럼 정의)
 --
@@ -19,7 +19,6 @@ DROP TABLE IF EXISTS TB_IMSC_PTPR_DT;
 DROP TABLE IF EXISTS TB_RERD_TFIN_DS;
 DROP TABLE IF EXISTS TB_SMSM_CMFI_BS;
 DROP TABLE IF EXISTS TB_IMPH_UCDR_DS;
-DROP TABLE IF EXISTS ASYSCONTENTELEMENT;
 DROP TABLE IF EXISTS TB_IRIM_BSIF_DS;
 DROP TABLE IF EXISTS TB_IRIM_PRBS_BS;
 
@@ -71,7 +70,7 @@ CREATE TABLE TB_RERD_TFIN_DS (
 -- ── 공통파일기본 ────────────────────────────────────────────────────────────
 CREATE TABLE TB_SMSM_CMFI_BS (
     CMMN_FILE_ID       VARCHAR(20)  NOT NULL,   -- 공통파일ID (= TBLT_RECRD_FILE_ID)
-    DOC_ID             VARCHAR(20)  NOT NULL,   -- 문서ID → XVARM.ELEMENTID
+    DOC_ID             VARCHAR(20)  NOT NULL,   -- 문서ID — 동기화 폴더 파일 이름 키
     FILE_NM            VARCHAR(500),
     CORR_WRK_SE_CD     VARCHAR(2),
     FILE_TY_CD         VARCHAR(1),
@@ -123,15 +122,6 @@ CREATE TABLE TB_IMPH_UCDR_DS (
     MDFCN_DT                TIMESTAMP     NOT NULL,
     MDFCN_USR_ID            VARCHAR(40)   NOT NULL,
     CONSTRAINT PK_TB_IMPH_UCDR_DS PRIMARY KEY (VRFC_ESTL_ID)
-);
-
--- ── XVARM 콘텐츠 메타 ───────────────────────────────────────────────────────
---   실제로는 XVARM 스키마 소유다(XVARM.ASYSCONTENTELEMENT). H2/PostgreSQL Mock 에서는
---   스키마 없이 같은 이름의 테이블로 둔다. 실연동 시 SQL 의 테이블명만 스키마 수식으로 바꾼다.
-CREATE TABLE ASYSCONTENTELEMENT (
-    ELEMENTID  VARCHAR(20)   NOT NULL,   -- = TB_SMSM_CMFI_BS.DOC_ID
-    FILEKEY    VARCHAR(1000),            -- 물리 파일 경로 추적 키
-    CONSTRAINT PK_ASYSCONTENTELEMENT PRIMARY KEY (ELEMENTID)
 );
 
 CREATE INDEX IX_RERD_CRT_DT   ON TB_RERD_TFIN_DS (CRT_DT);

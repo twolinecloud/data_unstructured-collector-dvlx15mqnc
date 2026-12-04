@@ -2,6 +2,8 @@ package egovframework.unstructured.collector.image;
 
 import egovframework.unstructured.collector.common.config.BoramiTableNames;
 import egovframework.unstructured.collector.common.config.SourcePoolPeak;
+import egovframework.unstructured.collector.common.config.VoiceDirState;
+import egovframework.unstructured.collector.common.inbound.InboundKind;
 import egovframework.unstructured.collector.common.decrypt.MediaDecryptor;
 import egovframework.unstructured.collector.image.batch.ImageCollectService;
 import egovframework.unstructured.collector.image.config.AdminDb;
@@ -12,6 +14,8 @@ import egovframework.unstructured.collector.image.perf.ImagePerfService;
 import egovframework.unstructured.collector.image.sim.ImageSimulationService;
 import egovframework.unstructured.collector.image.store.InmatePhotoRepository;
 import egovframework.unstructured.collector.image.store.PhotoFileLocator;
+import egovframework.unstructured.collector.mock.DummyTarget;
+import egovframework.unstructured.collector.mock.SimInboundSync;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -27,11 +31,15 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 import javax.imageio.ImageIO;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -39,9 +47,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * 수용자 이미지 파이프라인 — 보라미 조회 3단계 → 브로커 수신 → 이미지 확인(사진 평문 정책 · 복호화 안 함) → 저장 → Admin DB 매핑.
+ * 수용자 이미지 파이프라인 — 보라미 조회(사진 → 공통파일 DOC_ID) → 사진 동기화 폴더에서 확보 → 이미지 확인(사진 평문 정책 · 복호화 안 함)
+ * → 저장 → Admin DB 매핑.
  *
- * <p>로컬 H2(보라미 · Admin) · 브로커 MOCK · 복호화 REAL(테스트 키) — 음성 복호화가 REAL 이어도 사진은 평문이다
+ * <p>로컬 H2(보라미 · Admin) · 동기화 폴더 파일은 보라미 동기화 흉내가 SIM 생성 때 넣는다 · 복호화 REAL(테스트 키) — 음성 복호화가 REAL 이어도 사진은 평문이다
  * ({@code image.decrypt=SKIP} 기본 · 예전 동작은 {@code ImagePipelineEncYnTest}). SIM 데이터는 수용자마다 사진 2장(순번 1·2)과
  * 사진 아닌 이미지 1장(구분 '2', 순번 3)이라 <b>순번 2</b>가 골라져야 맞다.</p>
  *
@@ -54,7 +63,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "image.admin-db.username=sa",
         "image.admin-db.password=",
         "voice.source.mode=MOCK",
-        "voice.broker.mode=MOCK",
         "voice.decrypt.mode=REAL",
         "log-collector.enabled=false",
         "agent-connector.enabled=false",
@@ -100,6 +108,10 @@ class ImagePipelineTest {
     private egovframework.unstructured.collector.voice.controller.VoiceMockController voiceMock;
     @Autowired
     private PhotoFileLocator photoFiles;
+    @Autowired
+    private VoiceDirState dirs;
+    @Autowired
+    private SimInboundSync inboundSync;
 
     @BeforeEach
     void clean() {
@@ -116,10 +128,39 @@ class ImagePipelineTest {
                 0L, "TEST", true, null, null));
     }
 
+    /** 보라미 동기화 흉내로 SIM 최신 사진을 사진 동기화 폴더에 다시 넣는다 — 성공 건 파일은 배치 끝에 지워지므로. */
+    private void placePhotos() {
+        inboundSync.sync(new SimInboundSync.Request(Set.of(InboundKind.PHOTO), null, null, null, null, DummyTarget.SIMULATOR, null), "TEST");
+    }
+
+    /** 보라미 동기화 흉내가 사진 동기화 폴더에 넣어 둔 파일({DOC_ID}.jpg). */
+    private Path placedPhoto(String docId) throws IOException {
+        try (Stream<Path> s = Files.walk(Path.of(dirs.receivePhoto()))) {
+            return s.filter(p -> p.getFileName().toString().equals(docId + ".jpg")).findFirst().orElseThrow();
+        }
+    }
+
+    /** 사진 동기화 폴더(수신 · 후처리 정리)에 남은 SIM 사진 파일 이름. */
+    private List<String> syncedPhotoNames() throws IOException {
+        List<String> names = new ArrayList<>();
+        for (String dir : List.of(dirs.receivePhoto(), dirs.sortedPhoto())) {
+            Path d = Path.of(dir);
+            if (Files.isDirectory(d)) {
+                try (Stream<Path> s = Files.walk(d)) {
+                    s.filter(Files::isRegularFile).map(p -> p.getFileName().toString())
+                            .filter(n -> n.startsWith("SIMIMGD")).forEach(names::add);
+                }
+            }
+        }
+        return names;
+    }
+
     @Test
     @DisplayName("3명 — 최신 사진(순번 2)을 받아 그대로 저장하고, 매핑 3행 · 원문과 같은 이미지")
     void collectsLatestPhotoPerInmate() throws Exception {
         sim.seed(3);
+        List<String> placed = List.of("SIMIMGD000012.jpg", "SIMIMGD000022.jpg", "SIMIMGD000032.jpg");
+        assertThat(syncedPhotoNames()).as("시딩 직후 보라미 동기화 흉내가 최신 사진을 넣었다").containsAll(placed);
 
         ImageCollectService.ImageRunResult r = runSim(false);
 
@@ -137,17 +178,15 @@ class ImagePipelineTest {
         Map<String, String> paths = rows.stream().collect(Collectors.toMap(m -> (String) m.get("corr_no"), m -> (String) m.get("photo_path")));
         assertThat(sim.verifyPlain(paths)).hasSize(3).containsOnlyKeys(paths.keySet()).doesNotContainValue(false);
         assertThat(ImageIO.read(Path.of(paths.values().iterator().next()).toFile())).isNotNull();
-        // 단계 — 건마다 이미지 확인(복호화 단계)·저장·매핑이 한 번씩, FILEKEY 는 청크마다 한 번(3명 = 청크 1개),
+        // 단계 — 건마다 이미지 확인(복호화 단계)·저장·매핑이 한 번씩, 문서ID 조회는 청크마다 한 번(3명 = 청크 1개),
         //   조회는 청크 1개 + 끝을 확인하는 0건 조회 1번 = 2번(청크 크기 기본 2,000 · 0건이 나올 때까지 돈다)
         Map<String, Number> counts = r.stages().stream().collect(Collectors.toMap(s -> (String) s.get("key"), s -> (Number) s.get("count")));
         assertThat(counts.get(ImageStage.DECRYPT.name()).intValue()).isEqualTo(3);
         assertThat(counts.get(ImageStage.MAP.name()).intValue()).isEqualTo(3);
         assertThat(counts.get(ImageStage.QUERY.name()).intValue()).isEqualTo(2);
-        assertThat(counts.get(ImageStage.FILEKEY.name()).intValue()).isEqualTo(1);
-        // 받은 파일은 남지 않는다
-        try (var s = Files.list(Path.of(root.toString(), "esb", "meet"))) {
-            assertThat(s.filter(p -> p.getFileName().toString().startsWith("img_")).toList()).isEmpty();
-        }
+        assertThat(counts.get(ImageStage.DOC_ID.name()).intValue()).isEqualTo(1);
+        // 끝난 건의 동기화 파일은 배치 끝에 지운다 — 받은 3건은 수신 · 정리 폴더 어디에도 남지 않는다
+        assertThat(syncedPhotoNames()).doesNotContainAnyElementsOf(placed);
     }
 
     @Test
@@ -173,8 +212,9 @@ class ImagePipelineTest {
     void plainPolicyFailsEncryptedSourceOnly() throws Exception {
         sim.seed(2);
         String corr = ImageSimulationService.corrNo(1);
-        Path original = sim.originalDir().resolve(corr + "_2.jpg");
-        Files.write(original, MediaDecryptor.fromKeyFile(root.resolve("rvs_key.txt")).encrypt(Files.readAllBytes(original)));
+        // 보라미가 암호문을 넣었다 — 동기화 폴더의 그 파일을 암호문으로 바꾼다
+        Path placed = placedPhoto("SIMIMGD000012");
+        Files.write(placed, MediaDecryptor.fromKeyFile(root.resolve("rvs_key.txt")).encrypt(Files.readAllBytes(placed)));
         boramiJdbc.update("UPDATE " + tables.smsmCmfiBs() + " SET CMMN_FILE_ENC_YN = 'Y' WHERE CMMN_FILE_ID = ?", "SIMIMGF000012");
 
         ImageCollectService.ImageRunResult r = runSim(false);
@@ -197,25 +237,10 @@ class ImagePipelineTest {
         assertThat(again.skipped()).isEqualTo(2);
         assertThat(again.outcomes()).allSatisfy(o -> assertThat(o.errMsg()).contains("변경 없음"));
 
+        placePhotos();   // force 는 다시 받는다 — 성공 건 파일은 첫 실행 끝에 지웠다
         ImageCollectService.ImageRunResult forced = runSim(true);
         assertThat(forced.success()).isEqualTo(2);
         assertThat(forced.updated()).isEqualTo(2);
-    }
-
-    @Test
-    @DisplayName("변경 판단은 (순번, DOC_ID) — 같은 사진이 XVARM 안에서 자리(FILEKEY)만 옮긴 것은 변경이 아니다")
-    void fileKeyOnlyChangeIsNotAChange() {
-        sim.seed(2);
-        assertThat(runSim(false).success()).isEqualTo(2);
-        // 2026-11-28 XVARM 제거 1단계 전에는 FILEKEY 를 비교해 이 건을 다시 받았다(동기화 방식에는 FILEKEY 가 없다)
-        boramiJdbc.update("UPDATE " + tables.asysContentElement() + " SET FILEKEY = FILEKEY || '.moved' WHERE ELEMENTID = ?",
-                "SIMIMGD000012");
-
-        ImageCollectService.ImageRunResult again = runSim(false);
-
-        assertThat(again.skipped()).isEqualTo(2);
-        assertThat(again.updated()).isZero();
-        assertThat(again.outcomes()).allSatisfy(o -> assertThat(o.errMsg()).contains("변경 없음"));
     }
 
     @Test
@@ -224,10 +249,9 @@ class ImagePipelineTest {
         sim.seed(2);
         assertThat(runSim(false).success()).isEqualTo(2);
         String corr = ImageSimulationService.corrNo(1);
-        // 공통파일이 새 문서를 가리킨다 — XVARM 에도 새 문서 행(같은 원본)을 둔다. 접두 SIMIMGD 라 sim.clean() 이 치운다
+        // 공통파일이 새 문서를 가리킨다 — 보라미 동기화 흉내가 새 DOC_ID 이름으로 사진을 다시 넣는다
         boramiJdbc.update("UPDATE " + tables.smsmCmfiBs() + " SET DOC_ID = ? WHERE CMMN_FILE_ID = ?", "SIMIMGD900012", "SIMIMGF000012");
-        boramiJdbc.update("INSERT INTO " + tables.asysContentElement() + " (ELEMENTID, FILEKEY)"
-                + " SELECT ?, FILEKEY FROM " + tables.asysContentElement() + " WHERE ELEMENTID = ?", "SIMIMGD900012", "SIMIMGD000012");
+        placePhotos();
 
         ImageCollectService.ImageRunResult again = runSim(false);
 
@@ -268,21 +292,6 @@ class ImagePipelineTest {
                 .andExpect(content().bytes(Files.readAllBytes(stored)));
         mvc.perform(get("/api/v1/image/photos/{corrNo}/file", ImageSimulationService.corrNo(9)))
                 .andExpect(status().isNotFound());
-    }
-
-    @Test
-    @DisplayName("XVARM 에 FILEKEY 가 없는 수용자는 'FILEKEY 추출' 실패 — 나머지는 성공")
-    void missingFileKeyFailsThatInmateOnly() {
-        sim.seed(3);
-        boramiJdbc.update("DELETE FROM " + tables.asysContentElement() + " WHERE ELEMENTID = ?", "SIMIMGD000022");
-
-        ImageCollectService.ImageRunResult r = runSim(false);
-
-        assertThat(r.success()).isEqualTo(2);
-        ImageOutcome failed = r.outcomes().stream().filter(o -> "FAIL".equals(o.status())).findFirst().orElseThrow();
-        assertThat(failed.corrNo()).isEqualTo(ImageSimulationService.corrNo(2));
-        assertThat(failed.failedAt()).isEqualTo(ImageStage.FILEKEY);
-        assertThat(failed.errMsg()).contains("ASYSCONTENTELEMENT");
     }
 
     @Test
@@ -346,7 +355,8 @@ class ImagePipelineTest {
         Map<String, Object> checks = (Map<String, Object>) r.get("checks");
         assertThat(checks.get("ok")).as("정합성: %s", checks).isEqualTo(true);
         assertThat(checks.get("plainMatch")).isEqualTo(6L);
-        assertThat(((Map<String, Object>) r.get("env")).get("broker")).as("SIM 검증은 내장 Mock 브로커").asString().startsWith("MOCK");
+        assertThat(((Map<String, Object>) r.get("env")).get("acquiredFrom")).as("파일은 보라미 동기화 흉내가 넣는다 · SIM 검증 표시")
+                .asString().startsWith("동기화 폴더(").contains("SIM 검증");
         assertThat(((Map<String, Object>) r.get("env")).get("upsert")).asString().contains("H2");
         Map<String, Object> hikari = (Map<String, Object>) r.get("hikari");
         assertThat(((Map<String, Object>) hikari.get("after")).get("returned")).as("풀 반납").isEqualTo(true);
@@ -366,7 +376,7 @@ class ImagePipelineTest {
 
         // 단계별 실행 기록 — ①~⑤ 와 사후 검증이 실제 명령(값을 채운 SQL · cURL · 셸)과 결과로 남는다
         List<Map<String, Object>> trace = objectMapper.convertValue(r.get("trace"), List.class);
-        assertThat(trace).extracting(e -> e.get("step")).contains("QUERY", "DOC_ID", "FILEKEY", "RECEIVE", "MAP", "VERIFY");
+        assertThat(trace).extracting(e -> e.get("step")).contains("QUERY", "DOC_ID", "RECEIVE", "MAP", "VERIFY");
         assertThat(trace).filteredOn(e -> "QUERY".equals(e.get("step"))).first()
                 .satisfies(e -> {
                     assertThat(e.get("kind")).isEqualTo("SQL");
@@ -374,7 +384,7 @@ class ImagePipelineTest {
                     assertThat((String) e.get("output")).contains("CORR_NO").contains("(6행");
                 });
         assertThat(trace).filteredOn(e -> "RECEIVE".equals(e.get("step")))
-                .anySatisfy(e -> assertThat((String) e.get("command")).contains("curl -s -X POST").contains("/api/v1/xvarm/extract"));
+                .anySatisfy(e -> assertThat((String) e.get("command")).contains("ls -la").contains("simimgd"));
         assertThat(trace).filteredOn(e -> "MAP".equals(e.get("step")))
                 .anySatisfy(e -> {
                     assertThat((String) e.get("command")).contains("INSERT INTO").contains("SIMIMG");

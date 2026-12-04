@@ -15,7 +15,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestTemplate;
 
-import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,8 +36,6 @@ public class HealthProbeService {
     }
 
     private final DbKindDetector db;
-    private final egovframework.unstructured.collector.common.broker.RestXvarmBrokerClient restBroker;
-    private final egovframework.unstructured.collector.common.broker.XvarmBrokerClient broker;
     private final egovframework.unstructured.collector.common.logging.LogCollectorClient logCollector;
     private final egovframework.unstructured.collector.common.transfer.AgentConnectorClient connector;
     private final egovframework.unstructured.collector.common.transfer.AgentConnectorProperties connectorProps;
@@ -46,23 +43,19 @@ public class HealthProbeService {
     private final VoiceProperties props;
     private final VoiceDirState dirs;
     private final RestTemplate rest;
-    /** 파일 확보 방식 — 동기화 폴더 방식이면 브로커 배지 자리에 '동기화 폴더' 배지를 낸다(XVARM 제거 2-6) */
+    /** 파일 확보 방식 — '동기화 폴더' 배지에 보인다. */
     private final SourceFileAcquirer acquirer;
 
     private volatile Map<String, Object> cached;
     private volatile long cachedAt;
 
     public HealthProbeService(DbKindDetector db,
-                              egovframework.unstructured.collector.common.broker.RestXvarmBrokerClient restBroker,
-                              egovframework.unstructured.collector.common.broker.XvarmBrokerClient broker,
                               egovframework.unstructured.collector.common.logging.LogCollectorClient logCollector,
                               egovframework.unstructured.collector.common.transfer.AgentConnectorClient connector,
                               egovframework.unstructured.collector.common.transfer.AgentConnectorProperties connectorProps,
                               VoiceModeState modeState, VoiceProperties props, VoiceDirState dirs,
                               RestTemplate voiceRestTemplate, SourceFileAcquirer acquirer) {
         this.db = db;
-        this.restBroker = restBroker;
-        this.broker = broker;
         this.logCollector = logCollector;
         this.connector = connector;
         this.connectorProps = connectorProps;
@@ -82,7 +75,7 @@ public class HealthProbeService {
             copy.put("cached", true);
             return copy;
         }
-        List<Map<String, Object>> items = List.of(probeDb(), probeEsb(), probeBroker(), probeLogCollector(), probeConnector());
+        List<Map<String, Object>> items = List.of(probeDb(), probeEsb(), probeInbound(), probeLogCollector(), probeConnector());
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("checkedAt", java.time.LocalDateTime.now().withNano(0).toString());
         out.put("cached", false);
@@ -119,34 +112,15 @@ public class HealthProbeService {
         return badge("esb", "ESB", r.ok ? State.UP : State.DOWN, "", base, r.detail);
     }
 
-    /** 브로커 — 붙는지에 더해 출력 경로가 우리 수신 폴더와 같은지까지 본다. */
-    private Map<String, Object> probeBroker() {
-        if (acquirer.reconcilesBatch()) {
-            java.time.Clock clock = java.time.Clock.system(InboundConfig.KST);
-            Map<String, Object> meet = InboundFolderStatus.describe(dirs.receiveMeet(), clock);
-            Map<String, Object> photo = InboundFolderStatus.describe(dirs.receivePhoto(), clock);
-            boolean ok = Boolean.TRUE.equals(meet.get("readable")) && Boolean.TRUE.equals(photo.get("readable"));
-            return badge("inbound", "동기화 폴더", ok ? State.UP : State.DOWN, acquirer.mode(),
-                    dirs.receiveMeet() + " · " + dirs.receivePhoto(),
-                    "접견 " + InboundFolderStatus.line(meet) + " / 사진 " + InboundFolderStatus.line(photo));
-        }
-        if (modeState.broker() == VoiceProperties.BrokerMode.MOCK) {
-            return badge("broker", "브로커", State.OFF, "MOCK", "(내부 Mock)",
-                    "Mock 브로커 — 외부 연결을 쓰지 않습니다");
-        }
-        Map<String, Object> p = restBroker.probe();
-        boolean up = Boolean.TRUE.equals(p.get("reachable"));
-        String base = String.valueOf(p.getOrDefault("baseUrl", ""));
-        if (!up) {
-            return badge("broker", "브로커", State.DOWN, broker.mode(), base,
-                    String.valueOf(p.getOrDefault("error", "응답 없음")));
-        }
-        String brokerDir = (String) p.get("brokerOutputDir");
-        String meetDir = dirs.receiveMeet();
-        boolean same = brokerDir != null && sameDir(brokerDir, meetDir);
-        return badge("broker", "브로커", same ? State.UP : State.DOWN, broker.mode(), base,
-                same ? "연결됨 · 출력 경로 일치"
-                     : "붙었지만 출력 경로가 다릅니다 — 브로커 " + brokerDir + " / 수집기 " + meetDir);
+    /** 동기화 폴더 — 보라미가 넣어 주는 접견 · 사진 폴더를 읽을 수 있는지(파일 이름은 보이지 않는다). */
+    private Map<String, Object> probeInbound() {
+        java.time.Clock clock = java.time.Clock.system(InboundConfig.KST);
+        Map<String, Object> meet = InboundFolderStatus.describe(dirs.receiveMeet(), clock);
+        Map<String, Object> photo = InboundFolderStatus.describe(dirs.receivePhoto(), clock);
+        boolean ok = Boolean.TRUE.equals(meet.get("readable")) && Boolean.TRUE.equals(photo.get("readable"));
+        return badge("inbound", "동기화 폴더", ok ? State.UP : State.DOWN, acquirer.mode(),
+                dirs.receiveMeet() + " · " + dirs.receivePhoto(),
+                "접견 " + InboundFolderStatus.line(meet) + " / 사진 " + InboundFolderStatus.line(photo));
     }
 
     /** 로그 컬렉터 — 꺼져 있으면 회색이다. 끈 것은 고장이 아니다. */
@@ -203,15 +177,6 @@ public class HealthProbeService {
         m.put("target", target == null ? "" : target);
         m.put("detail", detail == null ? "" : detail);
         return m;
-    }
-
-    private static boolean sameDir(String a, String b) {
-        try {
-            return Path.of(a).toAbsolutePath().normalize()
-                    .equals(Path.of(b).toAbsolutePath().normalize());
-        } catch (Exception e) {
-            return false;
-        }
     }
 
     private static String rootMessage(Throwable t) {

@@ -48,8 +48,7 @@ class BoramiSourceV5DefaultsTest {
         assertThat(s.directDb().url()).as("주소는 env 로만 — 레포에 없다").isEqualTo("${DB_URL}");
         assertThat(List.of(s.schema().imsc(), s.schema().rerd(), s.schema().smsm(), s.schema().irim()))
                 .containsExactly("im", "re", "sm", "ir");
-        assertThat(s.xvarmMode()).isEqualTo(VoiceProperties.XvarmMode.REAL);
-        assertThat(s.xvarmJoin()).isEqualTo(VoiceProperties.XvarmJoin.NONE);
+        assertThat(s.commonFileMode()).isEqualTo(VoiceProperties.CommonFileMode.REAL);
     }
 
     @Test

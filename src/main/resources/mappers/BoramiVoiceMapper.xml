@@ -8,7 +8,7 @@
   ── 2026-09-12 실DB(borami-db) 확인 결과를 반영했다 ──────────────────────────
     · 테이블이 스키마로 나뉘어 있다 : im.tb_imsc_ptpr_dt · re.tb_rerd_tfin_ds · im.tb_imph_ucdr_ds
       (회의 축어록 [00:17:26] "TVG의 RE면 RE점, IM이면 IM점" 이 이것)
-    · TB_SMSM_CMFI_BS 와 ASYSCONTENTELEMENT 는 borami-db 에 없다 → 접견 3·4단 조인 불가
+    · TB_SMSM_CMFI_BS 는 borami-db 에 없다 → 접견 3단 조인 불가(개발계는 모의 표를 만든다 · common-file-mode=MOCK_DEV)
     · 플래그 값 도메인이 문서와 다르다 : TELP_PTCR_PRSR_YN = '0' (문서엔 값 정의 없음)
     그래서 테이블명(${p.t*})과 플래그 값(#{p.flag*})을 전부 밖에서 받는다.
 
@@ -28,7 +28,6 @@
             <arg column="CORR_NO"         javaType="java.lang.String"/>
             <arg column="IDEMPOTENCY_KEY" javaType="java.lang.String"/>
             <arg column="DOC_ID"          javaType="java.lang.String"/>
-            <arg column="FILE_KEY"        javaType="java.lang.String"/>
             <arg column="ENCRYPTED"       javaType="_boolean"/>
             <arg column="DECRYPT_KEY"     javaType="java.lang.String"/>
             <arg column="SRC_FILE_PATH"   javaType="java.lang.String"/>
@@ -62,16 +61,15 @@
     </sql>
 
     <!--
-      접견 녹음 4단 조인.
+      접견 녹음 3단 조회.
         ① ${p.tImsc}  특이수용자상세 : SPECL_MNG_SE_CD 로 대상 선별
         ② ${p.tRerd}  녹취파일내역   : CORR_NO 로 녹취 건 → TBLT_RECRD_FILE_ID(녹음 · 녹화 TBLT_VTR_FILE_ID 아님) · 접견구분 p.adncCodes
         ③ ${p.tSmsm}  공통파일기본   : CMMN_FILE_ID = ②.TBLT_RECRD_FILE_ID → DOC_ID
-        ④ ${p.tXvarm} XVARM         : ELEMENTID = ③.DOC_ID → FILEKEY  (p.xvarmJoin 일 때만 · voice.source.xvarm-join=TRACE)
 
-      ※ 2026-11-28 XVARM 제거 1단계 — ④는 브로커 방식이 FILEKEY 로 원본을 찾을 때만 필요하다. 보라미 동기화 방식(2단계)은
-         DOC_ID 로 찾으므로 ④를 빼고(xvarm-join=NONE) 그 표를 아예 읽지 않는다. ③의 FILE_NM(원본 파일명)은 확장자를 알려고 같이 읽는다.
+      ※ 파일은 보라미가 동기화 폴더에 넣어 준 것을 DOC_ID 로 찾는다(XVARM 은 읽지 않는다 · 2026-12-04 조인 자체를 지웠다).
+         ③의 FILE_NM(원본 파일명)은 확장자를 알려고 같이 읽는다.
       ※ 삭제 플래그가 셋이다(녹취 DEL_YN · 녹음파일 RECRD_FILE_DEL_YN · 공통파일 DEL_YN).
-         하나라도 놓치면 이미 지워진 파일을 XVARM 에 요청하게 된다.
+         하나라도 놓치면 이미 지워진 파일을 동기화 폴더에서 기다리게 된다.
       ※ 창은 생성일시 또는 수정일시(v5) — 행을 먼저 만들고 파일 ID 를 나중에 채우는 건을 다음 창에서 줍는다. 이미 처리한 건은 멱등 표식이 거른다.
       ※ ① 은 JOIN 이 아니라 EXISTS 다(2026-11-27). 특이수용자상세 PK 가 (CORR_NO, 상세순번)이라 한 사람이 지정을
          둘 이상(예: 마약 1 + 엄격 3) 받으면 JOIN 은 녹취 1건을 그 수만큼 돌려준다. 그러면 같은 녹취를 STT · 전송 · T4 에
@@ -83,14 +81,6 @@
             , R.CORR_NO                   AS CORR_NO
             , R.TARE_FILE_NO              AS IDEMPOTENCY_KEY
             , F.DOC_ID                    AS DOC_ID
-        <choose>
-            <when test="p.xvarmJoin">
-            , X.FILEKEY                   AS FILE_KEY
-            </when>
-            <otherwise>
-            , CAST(NULL AS VARCHAR(1))    AS FILE_KEY
-            </otherwise>
-        </choose>
             , CASE WHEN F.CMMN_FILE_ENC_YN = #{p.flagEncrypted} THEN 1 ELSE 0 END AS ENCRYPTED
             , CAST(NULL AS VARCHAR(1))    AS DECRYPT_KEY
             , R.TARE_FLPTH_NM             AS SRC_FILE_PATH
@@ -103,10 +93,6 @@
         INNER JOIN ${p.tSmsm} F
                 ON F.CMMN_FILE_ID = R.TBLT_RECRD_FILE_ID
                AND F.DEL_YN = #{p.flagNotDeleted}
-        <if test="p.xvarmJoin">
-        LEFT JOIN ${p.tXvarm} X
-               ON X.ELEMENTID = F.DOC_ID
-        </if>
         WHERE ((R.CRT_DT &gt;= #{p.from} AND R.CRT_DT &lt; #{p.to})
             OR (R.MDFCN_DT &gt;= #{p.from} AND R.MDFCN_DT &lt; #{p.to}))
           AND R.DEL_YN = #{p.flagNotDeleted}
@@ -136,7 +122,6 @@
             , U.CORR_NO                   AS CORR_NO
             , U.VRFC_ESTL_ID              AS IDEMPOTENCY_KEY
             , CAST(NULL AS VARCHAR(1))    AS DOC_ID
-            , CAST(NULL AS VARCHAR(1))    AS FILE_KEY
             , 1                           AS ENCRYPTED
             , U.TELP_RECRD_FILE_ID        AS DECRYPT_KEY
             , U.TELP_RECRD_FLPTH_NM       AS SRC_FILE_PATH
@@ -171,7 +156,6 @@
             , U.CORR_NO                   AS CORR_NO
             , U.VRFC_ESTL_ID              AS IDEMPOTENCY_KEY
             , CAST(NULL AS VARCHAR(1))    AS DOC_ID
-            , CAST(NULL AS VARCHAR(1))    AS FILE_KEY
             , 1                           AS ENCRYPTED
             , U.TELP_RECRD_FILE_ID        AS DECRYPT_KEY
             , U.TELP_RECRD_FLPTH_NM       AS SRC_FILE_PATH

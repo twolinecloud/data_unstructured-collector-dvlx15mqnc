@@ -36,7 +36,6 @@ import static org.assertj.core.api.Assertions.assertThat;
         "image.admin-db.password=",
         "image.decrypt=ENC_YN",
         "voice.source.mode=MOCK",
-        "voice.broker.mode=MOCK",
         "voice.decrypt.mode=REAL",
         "log-collector.enabled=false",
         "agent-connector.enabled=false",

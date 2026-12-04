@@ -47,19 +47,12 @@ public class BoramiTableNames {
         if (db.isH2()) {
             return "";
         }
-        return isXvarmMock() ? props.source().xvarmMock().schemaSmsm() : schema().smsm();
+        return isCommonFileMock() ? props.source().commonFileMock().schema() : schema().smsm();
     }
 
-    /** XVARM 테이블이 놓인 스키마 — 위와 같은 규칙. */
-    public String xvarmSchema() {
-        if (db.isH2()) {
-            return "";
-        }
-        return isXvarmMock() ? props.source().xvarmMock().schemaXvarm() : schema().xvarm();
-    }
-
-    public boolean isXvarmMock() {
-        return modeState.xvarm() == VoiceProperties.XvarmMode.MOCK_DEV;
+    /** 공통파일기본을 우리가 만든 표(MOCK_DEV)로 보나 — 개발계 borami-db 에 이 표가 없다. */
+    public boolean isCommonFileMock() {
+        return modeState.commonFile() == VoiceProperties.CommonFileMode.MOCK_DEV;
     }
 
     /** 수용자 이미지 내역 — 실제 {@code ir.TB_IRIM_BSIF_DS}. 사진은 {@code IMAGE_SE_CD='1'} */
@@ -75,11 +68,6 @@ public class BoramiTableNames {
     /** 사용자통화내역 — 특이수용자와 같은 {@code im} 스키마에 있다 */
     public String imphUcdrDs() {
         return qualify(realSchema(schema().imsc()), "TB_IMPH_UCDR_DS");
-    }
-
-    /** XVARM 콘텐츠 메타 — 실제 스키마 미확인 (borami-db 에 없음) */
-    public String asysContentElement() {
-        return qualify(xvarmSchema(), "ASYSCONTENTELEMENT");
     }
 
     private VoiceProperties.Schema schema() {
@@ -102,8 +90,8 @@ public class BoramiTableNames {
 
     /** 현재 조립된 테이블명 전체(진단·기동 로그용). */
     public String describe() {
-        return "특이수용자=%s, 녹취=%s, 공통파일=%s, 통화내역=%s, XVARM=%s, 이미지=%s, 수용자기본=%s (xvarm=%s · %s)".formatted(
-                imscPtprDt(), rerdTfinDs(), smsmCmfiBs(), imphUcdrDs(), asysContentElement(), irimBsifDs(), irimPrbsBs(),
-                modeState.xvarm(), db.label());
+        return "특이수용자=%s, 녹취=%s, 공통파일=%s, 통화내역=%s, 이미지=%s, 수용자기본=%s (공통파일=%s · %s)".formatted(
+                imscPtprDt(), rerdTfinDs(), smsmCmfiBs(), imphUcdrDs(), irimBsifDs(), irimPrbsBs(),
+                modeState.commonFile(), db.label());
     }
 }

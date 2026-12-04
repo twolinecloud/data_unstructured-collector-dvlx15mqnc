@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.Map;
 
 /**
- * 보라미 동기화 흉내 — 시뮬레이터 화면의 [보라미 동기화 흉내] 버튼(XVARM 제거 2-7 · {@link SimInboundSync}).
+ * 보라미 동기화 흉내 — 시뮬레이터 화면의 [보라미 동기화 흉내] 버튼({@link SimInboundSync}).
  */
 @Tag(name = "9. 시뮬레이터 (Mock 전용)",
         description = "시연 반복을 위한 초기화·미리보기. 운영에서는 /api/v1/mock/** 를 차단한다")
@@ -31,9 +31,9 @@ public class SimInboundSyncController {
 
     @Operation(summary = "보라미 동기화 흉내 — 동기화 폴더에 가상 행의 파일 넣기",
             description = """
-                    동기화 방식(`voice.acquire.mode=SYNCED`)에서 보라미 배치가 할 일 — 접견 녹음 · 수용자 사진을 동기화 폴더에
+                    보라미 배치가 할 일 — 접견 녹음 · 수용자 사진을 동기화 폴더에
                     `{DOC_ID}.{확장자}`(ORIGINAL 규칙이면 원본명)로 넣기 — 를 시뮬레이션 · 더미 데이터에 대해 흉내 냅니다.
-                    데이터를 만들면 자동으로 한 번 돕니다(`voice.sim.inbound-sync-auto=true` 기본). 브로커 방식이면 아무것도 하지 않습니다.
+                    데이터를 만들면 자동으로 한 번 돕니다(`voice.sim.inbound-sync-auto=true` 기본).
 
                     ```json
                     { "kinds": ["MEET","PHOTO"], "target": "SIMULATOR", "days": 1, "limit": 500,

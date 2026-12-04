@@ -5,13 +5,12 @@
 #
 #  ── 로컬 포트 배치 ────────────────────────────────────────────────────────
 #    8080  agent-connector       (SEND 전송 대상 — REST 로 붙이려면 AGENT_CONNECTOR_MODE=REST AGENT_CONNECTOR_BASE_URL=http://localhost:8080)
-#    8082  borami-xvarm-broker   (XVARM 브로커, 접견 트랙)
 #    8085  unstructured-collector (이 서비스)     ← 시뮬레이터 http://localhost:8085/unstructured_collector_simulator.html
-#          (이관 전 voice-collector 와 같은 포트 — 둘을 동시에 띄우지 않는다. 브로커·시뮬레이터가 8085 를 본다)
+#          (이관 전 voice-collector 와 같은 포트 — 둘을 동시에 띄우지 않는다. 시뮬레이터가 8085 를 본다)
 #    8090  log-collector         (context-path /logc)
 #
-#    8080·8090 은 각 프로젝트의 application-local.yml 에 이미 정해져 있고 8082 는 브로커가
-#    쓴다. 이 서비스는 8085 를 써서 넷을 동시에 띄워도 겹치지 않는다.
+#    8080·8090 은 각 프로젝트의 application-local.yml 에 이미 정해져 있다.
+#    이 서비스는 8085 를 써서 셋을 동시에 띄워도 겹치지 않는다.
 # ══════════════════════════════════════════════════════════════════════════
 
 server:
@@ -52,14 +51,14 @@ log-collector:
 
 voice:
   # ── 5개 스위치 ────────────────────────────────────────────────────────────
-  #   로컬 기본값: 보라미 조회 DIRECT_JDBC(개발계 DB) · 파일 확보 SYNCED(동기화 폴더 · 브로커 안 부름) · 전화 MOCK · 복호화 REAL · STT MOCK.
+  #   로컬 기본값: 보라미 조회 DIRECT_JDBC(개발계 DB) · 파일 확보 = 동기화 폴더 · 전화 MOCK · 복호화 REAL · STT MOCK.
   #   기동 후 시뮬레이터 화면이나 PUT /api/v1/mock/modes/{name} 으로 재시작 없이 바꿀 수 있다.
   #
   #   조회를 [개발계 DB] 로 올리면 direct-db(기본 localhost:15433 = borami-db 포트포워딩)에 붙는다:
   #     kubectl port-forward -n data-pipeline svc/borami-db-gijoxearrw 15433:5432
   #   계정은 BORAMI_DB_USER / BORAMI_DB_PASSWORD 환경변수로 준다. 스키마(im/re/sm)는 개발계 DB 에만 붙고 H2 는 평평하다.
   #
-  #   접견 · 사진 파일은 동기화 폴더(dirs.receive-meet · receive-photo)에서 읽는다(voice.acquire.mode=SYNCED · 2026-11-28 2-8).
+  #   접견 · 사진 파일은 동기화 폴더(dirs.receive-meet · receive-photo)에서 읽는다(2026-11-28 · XVARM 브로커는 2026-12-04 지웠다).
   #     로컬에는 보라미 배치가 없으니 시뮬레이션 · 더미 데이터를 만들면 [보라미 동기화 흉내]가 가상 행(SIM · DMY) 파일을 넣어 준다
   #     (voice.sim.inbound-sync-auto · 시뮬레이터 [환경 → 연동 상태 → 동기화 폴더 → 넣기]). 개발계 DB 의 다른 행 파일은 오지 않는다.
   source:
@@ -73,40 +72,9 @@ voice:
       imsc: ${VOICE_SCHEMA_IMSC:im}
       rerd: ${VOICE_SCHEMA_RERD:re}
       smsm: ${VOICE_SCHEMA_SMSM:sm}
-      xvarm: ${VOICE_SCHEMA_XVARM:}
       irim: ${VOICE_SCHEMA_IRIM:ir}
-  # ── XVARM 브로커 — 브로커 방식으로 되돌릴 때만 쓴다(VOICE_ACQUIRE_MODE=BROKER · VOICE_XVARM_JOIN=TRACE · 4단계에서 삭제) ──
-  #   MOCK : 내부 Mock 컴포넌트가 수신 폴더에 더미 파일을 만든다(외부 의존 없음)
-  #   REST : 8082 의 borami-xvarm-broker 를 실제로 호출한다 — 8082 에 브로커가 없으면 접견 배치가 바로 실패한다(Fail-fast)
-  #
-  #   되돌렸을 때 기본이 REST 다. 브로커를 local 프로파일로 띄우면 출력 폴더가 아래 dirs.receive-meet 을 가리킨다
-  #   (로컬에는 ESB 가 없으므로 브로커가 수신 폴더에 직접 써서 그 구간을 생략한다):
-  #
-  #     cd C:\Projects\data_borami-xvarm-broker-1joiuorqhl
-  #     mvn spring-boot:run -Dspring-boot.run.profiles=local        # 또는 IntelliJ Active profiles: local
-  #
-  #   레포 위치가 다르면 브로커 쪽에 BROKER_OUTPUT_DIR=<이 레포>/work/voice_raw/meet 를 준다.
-  #   배치 전에 시뮬레이터 [브로커 연결 확인] 으로 두 경로가 같은지 대조할 것.
-  #   브로커 없이 돌리려면:
-  #     curl -X PUT "http://localhost:8085/api/v1/mock/modes/broker?value=MOCK"
-  broker:
-    mode: ${VOICE_BROKER_MODE:REST}
-    # 비우면 환경 프리셋이 잡는다 — 로컬은 <b>내 PC 의 브로커</b>(http://localhost:8082).
-    #   K8s 서비스명은 PC 에서 DNS 가 풀리지 않아 접견 건이 전부 COLLECT 에서 죽는다.
-    #   개발계 브로커를 쓰려면 포트포워딩 후 VOICE_BROKER_BASE_URL 로 준다.
-    base-url: ${VOICE_BROKER_BASE_URL:}
-    # 시뮬레이터의 원클릭 주소 프리셋. 환경마다 브로커가 사는 곳이 달라
-    # 매번 손으로 치지 않게 둔다. 주소가 바뀌면 여기만 고치면 화면에 그대로 반영된다.
-    presets:
-      - label: "개발계 K8s"
-        url: "http://borami-xvarm-broker-1joiuorqhl:8080"
-      - label: "로컬 PC"
-        url: "http://localhost:8082"
-    # 로컬 브로커는 추출 지연을 1.5초로 흉내 낸다(BROKER_DELAY_MS). 폴링을 촘촘히 해야 접견 5건이 10초 안에 끝난다.
-    poll-interval-ms: ${VOICE_BROKER_POLL_MS:250}
-    poll-timeout-sec: ${VOICE_BROKER_TIMEOUT_SEC:30}
   # ── 전화 파일 연계 ──────────────────────────────────────────────────────
-  #   ⚠ 브로커(XVARM)와 <b>별개 스위치</b>다. 전화는 XVARM 을 타지 않는다 —
+  #   ⚠ 접견 · 사진(동기화 폴더)과 <b>별개 스위치</b>다 —
   #     보라미가 아닌 별도 서버에 파일이 있고 ESB 가 전화 전용 프로바이더를 구성해 준다.
   #   MOCK : 내부에서 더미 전화 음성을 수신 폴더에 만든다(외부 의존 없음)
   #   ESB  : 연계 프로바이더가 떨궈 주기를 기다린다. 로컬·개발계에는 ESB 가 없어 타임아웃 난다
@@ -115,12 +83,12 @@ voice:
   stt:
     mode: ${VOICE_STT_MODE:MOCK}
   decrypt:
-    # 접견 복호화를 상시 켠다. 시뮬레이션 데이터 생성이 이 모드를 보고 더미 원본을 실제로
-    #   암호화하므로(SimulationDataService.writeDummy), 브로커가 REST 여도 앞뒤가 맞는다.
+    # 접견 복호화를 상시 켠다. 시뮬레이션 데이터 생성 · 동기화 흉내가 이 모드를 보고 더미 원본을 실제로
+    #   암호화하므로(SimulationDataService.writeDummy · SimMediaBodies) 앞뒤가 맞는다.
     #   ⚠ 전화는 실사양 미확정이라 phone.mode 를 MOCK 으로 두어야 한다(ESB 로 올리면 실패).
     mode: ${VOICE_DECRYPT_MODE:REAL}
     # 프로젝트 안의 테스트 키를 기본으로 둔다 — 복호화를 REAL 로 올렸을 때 "키 경로가 비어 있다"
-    #   로 곧바로 막히지 않게. 보라미 동기화 흉내(Mock 브로커와 같은 본문)가 같은 키로 암호화해 넣으므로 앞뒤가 맞는다.
+    #   로 곧바로 막히지 않게. 보라미 동기화 흉내(SimMediaBodies)가 같은 키로 암호화해 넣으므로 앞뒤가 맞는다.
     #   ⚠ 실제 암호화 파일을 풀려면 실 키 경로를 VOICE_RVS_KEY_PATH 로 준다(이 파일은 테스트 값이다).
     rvs-key-path: ${VOICE_RVS_KEY_PATH:rvs_key.txt}
 
@@ -140,11 +108,9 @@ voice:
 
   # ── 디렉터리 (로컬) — ROOT_DIR 자동: Windows C:/k8s/unstructured_collector ─────────
   #   전부 비워 두면 표준 배치가 된다. 동기화 폴더는 접견 {ROOT}/esb/meet · 사진 {ROOT}/esb/photo(VOICE_PHOTO_DIR).
-  #   브로커로 되돌렸을 때 로컬 브로커(local 프로파일)는 기본으로 다른 폴더에 떨구므로
-  #   브로커에 BROKER_OUTPUT_DIR=C:/k8s/unstructured_collector/esb/meet 를 주거나 [브로커 연결 확인] 으로 대조한다.
   dirs:
     base-dir: ${VOICE_BASE_DIR:}
-    xvarm-original: ${VOICE_XVARM_ORIGINAL_DIR:}
+    sim-original: ${VOICE_SIM_ORIGINAL_DIR:}
     receive-meet: ${VOICE_MEET_DIR:}
     receive-phone: ${VOICE_PHONE_DIR:}
     work: ${VOICE_WORK_DIR:}

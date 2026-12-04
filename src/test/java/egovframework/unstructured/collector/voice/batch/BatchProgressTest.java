@@ -23,7 +23,7 @@ class BatchProgressTest {
     private BatchProgress progress;
 
     private static VoiceTarget target(String key) {
-        return new VoiceTarget(VoiceKind.MEET, "SIM00000000000001", key, "DOC1", "KEY1",
+        return new VoiceTarget(VoiceKind.MEET, "SIM00000000000001", key, "DOC1",
                 true, null, "/src", key + ".m4a", null, LocalDateTime.now());
     }
 

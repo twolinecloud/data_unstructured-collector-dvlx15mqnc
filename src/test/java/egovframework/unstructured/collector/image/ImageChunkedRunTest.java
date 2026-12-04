@@ -26,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 배치 호출부 — 청크(여기선 {@code image.chunk-size=2})를 0건이 나올 때까지 끝까지 돌려 전원을 처리한다.
  * 예전엔 한 실행이 첫 {@code max-per-run} 명만 보고 끝났다.
  *
- * <p>설정은 {@link ImagePipelineTest} 와 같다(로컬 H2 · 브로커 MOCK · 복호화 REAL 테스트 키 · Admin DB H2 고정).</p>
+ * <p>설정은 {@link ImagePipelineTest} 와 같다(로컬 H2 · 사진 동기화 폴더 · 복호화 REAL 테스트 키 · Admin DB H2 고정).</p>
  */
 @SpringBootTest(properties = {
         "image.admin-db.url=jdbc:h2:mem:admin-chunk;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE",
@@ -34,7 +34,6 @@ import static org.assertj.core.api.Assertions.assertThat;
         "image.admin-db.password=",
         "image.chunk-size=2",
         "voice.source.mode=MOCK",
-        "voice.broker.mode=MOCK",
         "voice.decrypt.mode=REAL",
         "log-collector.enabled=false",
         "agent-connector.enabled=false",

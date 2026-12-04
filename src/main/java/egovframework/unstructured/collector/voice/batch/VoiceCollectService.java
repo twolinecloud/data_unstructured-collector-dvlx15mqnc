@@ -67,7 +67,7 @@ public class VoiceCollectService {
     private final VoiceProperties props;
     private final VoiceDirState dirs;
     private final BoramiSourceClient source;
-    /** 접견 파일 확보 — XVARM 브로커(BROKER · 건마다 요청) 또는 보라미 동기화 폴더(SYNCED · 배치 앞 대조). */
+    /** 접견 파일 확보 — 보라미 동기화 폴더(배치 앞 대조). */
     private final SourceFileAcquirer acquirer;
     private final egovframework.unstructured.collector.common.sync.PhoneFileProvider phoneFileProvider;
     /** 전화 수신 대기 — 접견은 {@link #acquirer} 가 기다린다. */
@@ -98,7 +98,7 @@ public class VoiceCollectService {
     @org.springframework.beans.factory.annotation.Value("${voice.batch.concurrency:1}")
     private int defaultConcurrency;
 
-    /** XVARM 확보 워커 수 — 운영 기본은 1. 원천(브로커 추출 스레드 4개 고정 · NFS)에 한 번에 한 건만 요청한다. */
+    /** 파일 확보 워커 수 — 운영 기본은 1. 원천(동기화 폴더 · NFS)에서 한 번에 한 건만 읽는다. */
     @org.springframework.beans.factory.annotation.Value("${voice.batch.acquire-workers:1}")
     private int defaultAcquireWorkers;
 
@@ -133,7 +133,7 @@ public class VoiceCollectService {
         return run(window, kinds, triggerBy, testRun, resume, fromExecId, new Workers(defaultAcquireWorkers, concurrency));
     }
 
-    /** 배치를 1회 실행한다 — XVARM 확보 워커와 STT 처리 워커를 나눠 정해서. */
+    /** 배치를 1회 실행한다 — 파일 확보 워커와 STT 처리 워커를 나눠 정해서. */
     public VoiceBatchResult run(BatchWindow window, List<VoiceKind> kinds, String triggerBy, boolean testRun,
                                 ResumeMode resume, String fromExecId, Workers workers) {
         return run(window, kinds, triggerBy, testRun, resume, fromExecId, workers, null);
@@ -204,7 +204,7 @@ public class VoiceCollectService {
                     source.mode(), acquirer.mode(), decryptService.mode(), sttClient.mode(), voiceDeident.mode(), connector.mode());
         }
         if (targets.contains(VoiceKind.PHONE)) {
-            log.info("[Batch]   전화 트랙 — 조회={} → 파일연계={} → 복호화={} → STT={} → 비식별={} → 전송=에이전트 커넥터 {}  (XVARM 경유 없음)",
+            log.info("[Batch]   전화 트랙 — 조회={} → 파일연계={} → 복호화={} → STT={} → 비식별={} → 전송=에이전트 커넥터 {}  (동기화 폴더 경유 없음)",
                     source.mode(), phoneFileProvider.mode(), decryptService.mode(), sttClient.mode(), voiceDeident.mode(), connector.mode());
         }
 
@@ -252,7 +252,7 @@ public class VoiceCollectService {
             // 동기화 폴더 방식이면 받을 접견 전부를 폴더와 한 번에 맞춘다 — 확보 워커를 띄우기 전 1회(계획서 2.3.1).
             ctx.meetInbound = reconcileMeet(found, ctx, resume, window, reopened != null);
             if (pipelined) {
-                log.info("[Batch]   생산자-소비자 — XVARM 확보 워커 {}개 → STT 처리 워커 {}개 (대상 {}건)",
+                log.info("[Batch]   생산자-소비자 — 파일 확보 워커 {}개 → STT 처리 워커 {}개 (대상 {}건)",
                         w.acquire(), w.stt(), found.size());
                 canceled = runPipelined(found, ctx, resume, w, outcomes);
             } else {
@@ -451,7 +451,7 @@ public class VoiceCollectService {
     /** 확보 워커가 STT 워커에게 넘기는 끝 표시 — 확보 워커가 모두 끝나면 STT 워커 수만큼 넣는다. */
     private static final Staged END = new Staged(null, ResumeMode.FULL, -1);
 
-    /** 생산자-소비자 — XVARM 확보 워커가 파일을 받아 대기열에 넣고, STT 처리 워커가 곧바로 집어 간다. */
+    /** 생산자-소비자 — 파일 확보 워커가 파일을 받아 대기열에 넣고, STT 처리 워커가 곧바로 집어 간다. */
     private boolean runPipelined(List<VoiceTarget> found, RunContext ctx, ResumeMode resume, Workers workers,
                                  List<FileProcOutcome> outcomes) {
         int n = found.size();
@@ -828,11 +828,7 @@ public class VoiceCollectService {
         List<VoiceTarget> all = new ArrayList<>();
         if (kinds.contains(VoiceKind.MEET)) {
             if (!quiet) {
-                // XVARM 조인을 빼면 3단 조회 · 파일은 동기화 폴더에서 받는다(XVARM 제거 2-6)
-                log.info("[Track:MEET] ① 보라미 조회 — {} → {} via {}",
-                        props.source().xvarmJoin() == VoiceProperties.XvarmJoin.TRACE
-                                ? "4단 조인(특이수용자→녹취파일→공통파일→XVARM)" : "3단 조회(특이수용자→녹취파일→공통파일)",
-                        acquirer.reconcilesBatch() ? "동기화 폴더" : "XVARM 브로커", source.mode());
+                log.info("[Track:MEET] ① 보라미 조회 — 3단 조회(특이수용자→녹취파일→공통파일) → 동기화 폴더 via {}", source.mode());
             }
             all.addAll(scan("접견", (l, o) -> source.findMeetTargets(window, codes, l, o), limit, done));
         }
@@ -953,7 +949,7 @@ public class VoiceCollectService {
         return st.done != null ? st.done : processStage(st, ctx);
     }
 
-    /** 확보 단계(확보 워커) — 이미 처리됐는지 보고, 재처리면 보존물을 찾고, 없으면 파일을 받아 온다 (접견: 브로커 추출 → 수신 폴더 도착 / 전화: 파일 연계 수신). */
+    /** 확보 단계(확보 워커) — 이미 처리됐는지 보고, 재처리면 보존물을 찾고, 없으면 파일을 받아 온다 (접견: 동기화 폴더에서 집기 / 전화: 파일 연계 수신). */
     private Staged acquireStage(VoiceTarget target, RunContext ctx, ResumeMode resume, int index) {
         long t0 = System.currentTimeMillis();
         Staged st = new Staged(target, resume, index);
@@ -994,15 +990,15 @@ public class VoiceCollectService {
                 }
                 SttResult reused = target.hasSourceStt() ? tryReadSourceStt(target) : null;
                 if (reused == null) {
-                    // 확보 대기는 끝나기 전에도 잰다 — 임계 성능 시험이 'XVARM 확보 대기 N초 초과' 로 멈춘다
+                    // 확보 대기는 끝나기 전에도 잰다 — 임계 성능 시험이 '파일 확보 대기 N초 초과' 로 멈춘다
                     long mAcq = meter.start(PerfStage.ACQUIRE);
                     try {
                         st.acquired = acquire(target, ctx);
                     } finally {
                         meter.add(PerfStage.ACQUIRE, mAcq);
                     }
-                    // 받은 사본만 건이 끝날 때 지운다(브로커 · 전화).
-                    if (target.kind() != VoiceKind.MEET || acquirer.ownsReceivedFile()) {
+                    // 받은 사본만 건이 끝날 때 지운다(전화). 접견 동기화 파일은 보라미 원본이라 배치 끝 정리에서 지운다.
+                    if (target.kind() != VoiceKind.MEET) {
                         st.toClean.add(st.acquired.path());
                     }
                     st.fileSize = st.acquired.sizeBytes();
@@ -1250,9 +1246,6 @@ public class VoiceCollectService {
     /** 접견 동기화 폴더 대조 — 배치 앞에서 한 번(계획서 2.3.1 '끼워 넣는 자리'). */
     private Reconciled reconcileMeet(List<VoiceTarget> found, RunContext ctx, ResumeMode resume, BatchWindow window,
                                      boolean reopened) {
-        if (!acquirer.reconcilesBatch()) {
-            return Reconciled.notUsed();
-        }
         long t0 = System.currentTimeMillis();
         try {
             java.util.function.Predicate<VoiceTarget> processed = idempotency.snapshot();
@@ -1280,11 +1273,8 @@ public class VoiceCollectService {
         }
     }
 
-    /** 접견 동기화 폴더 정리(SYNCED · 2-5 · 계획서 2.3.3) — 배치 끝, 전송까지 끝나 성공이 확정된 뒤 한 번. */
+    /** 접견 동기화 폴더 정리(2-5 · 계획서 2.3.3) — 배치 끝, 전송까지 끝나 성공이 확정된 뒤 한 번. */
     private void cleanUpMeetInbound(List<FileProcOutcome> outcomes) {
-        if (!acquirer.reconcilesBatch()) {
-            return;
-        }
         boolean retain = props.batch().retainSourceFile();
         List<InboundKey> done = new ArrayList<>();
         if (!retain) {
@@ -1343,15 +1333,14 @@ public class VoiceCollectService {
             // 더미 시나리오 COLLECT_FAIL — 원천에서 받기 전에 끊는다.
             if (scenarioFaults.failOnce(egovframework.unstructured.collector.mock.FailureScenario.COLLECT_FAIL,
                     target.idempotencyKey())) {
-                throw new IllegalStateException(acquirer.reconcilesBatch()
-                        ? "동기화 폴더에 파일이 없다 — " + target.docId() + ".* [더미 시나리오 COLLECT_FAIL · 1회]"
-                        : "XVARM 추출 요청 거부 — FILEKEY 를 확인할 수 없습니다 [더미 시나리오 COLLECT_FAIL · 1회]");
+                throw new IllegalStateException(
+                        "동기화 폴더에 파일이 없다 — " + target.docId() + ".* [더미 시나리오 COLLECT_FAIL · 1회]");
             }
             // 중단 요청은 대기 중에도 곧바로 먹는다 — 파일이 끝내 오지 않는 건에서 대기 제한(300초)까지 멈춰 있지 않게
             return acquirer.acquireMeet(target, ctx.execId, ctx.meetInbound, progress::isCancelRequested);
         }
-        // 전화 — 요청 → 대기(XVARM 과 무관 · 그대로). 요청 전에 그 이름에 남아 있는 것은 이번 요청의 산출물일 수 없다 — 먼저 치운다.
-        watcher.clearStale(target);
+        // 전화 — 요청 → 대기(동기화 폴더와 무관 · 그대로). 요청 전에 그 이름에 남아 있는 것은 이번 요청의 산출물일 수 없다 — 먼저 치운다.
+        watcher.clearPhoneLeftover(target);
         log.info("[Track:PHONE] ② 전화 파일 연계 요청 — {} via {}", target.shortId(), phoneFileProvider.mode());
         phoneFileProvider.request(target);
         log.info("[Track:PHONE] ③ 수신 대기 — {}", target.shortId());

@@ -107,12 +107,12 @@ final class Wf9TestSupport {
 
     /** 가상 접견 대상 — 교정번호 · 녹음 ID 는 지어낸 값이다. */
     static VoiceTarget meet(String recFileId) {
-        return new VoiceTarget(VoiceKind.MEET, "2026000123", recFileId, "DOC-1", "FK-1", false, null, "/v/m", "m.m4a", null,
+        return new VoiceTarget(VoiceKind.MEET, "2026000123", recFileId, "DOC-1", false, null, "/v/m", "m.m4a", null,
                 LocalDateTime.of(2026, 11, 16, 10, 30));
     }
 
     static VoiceTarget phone(String recFileId) {
-        return new VoiceTarget(VoiceKind.PHONE, "2026000456", recFileId, null, null, false, "K", "/v/p", "p.wav", null,
+        return new VoiceTarget(VoiceKind.PHONE, "2026000456", recFileId, null, false, "K", "/v/p", "p.wav", null,
                 LocalDateTime.of(2026, 11, 16, 14, 5, 7));
     }
 

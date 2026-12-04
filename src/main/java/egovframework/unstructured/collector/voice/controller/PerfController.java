@@ -32,7 +32,7 @@ public class PerfController {
     private final VoiceCollectService collect;
 
     @Operation(summary = "입력 범위 · 지금 구성",
-            description = "건수·지연·워커(XVARM 확보 · STT 처리)의 범위와 기본값, STT 엔진(MOCK/NPU), 조회·브로커·복호화 모드, 원천 풀(Hikari) 설정, 이력 파일 위치.")
+            description = "건수·지연·워커(파일 확보 · STT 처리)의 범위와 기본값, STT 엔진(MOCK/NPU), 조회·파일 확보·복호화 모드, 원천 풀(Hikari) 설정, 이력 파일 위치.")
     @GetMapping("/info")
     public Map<String, Object> info() {
         return perf.info(collect.defaultWorkers());
@@ -45,7 +45,7 @@ public class PerfController {
                     1. **준비** — 로컬 산출물을 비우고 원천 DB 에 SIM 데이터(접견 N · 전화 N, 전화 중 기 STT 비율만큼 `TELP_STT_FLPTH_NM` 채움)를 **어제 하루**에 만듭니다.
                        개발계에서는 **공용 DB** 에 만들어지므로 다른 작업자와 시간이 겹치지 않게 하십시오
                     2. **측정** — `[어제 00:00, 오늘 00:00)` 를 처리합니다(`TEST_BATCH` · `MANUAL` · 실행 주체 `PERF`).
-                       **XVARM 확보 워커**(`acquireWorkers`, 기본 1)가 파일을 차례로 받아 대기열에 넣고, **STT 처리 워커**
+                       **파일 확보 워커**(`acquireWorkers`, 기본 1)가 파일을 차례로 받아 대기열에 넣고, **STT 처리 워커**
                        (`sttWorkers`, 기본 31)가 곧바로 집어 복호화 · STT · 에이전트 커넥터 전송을 합니다(생산자-소비자).
                        STT 가 MOCK 이면 건당 STT 처리 시간·타임아웃을 겁니다
                     - **고속 모드**(`realSleep` 비움·false, 기본) — STT 를 기다리지 않고 즉시 통과합니다. 실제로 돈 확보 시각에
@@ -96,13 +96,13 @@ public class PerfController {
     @Operation(summary = "임계 성능 시험 시작 — 워커 램프업 (비동기)",
             description = """
                     시작 워커부터 단계마다 워커를 늘려(+N 또는 ×N) **같은 건수**를 처리합니다. 단계마다 SIM 데이터를 다시 만듭니다.
-                    늘릴 워커는 `rampTarget` — `STT`(기본, STT 처리 워커를 늘리고 XVARM 확보 워커는 `acquireWorkers` 로 고정)
-                    또는 `ACQUIRE`(XVARM 확보 워커를 늘리고 STT 처리 워커는 `sttWorkers` 로 고정).
+                    늘릴 워커는 `rampTarget` — `STT`(기본, STT 처리 워커를 늘리고 파일 확보 워커는 `acquireWorkers` 로 고정)
+                    또는 `ACQUIRE`(파일 확보 워커를 늘리고 STT 처리 워커는 `sttWorkers` 로 고정).
                     진행은 `GET /runs/current`(`kind=RAMP` · `steps` 가 단계마다 쌓임), 중지는 `POST /runs/cancel` 로 봅니다.
 
                     **조기 종료**
                     - 최저 응답 시간(단계 총 소요) 뒤 `patience` 번 연속 그보다 빨라지지 않으면 — 포화
-                    - XVARM 확보 대기가 `acquireLimitSec` 초를 넘으면 — 단계 도중에도 즉시(처리 중인 건만 끝낸다)
+                    - 파일 확보 시간이 `acquireLimitSec` 초를 넘으면 — 단계 도중에도 즉시(처리 중인 건만 끝낸다)
                     - STT 에러·타임아웃이 나면 — 단계 도중에도 즉시(`stopOnSttError`)
 
                     - 400 — 범위 밖 · 단계 64개 초과

@@ -17,7 +17,7 @@ public record PerfRequest(
         @Schema(description = "전화 건수 — 0 이상, 접견과 합쳐 2~300", example = "150") Integer phoneCount,
         @Schema(description = "기 STT 존재 비율(%) — 전화 중 이 비율에 TELP_STT_FLPTH_NM 을 채워 STT 를 건너뛰게 한다", example = "3")
         Integer sttPercent,
-        @Schema(description = "XVARM 확보 워커 수 — 1~64. 파일 확보(브로커 추출 → 수신 폴더 도착)를 차례로 한다", example = "1")
+        @Schema(description = "파일 확보 워커 수 — 1~64. 파일 확보(접견 동기화 폴더에서 집기 · 전화 파일 연계 수신)를 차례로 한다", example = "1")
         Integer acquireWorkers,
         @Schema(description = "STT 처리 워커 수 — 1~64. 확보된 파일을 곧바로 받아 복호화 · STT · 에이전트 커넥터 전송을 한다", example = "31")
         @JsonAlias("concurrency") Integer sttWorkers,
@@ -69,7 +69,7 @@ public record PerfRequest(
     /** 범위를 확인한다 — 어긋나면 {@link IllegalArgumentException}(화면에는 400 과 이 문구). */
     public void validate(int maxFilesPerRun) {
         validateData(meetCount, phoneCount, sttPercent, maxFilesPerRun);
-        validateWorkers("XVARM 확보 워커", acquireWorkers);
+        validateWorkers("파일 확보 워커", acquireWorkers);
         validateWorkers("STT 처리 워커", sttWorkers);
         validateLoad(latencyMode, meetLatencyMs, phoneLatencyMs, jitterPercent, sttTimeoutMs);
     }

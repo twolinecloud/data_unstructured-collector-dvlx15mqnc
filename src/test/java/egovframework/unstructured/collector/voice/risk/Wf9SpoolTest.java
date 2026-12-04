@@ -122,10 +122,10 @@ class Wf9SpoolTest {
         blocked.set("로그 컬렉터 미연동");
         assertThat(offer(s, "E", meet("A3"))).as("막힘").isFalse();
         blocked.set(null);
-        VoiceTarget noCorr = new VoiceTarget(meet("A4").kind(), " ", "A4", null, null, false, null, null, null, null,
+        VoiceTarget noCorr = new VoiceTarget(meet("A4").kind(), " ", "A4", null, false, null, null, null, null,
                 meet("A4").occurredAt());
         assertThat(offer(s, "E", noCorr)).isFalse();
-        VoiceTarget noTime = new VoiceTarget(meet("A5").kind(), "2026000123", "A5", null, null, false, null, null, null, null, null);
+        VoiceTarget noTime = new VoiceTarget(meet("A5").kind(), "2026000123", "A5", null, false, null, null, null, null, null);
         assertThat(offer(s, "E", noTime)).isFalse();
         assertThat(s.offer("E", meet("A6"), new SttResult(" ", "MOCK", 3, false), Wf9Spool.DEIDENT_MODE, false)).isFalse();
         assertThat(s.offer("E", meet("A6"), null, Wf9Spool.DEIDENT_MODE, false)).isFalse();

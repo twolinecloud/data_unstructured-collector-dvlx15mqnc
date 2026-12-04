@@ -1,5 +1,8 @@
 package egovframework.unstructured.collector.voice.batch;
 
+import egovframework.unstructured.collector.common.inbound.InboundKind;
+import egovframework.unstructured.collector.mock.DummyTarget;
+import egovframework.unstructured.collector.mock.SimInboundSync;
 import egovframework.unstructured.collector.voice.controller.VoiceBatchController;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -13,6 +16,7 @@ import org.springframework.test.context.DynamicPropertySource;
 
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -37,14 +41,13 @@ class PagingStarvationTest {
     @DynamicPropertySource
     static void dirs(DynamicPropertyRegistry registry) {
         registry.add("voice.source.mode", () -> "MOCK");
-        registry.add("voice.broker.mode", () -> "MOCK");
         registry.add("log-collector.enabled", () -> "false");
         registry.add("voice.batch.max-files-per-run", () -> "3");
         registry.add("voice.dirs.base-dir", () -> tmp.toString());
         registry.add("voice.dirs.receive-meet", () -> tmp.resolve("raw/meet").toString());
         registry.add("voice.dirs.receive-phone", () -> tmp.resolve("raw/phone").toString());
         registry.add("voice.dirs.work", () -> tmp.resolve("work").toString());
-        registry.add("voice.dirs.xvarm-original", () -> tmp.resolve("xvarm_original").toString());
+        registry.add("voice.dirs.sim-original", () -> tmp.resolve("sim_original").toString());
         registry.add("voice.sync.wait-timeout-sec", () -> "15");
         registry.add("voice.sync.stable-check-ms", () -> "50");
     }
@@ -55,11 +58,15 @@ class PagingStarvationTest {
     private egovframework.unstructured.collector.voice.source.SimulationDataService sim;
     @Autowired
     private IdempotencyGuard idempotency;
+    @Autowired
+    private SimInboundSync inboundSync;
 
     @BeforeEach
     void seed() {
+        idempotency.clearAll();   // 시딩보다 먼저 — 시딩 직후 보라미 동기화 흉내는 처리 표식이 남은 접견을 넣지 않는다
         sim.seed();
-        idempotency.clearAll();
+        // 자동 흉내는 기본 개수가 한 번 실행 상한(3)이라 접견 3개만 넣는다 — 보라미는 상한과 무관하게 다 넣으므로 전부 넣는다
+        inboundSync.sync(new SimInboundSync.Request(Set.of(InboundKind.MEET), null, null, null, 100, DummyTarget.SIMULATOR, null), "TEST");
     }
 
     @Test

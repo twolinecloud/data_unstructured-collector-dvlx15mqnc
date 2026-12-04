@@ -22,7 +22,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * 보라미 동기화 흉내의 규칙 — 장애 고르는 순서 · 놓을 이름 · 바꿔 끼워 쓰기 · 브로커 방식 · 자동 끔(XVARM 제거 2-7).
+ * 보라미 동기화 흉내의 규칙 — 장애 고르는 순서 · 놓을 이름 · 바꿔 끼워 쓰기 · 자동 끔.
  */
 class SimInboundSyncRulesTest {
 
@@ -75,27 +75,9 @@ class SimInboundSyncRulesTest {
     }
 
     @Test
-    @DisplayName("브로커 방식 — 흉내 낼 것이 없다(조회 · 쓰기 없음) · 생성 알림도 그냥 지나간다")
-    void brokerModeDoesNothing() {
-        SourceFileAcquirer acquirer = mock(SourceFileAcquirer.class);
-        when(acquirer.mode()).thenReturn("BROKER(MOCK)");
-        when(acquirer.reconcilesBatch()).thenReturn(false);
-        BoramiSourceClient source = mock(BoramiSourceClient.class);
-        SimInboundSync sync = new SimInboundSync(null, null, acquirer, source, null, null, null, null, null, true);
-
-        Map<String, Object> out = sync.sync(SimInboundSync.Request.all(), "MANUAL");
-        sync.onSeeded(new SimSeededEvent("SIM_SEED", Set.of(InboundKind.MEET), null, null, DummyTarget.SIMULATOR));
-
-        assertThat(out.get("used")).isEqualTo(false);
-        assertThat((String) out.get("note")).contains("브로커 방식");
-        verifyNoInteractions(source);
-    }
-
-    @Test
-    @DisplayName("자동 끔 — 동기화 방식이어도 생성 알림에는 아무것도 하지 않는다")
+    @DisplayName("자동 끔 — 생성 알림에는 아무것도 하지 않는다")
     void autoOffIgnoresSeeded() {
         SourceFileAcquirer acquirer = mock(SourceFileAcquirer.class);
-        when(acquirer.reconcilesBatch()).thenReturn(true);
         BoramiSourceClient source = mock(BoramiSourceClient.class);
         SimInboundSync sync = new SimInboundSync(null, null, acquirer, source, null, null, null, null, null, false);
 

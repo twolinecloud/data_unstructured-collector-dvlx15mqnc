@@ -61,7 +61,7 @@ class ImageFileStoreDecryptTest {
     }
 
     private static ImageTarget target(boolean encrypted) {
-        return new ImageTarget("T-0001", 2, "F1", "D1", "/xvarm/T-0001_2.jpg", "T-0001_2.jpg", encrypted);
+        return new ImageTarget("T-0001", 2, "F1", "D1", "T-0001_2.jpg", encrypted);
     }
 
     @Test

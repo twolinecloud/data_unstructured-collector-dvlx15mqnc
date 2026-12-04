@@ -19,9 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
 
-/**
- * 수용자 이미지 시뮬레이션 · 검증(시뮬레이터 6번 탭). {@code /api/v1/mock/**} — 운영에서는 막는다.
- */
+/** 수용자 이미지 시뮬레이션 · 검증(시뮬레이터 6번 탭). {@code /api/v1/mock/**} — 운영에서는 막는다. */
 @Tag(name = "11. 수용자 이미지 수집 검증 (Mock 전용)",
         description = "SIMIMG 사진 N명분을 만들어 이미지 파이프라인으로 처리하고 TPS · 단계별 시간(복호화 · DB 매핑) · 정합성을 잰다. 끝나면 SIM 데이터를 지운다")
 @RestController

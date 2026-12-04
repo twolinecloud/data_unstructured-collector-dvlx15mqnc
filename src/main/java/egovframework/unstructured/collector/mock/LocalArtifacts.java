@@ -41,10 +41,7 @@ public class LocalArtifacts {
             stuck.addAll(r.stuck());
         }
         // ── 재처리용 중간 산출물 ─────────────────────────────────────────────
-        //   이것까지 지워야 '처음부터' 다. 남겨 두면 다음 재처리(FROM_ANALYZE·FROM_SEND)가
-        //   지난 시험의 보존물을 집어 가서, 새로 만든 데이터로 돌렸는데 옛 전사가 나온다.
-        //   보존물에는 평문 음성·전사(성명·주민번호)가 들어 있으니 PII 잔재이기도 하다.
-        //
+        //   이것까지 지워야 '처음부터' 다 — 남기면 다음 재처리(FROM_ANALYZE · FROM_SEND)가 지난 보존물을 집어 옛 전사가 나오고, 평문 음성 · 전사(PII) 잔재로도 남는다.
         //   ① {ROOT}/stt_temp/{execId}/  — 전사 결과(SEND 재처리용)
         out.put("sttTempFiles", sttTemp.clearMatching(mine));
         // ② {ROOT}/decoding/decrypted_* — 복호화 오디오(ANALYZE 재처리용).

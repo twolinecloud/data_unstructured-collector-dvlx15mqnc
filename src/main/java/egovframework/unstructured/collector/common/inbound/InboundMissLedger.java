@@ -27,13 +27,7 @@ public final class InboundMissLedger {
     private static final DateTimeFormatter YMD = DateTimeFormatter.BASIC_ISO_DATE;
     private static final String HEADER = "# DOC_ID\tFIRST_MISS\tLAST_MISS\tDAYS — 동기화 폴더에 없던 건(계획서 2-5 · 교정번호 없음)";
 
-    /**
-     * 장부 한 줄.
-     *
-     * @param first 이번 연속이 시작된 날
-     * @param last  마지막으로 없던 날
-     * @param days  연속으로 없던 날 수 — 하루에 여러 번 돌아도 하루로 센다. 하루라도 비면(없다고 안 본 날) 다시 1
-     */
+    /** 장부 한 줄. */
     public record Entry(
             String docId,
             LocalDate first,  // 이번 연속이 시작된 날

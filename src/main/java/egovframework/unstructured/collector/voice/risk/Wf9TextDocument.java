@@ -13,11 +13,6 @@ final class Wf9TextDocument {
     static final String SPEAKER = "UNKNOWN";
     static final String NOT_RUN = "not_run";
 
-    /**
-     * @param document 가이드 v4 6장 모양의 문서
-     * @param segments 실은 구간 수
-     * @param cutSec   D9 로 앞부분만 실었으면 그 길이(초), 아니면 null
-     */
     record Built(
             ObjectNode document,  // 가이드 v4 6장 모양의 문서
             int segments,         // 실은 구간 수
@@ -27,14 +22,14 @@ final class Wf9TextDocument {
     private Wf9TextDocument() {
     }
 
-    /**
-     * @param masked        커넥터가 가린 전사 — 원문 전사를 넘기면 안 된다(호출자 {@link Wf9Spool#offer} 가 모드로 막는다)
-     * @param contactType   접견 · 전화
-     * @param occurredAt    발생 일시(ISO-8601 · KST 오프셋 포함)
-     * @param analyzeMaxSec 앞에서부터 실을 길이(초) — 0 이하면 다 싣는다
-     */
-    static Built of(ObjectMapper om, String contactId, String contactType, String occurredAt, SttResult masked,
-                    int analyzeMaxSec) {
+    static Built of(
+            ObjectMapper om,
+            String contactId,
+            String contactType,  // 접견 · 전화
+            String occurredAt,   // 발생 일시(ISO-8601 · KST 오프셋 포함)
+            SttResult masked,    // 커넥터가 가린 전사 — 원문 전사를 넘기면 안 된다(호출자 {@link Wf9Spool#offer} 가 모드로 막는다)
+            int analyzeMaxSec    // 앞에서부터 실을 길이(초) — 0 이하면 다 싣는다
+    ) {
         ObjectNode doc = om.createObjectNode();
         doc.put("function", Wf9InputGuard.FUNCTION);
         ObjectNode input = doc.putObject("input");

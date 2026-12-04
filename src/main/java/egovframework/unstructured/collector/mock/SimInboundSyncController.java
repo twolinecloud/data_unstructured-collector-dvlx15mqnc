@@ -16,9 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
 
-/**
- * 보라미 동기화 흉내 — 시뮬레이터 화면의 [보라미 동기화 흉내] 버튼({@link SimInboundSync}).
- */
+/** 보라미 동기화 흉내 — 시뮬레이터 화면의 [보라미 동기화 흉내] 버튼({@link SimInboundSync}). */
 @Tag(name = "9. 시뮬레이터 (Mock 전용)",
         description = "시연 반복을 위한 초기화·미리보기. 운영에서는 /api/v1/mock/** 를 차단한다")
 @RestController

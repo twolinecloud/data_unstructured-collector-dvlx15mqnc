@@ -7,15 +7,14 @@ import java.util.function.BooleanSupplier;
 /** 배치 단위 대조 — 회의 D3 '건수 대조'(계획서 2.3.2). */
 public interface ArrivalReconciler {
 
-    /**
-     * @param waitKeys 예산 안에서 기다릴 건 — 접견 전부 · 사진 (가) 무리
-     * @param onceKeys 한 번만 보고 없으면 바로 실패시킬 건 — 사진 (나) 무리(전에 못 받은 건 · 매일 30분씩 기다리지 않게)
-     * @param budget   대기 예산 — 사진은 청크마다 같은 것을 넘긴다(배치가 같이 쓴다)
-     * @param canceled 중단 요청 — 기다리는 중에도 보고 곧바로 멈춘다
-     * @param listener 회차마다 진행을 알린다(화면 '대조 중 · 도착 M/N'). null 이면 알리지 않는다
-     */
-    Reconciled reconcile(InboundKind kind, Collection<InboundKey> waitKeys, Collection<InboundKey> onceKeys,
-                         WaitBudget budget, BooleanSupplier canceled, RoundListener listener);
+    Reconciled reconcile(
+            InboundKind kind,
+            Collection<InboundKey> waitKeys,  // 예산 안에서 기다릴 건 — 접견 전부 · 사진 (가) 무리
+            Collection<InboundKey> onceKeys,  // 한 번만 보고 없으면 바로 실패시킬 건 — 사진 (나) 무리(전에 못 받은 건 · 매일 30분씩 기다리지 않게)
+            WaitBudget budget,                // 대기 예산 — 사진은 청크마다 같은 것을 넘긴다(배치가 같이 쓴다)
+            BooleanSupplier canceled,         // 중단 요청 — 기다리는 중에도 보고 곧바로 멈춘다
+            RoundListener listener            // 회차마다 진행을 알린다(화면 '대조 중 · 도착 M/N'). null 이면 알리지 않는다
+    );
 
     default Reconciled reconcile(InboundKind kind, Collection<InboundKey> waitKeys, Collection<InboundKey> onceKeys,
                                  WaitBudget budget, BooleanSupplier canceled) {
@@ -31,11 +30,11 @@ public interface ArrivalReconciler {
     /** 회차 진행. */
     @FunctionalInterface
     interface RoundListener {
-        /**
-         * @param expected 기대 건수
-         * @param arrived  지금까지 도착한 건수
-         * @param nextIn   다음 확인까지 남은 시간 — 더 보지 않으면 {@link Duration#ZERO}
-         */
-        void onRound(int round, int expected, int arrived, Duration nextIn);
+        void onRound(
+                int round,
+                int expected,    // 기대 건수
+                int arrived,     // 지금까지 도착한 건수
+                Duration nextIn  // 다음 확인까지 남은 시간 — 더 보지 않으면 {@link Duration#ZERO}
+        );
     }
 }

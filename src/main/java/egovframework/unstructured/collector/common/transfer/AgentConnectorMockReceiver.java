@@ -69,14 +69,12 @@ public class AgentConnectorMockReceiver {
     //  수신
     // ══════════════════════════════════════════════════════════════════════
 
-    /**
-     * 청크 하나를 받는다.
-     *
-     * @param header  요청 헤더 조회(대소문자 무시) — 없으면 null
-     * @param body    요청 본문(네트워크 바이트 그대로 — gzip 이면 압축된 채)
-     * @param gzipped {@code Content-Encoding: gzip}
-     */
-    public Ack receive(java.util.function.Function<String, String> header, InputStream body, boolean gzipped) {
+    /** 청크 하나를 받는다. */
+    public Ack receive(
+            java.util.function.Function<String, String> header,  // 요청 헤더 조회(대소문자 무시) — 없으면 null
+            InputStream body,                                    // 요청 본문(네트워크 바이트 그대로 — gzip 이면 압축된 채)
+            boolean gzipped                                      // {@code Content-Encoding: gzip}
+    ) {
         String runId = trim(header.apply("X-Run-Id"));
         String seqText = trim(header.apply("X-Seq"));
         if (runId == null || seqText == null) {
@@ -228,9 +226,7 @@ public class AgentConnectorMockReceiver {
         final List<Map<String, Object>> sample = new ArrayList<>();
     }
 
-    /**
-     * {@code {header:{...}, payload:[{managementNo, rawDataset}, ...]}} 를 흘려 읽는다 — payload 원소 하나씩만 메모리에 올린다.
-     */
+    /** {@code {header:{...}, payload:[{managementNo, rawDataset}, ...]}} 를 흘려 읽는다 — payload 원소 하나씩만 메모리에 올린다. */
     private Parsed parse(InputStream in) throws IOException {
         Parsed p = new Parsed();
         try (JsonParser jp = jsonFactory.createParser(in)) {

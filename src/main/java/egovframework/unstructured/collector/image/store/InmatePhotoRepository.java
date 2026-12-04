@@ -66,9 +66,7 @@ public class InmatePhotoRepository {
         }
     }
 
-    /**
-     * 표시용 — 이 행을 넣는 UPSERT 를 값을 채운 SQL 로(실행은 바인딩 그대로). 6번 탭 단계별 실행 기록이 쓴다.
-     */
+    /** 표시용 — 이 행을 넣는 UPSERT 를 값을 채운 SQL 로(실행은 바인딩 그대로). 6번 탭 단계별 실행 기록이 쓴다. */
     public String upsertSqlFor(PhotoRow r, java.sql.Timestamp now) {
         String v = "(" + String.join(", ", lit(r.corrNo()), String.valueOf(r.imageSn()), lit(r.imageCmmnFileId()),
                 lit(r.docId()), lit(r.sourcePath()), lit(r.photoPath()), String.valueOf(r.fileSize()), lit(r.fileExt()),

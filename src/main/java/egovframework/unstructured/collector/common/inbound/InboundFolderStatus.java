@@ -33,13 +33,11 @@ public final class InboundFolderStatus {
         }
     }
 
-    /**
-     * @param root  동기화 폴더(접견 {@code receive-meet} · 사진 {@code receive-photo})
-     * @param clock 파일 나이를 잴 시계
-     * @return {@code folder} · {@code readable} · (못 읽으면) {@code reason} · (읽으면) {@code files} · {@code bytes} ·
-     *         {@code dateDirs} · {@code latestDateDir} · {@code oldestFileAgeHours}(파일이 없으면 null)
-     */
-    public static Map<String, Object> describe(Path root, Clock clock) {
+    /** @return {@code folder} · {@code readable} · (못 읽으면) {@code reason} · (읽으면) {@code files} · {@code bytes} · {@code dateDirs} · {@code latestDateDir} · {@code oldestFileAgeHours}(파일이 없으면 null) */
+    public static Map<String, Object> describe(
+            Path root,   // 동기화 폴더(접견 {@code receive-meet} · 사진 {@code receive-photo})
+            Clock clock  // 파일 나이를 잴 시계
+    ) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("folder", root == null ? null : root.toString().replace('\\', '/'));
         if (root == null || !Files.isDirectory(root)) {

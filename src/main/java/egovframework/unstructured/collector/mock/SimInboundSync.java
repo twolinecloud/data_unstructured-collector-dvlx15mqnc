@@ -105,24 +105,14 @@ public class SimInboundSync {
         this.locator = ListingInboundLocator.of(dirs, props, clock);
     }
 
-    /**
-     * 흉내 요청.
-     *
-     * @param kinds       넣을 종류 — 비우면 접견 · 사진 둘 다
-     * @param from        접견 구간(포함) — 비우면 {@code days} 일 전 00:00
-     * @param to          접견 구간(제외) — 비우면 지금 + 1분
-     * @param days        {@code from} 이 없을 때 며칠 전 00:00 부터(0~31 · 기본 1 = 어제 00:00)
-     * @param limit       종류마다 최대 건수(1~{@value #HARD_LIMIT} · 기본 {@code voice.batch.max-files-per-run})
-     * @param target      용도 — 시뮬레이터(접견 {@code SIM-MEET-} · 사진 {@code SIMIMG}) · 대시보드({@code DMY-MEET-} · {@code DMYIMG}). 비우면 둘 다
-     * @param faults      장애 흉내 — 비우면 없음
-     */
+    /** 흉내 요청. */
     public record Request(
             Set<InboundKind> kinds,  // 넣을 종류 — 비우면 접견 · 사진 둘 다
             LocalDateTime from,      // 접견 구간(포함) — 비우면 {@code days} 일 전 00:00
             LocalDateTime to,        // 접견 구간(제외) — 비우면 지금 + 1분
             Integer days,            // {@code from} 이 없을 때 며칠 전 00:00 부터(0~31 · 기본 1 = 어제 00:00)
             Integer limit,           // 종류마다 최대 건수(1~{@value #HARD_LIMIT} · 기본 {@code voice.batch.max-files-per-run})
-            DummyTarget target,      // 용도 — 시뮬레이터(접견 {@code SIM-MEET-} · 사진 {@code SIMIMG}) · 대시보드({@code DMY-MEET-} · {@code DMYIMG})
+            DummyTarget target,      // 용도 — 시뮬레이터(접견 {@code SIM-MEET-} · 사진 {@code SIMIMG}) · 대시보드({@code DMY-MEET-} · {@code DMYIMG}) · 비우면 둘 다
             Faults faults            // 장애 흉내 — 비우면 없음
     ) {
 

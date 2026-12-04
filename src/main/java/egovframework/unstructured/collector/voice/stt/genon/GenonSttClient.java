@@ -157,14 +157,7 @@ public class GenonSttClient implements SttClient {
     ) {
     }
 
-    /**
-     * 나눠 보낸 전사.
-     *
-     * @param result      조각 전사를 순서대로 이은 결과 — 글은 조각마다 줄을 바꿔 잇고, 구간 시각은 원래 음원 기준이다
-     * @param chunks      조각별 호출(나누지 않았으면 하나)
-     * @param durationSec 원래 음원 길이(초)
-     * @param elapsedMs   나누기 · 조각 쓰기 · 보내기 · 잇기 전부
-     */
+    /** 나눠 보낸 전사. */
     public record LongTranscript(
             SttResult result,        // 조각 전사를 순서대로 이은 결과 — 글은 조각마다 줄을 바꿔 잇고, 구간 시각은 원래 음원 기준이다
             List<ChunkCall> chunks,  // 조각별 호출(나누지 않았으면 하나)

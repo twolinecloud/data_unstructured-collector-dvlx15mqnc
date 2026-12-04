@@ -68,14 +68,7 @@ public class PhotoFileLocator {
         }
     }
 
-    /**
-     * 내줄 사진 파일.
-     *
-     * @param path         실제 경로(링크 · 정션까지 푼 것 — 저장소 루트의 그 수용자 폴더 바로 아래로 확인됨)
-     * @param contentType  {@code image/jpeg} · {@code image/png} 등
-     * @param lastModified 수정 시각(ms) — {@code Last-Modified}
-     * @param etag         순번 · 수정 시각 · 크기로 만든 강한 ETag(따옴표 포함) — 파일을 읽지 않고 만든다
-     */
+    /** 내줄 사진 파일. */
     public record PhotoFile(
             Path path,           // 실제 경로(링크 · 정션까지 푼 것 — 저장소 루트의 그 수용자 폴더 바로 아래로 확인됨)
             String contentType,  // {@code image/jpeg} · {@code image/png} 등

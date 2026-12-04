@@ -54,13 +54,7 @@ public final class InboundIndex {
         AMBIGUOUS   // 같은 폴더에 같은 이름이 둘 이상이다
     }
 
-    /**
-     * 찾은 결과.
-     *
-     * @param chosen    FOUND — 고른 파일
-     * @param copies    FOUND — 다른 날짜 폴더에 있는 같은 이름(같은 문서를 다시 넣은 것)
-     * @param conflicts AMBIGUOUS — 같은 폴더에 있는 같은 이름 전부
-     */
+    /** 찾은 결과. */
     public record Lookup(
             Status status,
             Entry chosen,           // FOUND — 고른 파일
@@ -102,14 +96,15 @@ public final class InboundIndex {
     private final Map<String, List<Entry>> byStem = new HashMap<>();
     private final Map<String, List<Entry>> byName = new HashMap<>();
 
-    /**
-     * @param dirs       읽은 폴더(루트 + 날짜 폴더)
-     * @param files      대조 대상 파일 — 쓰는 중 · 숨김 이름(제외 규칙)과 끝 표식은 뺐다
-     * @param ignored    제외 규칙에 걸린 파일 — 대조에는 쓰지 않고 보관 기간 청소만 본다
-     * @param doneMarker 보라미 끝 표식이 (오늘) 있었나
-     */
-    public InboundIndex(InboundKind kind, Path root, List<Path> dirs, List<Entry> files, List<Entry> ignored,
-                        boolean doneMarker, Instant readAt) {
+    public InboundIndex(
+            InboundKind kind,
+            Path root,
+            List<Path> dirs,      // 읽은 폴더(루트 + 날짜 폴더)
+            List<Entry> files,    // 대조 대상 파일 — 쓰는 중 · 숨김 이름(제외 규칙)과 끝 표식은 뺐다
+            List<Entry> ignored,  // 제외 규칙에 걸린 파일 — 대조에는 쓰지 않고 보관 기간 청소만 본다
+            boolean doneMarker,   // 보라미 끝 표식이 (오늘) 있었나
+            Instant readAt
+    ) {
         this.kind = kind;
         this.root = root;
         this.dirs = List.copyOf(dirs);

@@ -12,12 +12,11 @@ final class Wf9ProcessedDocument {
     private Wf9ProcessedDocument() {
     }
 
-    /**
-     * @param raw           audio/process 응답 {function, input{contact_records, speech_results}}
-     * @param analyzeMaxSec 앞에서부터 실을 길이(초) — 0 이하면 다 싣는다
-     * @return 모양이 다르면 null(호출자는 텍스트 전용 문서로 간다)
-     */
-    static Wf9TextDocument.Built of(JsonNode raw, int analyzeMaxSec) {
+    /** @return 모양이 다르면 null(호출자는 텍스트 전용 문서로 간다) */
+    static Wf9TextDocument.Built of(
+            JsonNode raw,      // audio/process 응답 {function, input{contact_records, speech_results}}
+            int analyzeMaxSec  // 앞에서부터 실을 길이(초) — 0 이하면 다 싣는다
+    ) {
         if (raw == null || !raw.isObject() || !raw.path("input").path("speech_results").isArray()) {
             return null;
         }
@@ -38,12 +37,7 @@ final class Wf9ProcessedDocument {
         return new Wf9TextDocument.Built(doc, segments, cut ? (double) analyzeMaxSec : null);
     }
 
-    /**
-     * 커넥터가 가린 문서에 코드 칸만 원래 값으로 되돌린다 — speech-results 는 글 칸을 다 가려 화자 · 상태 · 사건 코드까지 바뀐다(12-03 개발계).
-     * WF9 규격의 정해진 값(또는 구간 ID 꼴)일 때만 되돌리므로 개인정보는 돌아오지 않는다 · 배열 길이가 다르면 그 배열은 두고 간다.
-     *
-     * @return 되돌린 칸 수
-     */
+    /** 커넥터가 가린 문서에 코드 칸(화자 · 상태 · 사건)만 원래 값으로 되돌린다 — WF9 규격 값(또는 구간 ID 꼴)일 때만 되돌려 개인정보는 돌아오지 않는다(12-03 개발계). */
     static int restoreCodes(JsonNode original, JsonNode masked) {
         JsonNode os = original == null ? null : original.path("input").path("speech_results");
         JsonNode ms = masked == null ? null : masked.path("input").path("speech_results");

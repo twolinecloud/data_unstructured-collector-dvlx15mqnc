@@ -16,9 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
 
-/**
- * 비식별 실패 배치 만들기 — 어드민 배치 상세 '실패 상태만 보기'를 비정형 비식별화 단계에서 확인하는 용도. dev · local 전용.
- */
+/** 비식별 실패 배치 만들기 — 어드민 배치 상세 '실패 상태만 보기'를 비정형 비식별화 단계에서 확인하는 용도. dev · local 전용. */
 @Log4j2
 @Tag(name = "9-4. 비식별 실패 배치 (dev·local)", description = "어드민 배치 상세 비식별화 '실패 상태만 보기' 확인용 — 비식별 표식(DF) 더미 · 실제 배치")
 @RestController

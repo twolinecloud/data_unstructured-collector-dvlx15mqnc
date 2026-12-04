@@ -8,11 +8,7 @@ public interface AudioDecryptor {
     /** 이 구현이 해당 파일을 처리할 수 있는가. */
     boolean supports(VoiceFile file);
 
-    /**
-     * 복호화한다.
-     *
-     * @return 복호화 산출물을 가리키는 새 {@link VoiceFile}
-     */
+    /** 복호화한다. */
     VoiceFile decrypt(VoiceFile file);
 
     String name();

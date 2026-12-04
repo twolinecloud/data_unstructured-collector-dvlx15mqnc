@@ -28,9 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/**
- * 수용자 이미지 수집 API — 보라미 최신 사진을 받아(복호화는 기본 생략 · 사진 평문 정책) 저장하고 Admin DB 에 매핑한다.
- */
+/** 수용자 이미지 수집 API — 보라미 최신 사진을 받아(복호화는 기본 생략 · 사진 평문 정책) 저장하고 Admin DB 에 매핑한다. */
 @Tag(name = "2. 수용자 이미지 수집",
         description = "보라미 TB_IRIM_BSIF_DS(사진) → TB_SMSM_CMFI_BS(DOC_ID) → 파일 확보(사진 동기화 폴더 {DOC_ID}.* 대조) → "
                 + "이미지 확인(복호화 기본 생략 · image.decrypt=SKIP) → Target 저장 → Admin DB TB_SRC_INMATE_PHOTO 매핑")

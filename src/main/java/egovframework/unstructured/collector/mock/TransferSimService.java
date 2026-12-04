@@ -468,12 +468,10 @@ public class TransferSimService {
     //  수신 헤더 시나리오 — 동기(빠르다)
     // ══════════════════════════════════════════════════════════════════════
 
-    /**
-     * 헤더 시나리오.
-     *
-     * @param n 1 강제 중단 · 재전송 / 2 청크 유실 타임아웃 / 3 중복 청크 멱등 / 4 헤더 누락 · 레코드 수 불일치
-     */
-    public Map<String, Object> headerScenario(int n) {
+    /** 헤더 시나리오. */
+    public Map<String, Object> headerScenario(
+            int n  // 1 강제 중단 · 재전송 / 2 청크 유실 타임아웃 / 3 중복 청크 멱등 / 4 헤더 누락 · 레코드 수 불일치
+    ) {
         if (running.get()) {
             throw new IllegalStateException("부하 시험이 진행 중입니다 — 끝난 뒤에 실행하세요");
         }

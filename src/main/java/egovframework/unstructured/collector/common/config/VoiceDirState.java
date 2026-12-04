@@ -104,10 +104,7 @@ public class VoiceDirState {
         }
     }
 
-    /**
-     * 옛 폴더 하나를 새 자리로 옮긴다 — 빈 폴더는 지우기만, 새 자리가 없으면 이름 바꾸기(같은 볼륨),
-     * 있으면 파일 단위로 옮기고 같은 이름은 새 자리 것을 둔다. 실패해도 기동은 이어 가고 다음 기동 때 다시 한다.
-     */
+    /** 옛 폴더 하나를 새 자리로 옮긴다(빈 폴더는 지우기 · 새 자리가 없으면 이름 바꾸기 · 있으면 파일 단위로, 같은 이름은 새 자리 것) — 실패해도 기동은 이어 가고 다음 기동 때 다시 한다. */
     static void moveLegacy(Path from, Path to) {
         if (!Files.isDirectory(from, LinkOption.NOFOLLOW_LINKS) || from.toAbsolutePath().normalize().equals(to.toAbsolutePath().normalize())) {
             return;

@@ -25,13 +25,7 @@ final class Wf9Signals {
 
     record Parsed(List<JsonNode> findings, List<JsonNode> reviews) {}
 
-    /**
-     * 행으로 바꾼 결과.
-     *
-     * @param skipped       내용이 비어 뺀 항목 수
-     * @param offSpec       규격 밖 항목 수 — 약속한 '내용' 필드(목록 첫 이름)에 글이 없는 항목(글 · 배열 항목 포함)
-     * @param offSpecFields 규격 밖 항목들이 쓴 필드 이름(처음 본 순서 · 최대 10개). 객체가 아니면 {@code (글)} · {@code (배열)} 따위
-     */
+    /** 행으로 바꾼 결과. */
     record Rows(
             List<LogCollectorClient.ContactRiskSignalReq> signals,
             int skipped,                                            // 내용이 비어 뺀 항목 수

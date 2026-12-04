@@ -718,9 +718,7 @@ public class DummyDataService {
         return deleteDashboard(null);
     }
 
-    /**
-     * 보존 기간 정리 — 대상일이 {@code before} 보다 앞선 대시보드 더미만 지운다(행은 {@code CRT_DT < before}, 파일은 이름의 날짜).
-     */
+    /** 보존 기간 정리 — 대상일이 {@code before} 보다 앞선 대시보드 더미만 지운다(행은 {@code CRT_DT < before}, 파일은 이름의 날짜). */
     public Map<String, Object> purgeDashboardBefore(LocalDate before) {
         return deleteDashboard(before);
     }

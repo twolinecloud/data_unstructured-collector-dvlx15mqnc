@@ -32,11 +32,10 @@ final class Wf9InputGuard {
     private Wf9InputGuard() {
     }
 
-    /**
-     * @param doc 가린 문서 — 빠진 값은 이 객체에 채운다
-     * @throws Wf9Failure INPUT · 다시 하지 않음
-     */
-    static Report check(JsonNode doc) {
+    /** @throws Wf9Failure INPUT · 다시 하지 않음 */
+    static Report check(
+            JsonNode doc  // 가린 문서 — 빠진 값은 이 객체에 채운다
+    ) {
         if (doc == null || !doc.isObject()) {
             throw violation("문서", "객체가 아니다");
         }

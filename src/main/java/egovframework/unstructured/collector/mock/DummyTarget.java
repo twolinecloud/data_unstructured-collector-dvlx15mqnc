@@ -28,9 +28,7 @@ public enum DummyTarget {
         return usr;
     }
 
-    /**
-     * 더미 원본 파일명 접두. SIMULATOR 는 기존 시뮬레이션과 같은 {@code mock_} 이라 기존 정리가 같이 지운다.
-     */
+    /** 더미 원본 파일명 접두. SIMULATOR 는 기존 시뮬레이션과 같은 {@code mock_} 이라 기존 정리가 같이 지운다. */
     public String filePrefix() {
         return filePrefix;
     }

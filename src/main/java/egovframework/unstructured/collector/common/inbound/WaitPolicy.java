@@ -5,9 +5,7 @@ import egovframework.unstructured.collector.common.config.VoiceProperties;
 import java.time.Clock;
 import java.time.Duration;
 
-/**
- * 동기화 폴더 대조를 얼마나 기다릴지 — 배치 종류로 정한다(계획서 2.3.2 '재처리' · 3.2-9 주기배치).
- */
+/** 동기화 폴더 대조를 얼마나 기다릴지 — 배치 종류로 정한다(계획서 2.3.2 '재처리' · 3.2-9 주기배치). */
 public enum WaitPolicy {
 
     /** 일배치 · 바로 실행 — 예산({@code reconcile.budget-min}) 안에서 간격({@code reconcile.interval-sec})마다 다시 본다. */
@@ -17,11 +15,10 @@ public enum WaitPolicy {
     /** 긴급 재처리(같은 실행 ID 로 다시 연 배치) — {@code reconcile.reopen-rounds} 회까지(기본 1 = 한 번 보고 끝). */
     REOPEN;
 
-    /**
-     * @param windowLabel 배치 창 표기 — DAILY · PERIODIC · MANUAL
-     * @param reopened    다시 연 배치(긴급 재처리)인가
-     */
-    public static WaitPolicy of(String windowLabel, boolean reopened) {
+    public static WaitPolicy of(
+            String windowLabel,  // 배치 창 표기 — DAILY · PERIODIC · MANUAL
+            boolean reopened     // 다시 연 배치(긴급 재처리)인가
+    ) {
         if (reopened) {
             return REOPEN;
         }

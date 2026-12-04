@@ -17,9 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
 
-/**
- * 개발계 클라우드 전송 시뮬레이션 — 관리 화면 '클라우드 전송 제어' 의 다섯 상태를 상태별 개수만큼 만든다. dev · local 전용.
- */
+/** 개발계 클라우드 전송 시뮬레이션 — 관리 화면 '클라우드 전송 제어' 의 다섯 상태를 상태별 개수만큼 만든다. dev · local 전용. */
 @Log4j2
 @Tag(name = "9-2. 클라우드 전송 시뮬레이션 (dev·local)",
         description = "클라우드 전송 제어 대기 목록의 대기 · 실패 · 부분 성공 · 전송중 · 취소 배치를 상태별 개수만큼 — 연속 전송(체인) 확인용")

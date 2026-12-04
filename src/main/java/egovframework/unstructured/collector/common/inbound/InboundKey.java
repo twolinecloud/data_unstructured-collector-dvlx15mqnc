@@ -58,11 +58,7 @@ public record InboundKey(
 
     private static final DateTimeFormatter YMD = DateTimeFormatter.ofPattern("yyyyMMdd");
 
-    /**
-     * SAVE_NAME 규칙의 이름(확장자 빼고) — {@code {앞머리}_{값1}_{값2}…}. 1203 수집쿼리의 SAVE_FILE_NM 과 같은 식이다
-     * (접견 = 교정번호 · 생성일 · 녹취키 · 공통파일 ID · 사진 = 교정번호 · 생성일 · 순번 · 공통파일 ID):
-     * 각 값에서 영문 · 숫자 · '-' 밖의 문자는 '-' 로 바꾼다. 값이 하나라도 비면 null(찾을 수 없는 건).
-     */
+    /** SAVE_NAME 규칙의 이름(확장자 빼고) — {@code {앞머리}_{값1}_{값2}…} · 1203 수집쿼리 SAVE_FILE_NM 과 같은 식(영문 · 숫자 · '-' 밖은 '-') · 값이 하나라도 비면 null. */
     public static String saveStem(String prefix, String... parts) {
         StringBuilder sb = new StringBuilder(prefix);
         for (String p : parts) {

@@ -10,9 +10,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.LongAdder;
 
-/**
- * 이미지 배치 한 번의 단계별 시간 — 여러 워커가 동시에 더한다({@link LongAdder}). 배치마다 새로 만든다.
- */
+/** 이미지 배치 한 번의 단계별 시간 — 여러 워커가 동시에 더한다({@link LongAdder}). 배치마다 새로 만든다. */
 public final class ImageMetrics {
 
     private final Map<ImageStage, LongAdder> nanos = new EnumMap<>(ImageStage.class);

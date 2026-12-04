@@ -223,9 +223,7 @@ public final class PcmWav {
         return best - best % align;
     }
 
-    /**
-     * 조각 하나를 독립된 WAV 로 쓴다 — 머리 44바이트 + 원본 data 의 그 구간 그대로.
-     */
+    /** 조각 하나를 독립된 WAV 로 쓴다 — 머리 44바이트 + 원본 data 의 그 구간 그대로. */
     public static void write(Path file, Info info, Piece p, Path out) throws IOException {
         long len = p.to() - p.from();
         try (FileChannel in = FileChannel.open(file, StandardOpenOption.READ);

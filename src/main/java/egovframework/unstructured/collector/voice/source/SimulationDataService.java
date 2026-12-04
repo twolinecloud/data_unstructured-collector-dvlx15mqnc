@@ -164,9 +164,7 @@ public class SimulationDataService {
         out.put("target", db.target().name());
         out.put("dirsEnsured", dirs.ensureDirs());
         // ── DB — 한 트랜잭션. 커넥션은 여기서만 잡는다 ─────────────────────────────
-        //   더미 오디오 생성·암호화·디스크 쓰기는 트랜잭션 안에서 하지 않는다 — 300건이면 수 초 동안 커넥션을
-        //   붙잡는다. 쓸 파일은 목록으로 모았다가 커밋(커넥션 반납) 뒤에 쓴다. 파일 쓰기는 실패해도 예외 없이
-        //   사유만 남기므로(writeDummy) 행과 파일의 원자성은 예전과 같다.
+        //   더미 오디오 생성 · 암호화 · 디스크 쓰기는 트랜잭션 밖에서 한다 — 300건이면 수 초 동안 커넥션을 붙잡으므로 쓸 파일을 모았다가 커밋(커넥션 반납) 뒤에 쓴다(쓰기 실패는 사유만 남겨 행 · 파일 원자성은 같다).
         int inmates = Math.max(meetCount, phoneCount);
         Path meetDir = dirs.simOriginalDir(VoiceKind.MEET);
         Path phoneDir = dirs.simOriginalDir(VoiceKind.PHONE);

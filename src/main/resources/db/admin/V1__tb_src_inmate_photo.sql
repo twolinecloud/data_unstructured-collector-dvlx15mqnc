@@ -32,8 +32,8 @@ COMMENT ON TABLE  kcais.tb_src_inmate_photo                    IS '수용자 사
 COMMENT ON COLUMN kcais.tb_src_inmate_photo.corr_no            IS '교정번호 (PK)';
 COMMENT ON COLUMN kcais.tb_src_inmate_photo.image_sn           IS '보라미 이미지순번 — 수용자별 최대값(최신)';
 COMMENT ON COLUMN kcais.tb_src_inmate_photo.image_cmmn_file_id IS '보라미 이미지공통파일ID (TB_SMSM_CMFI_BS.CMMN_FILE_ID)';
-COMMENT ON COLUMN kcais.tb_src_inmate_photo.doc_id             IS '문서ID (TB_SMSM_CMFI_BS.DOC_ID = ASYSCONTENTELEMENT.ELEMENTID)';
-COMMENT ON COLUMN kcais.tb_src_inmate_photo.filekey            IS 'XVARM 파일키 (ASYSCONTENTELEMENT.FILEKEY)';
+COMMENT ON COLUMN kcais.tb_src_inmate_photo.doc_id             IS '문서ID (TB_SMSM_CMFI_BS.DOC_ID — 동기화 폴더 파일 이름 키)';
+COMMENT ON COLUMN kcais.tb_src_inmate_photo.filekey            IS '원천 파일 상대 경로 (보라미 사진 동기화 폴더 기준 · 열 이름은 옛 XVARM 파일키 자리)';
 COMMENT ON COLUMN kcais.tb_src_inmate_photo.photo_path         IS '복호화한 사진의 저장 경로';
 COMMENT ON COLUMN kcais.tb_src_inmate_photo.file_size          IS '저장 파일 크기(byte)';
 COMMENT ON COLUMN kcais.tb_src_inmate_photo.file_ext           IS '이미지 형식(매직 넘버 판별) — jpg/png/gif/bmp/tif';

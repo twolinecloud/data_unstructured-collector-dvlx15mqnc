@@ -123,7 +123,7 @@ public final class InboundIndex {
         }
     }
 
-    /** 빈 인덱스 — 폴더가 비어 있을 때(시험 · 브로커 방식). */
+    /** 빈 인덱스 — 폴더가 비어 있을 때 · 시험. */
     public static InboundIndex empty(InboundKind kind, Path root, Instant readAt) {
         return new InboundIndex(kind, root, List.of(root), List.of(), List.of(), false, readAt);
     }

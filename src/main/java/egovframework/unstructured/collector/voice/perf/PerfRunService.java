@@ -8,7 +8,6 @@ import egovframework.unstructured.collector.voice.batch.VerificationService;
 import egovframework.unstructured.collector.voice.batch.VoiceBatchResult;
 import egovframework.unstructured.collector.voice.batch.VoiceCollectService;
 import egovframework.unstructured.collector.voice.batch.Workers;
-import egovframework.unstructured.collector.common.broker.XvarmBrokerClient;
 import egovframework.unstructured.collector.common.config.DeployEnvPreset;
 import egovframework.unstructured.collector.common.config.MockDatasetState;
 import egovframework.unstructured.collector.common.config.SourcePoolPeak;
@@ -110,8 +109,7 @@ public class PerfRunService {
     private final DeployEnvPreset deployEnv;
     private final DbKindDetector dbKind;
     private final BoramiSourceClient source;
-    private final XvarmBrokerClient broker;
-    /** 파일 확보 방식 — 확보 지표의 이름 · 뜻이 갈린다(브로커 = 추출 · 도착 대기 · 동기화 = 대조 끝난 폴더에서 집기) */
+    /** 파일 확보 방식 — 확보 지표는 '대조 끝난 동기화 폴더에서 집기' 다 */
     private final egovframework.unstructured.collector.common.inbound.SourceFileAcquirer acquirer;
     private final PhoneFileProvider phoneFileProvider;
     private final DecryptService decryptService;
@@ -327,7 +325,7 @@ public class PerfRunService {
             m.put("bestStep", run.bestStep);
             m.put("stopReason", run.stopReason);
             if (run.phase == Phase.RUNNING && meter.isActive()) {
-                // 지금 단계의 XVARM 확보 대기 — 한도에 얼마나 다가갔는지 화면이 본다
+                // 지금 단계의 파일 확보 시간 — 한도에 얼마나 다가갔는지 화면이 본다
                 m.put("liveAcquireMs", Math.round(Math.max(meter.oldestInFlightMs(PerfStage.ACQUIRE),
                         meter.maxMs(PerfStage.ACQUIRE))));
                 m.put("liveSttErrors", meter.errors(PerfStage.STT));
@@ -517,17 +515,12 @@ public class PerfRunService {
         return stages.stream().filter(x -> s.name().equals(x.get("key"))).findFirst().map(x -> x.get("avgMs")).orElse(0d);
     }
 
-    /** 확보 단계(ACQUIRE) 지표의 이름 — 같은 지표라도 뜻이 방식마다 다르다(XVARM 제거 2-6). */
-    private String acquireLabel() {
-        return acquirer.reconcilesBatch() ? "동기화 폴더 확보" : "XVARM 확보 대기";
-    }
-
     /** 조기 종료 조건 — 단계 도중에 반 초마다, 끝난 뒤에 한 번 더 본다. */
     private String breach(RampRequest req) {
         if (req.acquireLimitSec() > 0) {
             double worst = Math.max(meter.oldestInFlightMs(PerfStage.ACQUIRE), meter.maxMs(PerfStage.ACQUIRE));
             if (worst > req.acquireLimitSec() * 1000d) {
-                return "%s %.1f초 — 한도 %d초 초과".formatted(acquireLabel(), worst / 1000d, req.acquireLimitSec());
+                return "동기화 폴더 확보 %.1f초 — 한도 %d초 초과".formatted(worst / 1000d, req.acquireLimitSec());
             }
         }
         long errs = meter.errors(PerfStage.STT);
@@ -912,7 +905,7 @@ public class PerfRunService {
     private Map<String, Object> modes() {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("source", source.mode());
-        m.put("broker", broker.mode());
+        m.put("acquire", acquirer.mode());
         m.put("phone", phoneFileProvider.mode());
         m.put("decrypt", decryptService.mode());
         m.put("stt", sttClient.mode());

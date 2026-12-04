@@ -1,8 +1,8 @@
 package egovframework.unstructured.collector.voice.batch;
 
-/** 배치 워커 구성 — XVARM 확보 워커와 STT 처리 워커를 따로 센다. */
+/** 배치 워커 구성 — 파일 확보 워커와 STT 처리 워커를 따로 센다. */
 public record Workers(
-        int acquire,  // XVARM 확보 워커 수 — 접견은 브로커 추출, 전화는 파일 연계 수신까지
+        int acquire,  // 파일 확보 워커 수 — 접견은 동기화 폴더에서 집기, 전화는 파일 연계 수신까지
         int stt       // STT 처리 워커 수 — 복호화 · STT · 에이전트 커넥터 전송
 ) {
 

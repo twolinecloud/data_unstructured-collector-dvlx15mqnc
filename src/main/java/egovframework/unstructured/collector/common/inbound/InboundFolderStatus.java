@@ -14,7 +14,7 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** 동기화 폴더 상태 한 장(XVARM 제거 2-6 · 계획서 2.3.5 '상태 API 의 broker 칸은 inbound 로') — 상태 API · 헬스 배지가 쓴다. */
+/** 동기화 폴더 상태 한 장(계획서 2.3.5) — 상태 API · 헬스 배지가 쓴다. */
 public final class InboundFolderStatus {
 
     private InboundFolderStatus() {

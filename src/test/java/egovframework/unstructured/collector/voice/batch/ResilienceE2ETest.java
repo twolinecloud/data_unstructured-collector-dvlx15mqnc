@@ -50,12 +50,11 @@ class ResilienceE2ETest {
     static void dirs(DynamicPropertyRegistry registry) {
         // local 프로파일 기본(DIRECT_JDBC + REST)과 무관하게 전 구간 Mock 으로 고정한다.
         registry.add("voice.source.mode", () -> "MOCK");
-        registry.add("voice.broker.mode", () -> "MOCK");
         registry.add("voice.dirs.base-dir", () -> tmp.toString());
         registry.add("voice.dirs.receive-meet", () -> tmp.resolve("raw/meet").toString());
         registry.add("voice.dirs.receive-phone", () -> tmp.resolve("raw/phone").toString());
         registry.add("voice.dirs.work", () -> tmp.resolve("work").toString());
-        registry.add("voice.dirs.xvarm-original", () -> tmp.resolve("xvarm_original").toString());
+        registry.add("voice.dirs.sim-original", () -> tmp.resolve("sim_original").toString());
         registry.add("voice.sync.wait-timeout-sec", () -> "15");
         registry.add("voice.sync.stable-check-ms", () -> "30");
         registry.add("log-collector.enabled", () -> "false");
@@ -117,8 +116,8 @@ class ResilienceE2ETest {
 
     @BeforeEach
     void reset() {
+        idempotency.clearAll();   // 시딩보다 먼저 — 시딩 직후 보라미 동기화 흉내는 처리 표식이 남은 접견을 넣지 않는다
         sim.seed();              // H2 를 시연 기본 10건으로 되돌린다(앞 테스트가 대용량으로 늘렸을 수 있다)
-        idempotency.clearAll();
         faultInjector.configure(false, 10, 10, 2_000L);
         faultInjector.resetCounters();
     }

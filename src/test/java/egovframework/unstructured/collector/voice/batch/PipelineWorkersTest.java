@@ -32,7 +32,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 
 /**
- * 워커 이원화 — <b>XVARM 확보 워커</b>와 <b>STT 처리 워커</b>를 나눠 돌리는 생산자-소비자.
+ * 워커 이원화 — <b>파일 확보 워커</b>와 <b>STT 처리 워커</b>를 나눠 돌리는 생산자-소비자.
  *
  * <ul>
  *   <li>확보 워커 1 이면 확보(수신 폴더 도착 대기)는 한 번에 한 건만 간다 — STT 워커가 4여도</li>
@@ -50,13 +50,12 @@ class PipelineWorkersTest {
     @DynamicPropertySource
     static void dirs(DynamicPropertyRegistry registry) {
         registry.add("voice.source.mode", () -> "MOCK");
-        registry.add("voice.broker.mode", () -> "MOCK");
         registry.add("log-collector.enabled", () -> "false");
         registry.add("voice.dirs.base-dir", () -> tmp.toString());
         registry.add("voice.dirs.receive-meet", () -> tmp.resolve("raw/meet").toString());
         registry.add("voice.dirs.receive-phone", () -> tmp.resolve("raw/phone").toString());
         registry.add("voice.dirs.work", () -> tmp.resolve("work").toString());
-        registry.add("voice.dirs.xvarm-original", () -> tmp.resolve("xvarm_original").toString());
+        registry.add("voice.dirs.sim-original", () -> tmp.resolve("sim_original").toString());
         registry.add("voice.sync.wait-timeout-sec", () -> "15");
         registry.add("voice.sync.stable-check-ms", () -> "30");
     }
@@ -138,7 +137,7 @@ class PipelineWorkersTest {
         VoiceBatchResult r = collect.run(yesterday(), null, "TEST", true, ResumeMode.FULL, null, new Workers(1, 4));
 
         assertThat(r.successCnt()).isEqualTo(10);
-        assertThat(maxAcquiring.get()).as("XVARM 확보 워커 1 — 확보가 겹치지 않는다").isEqualTo(1);
+        assertThat(maxAcquiring.get()).as("파일 확보 워커 1 — 확보가 겹치지 않는다").isEqualTo(1);
         assertThat(maxTranscribing.get()).as("STT 워커 4 — STT 는 겹쳐 돈다").isGreaterThanOrEqualTo(2);
         assertThat(r.outcomes()).extracting(o -> o.target().idempotencyKey())
                 .as("한 건도 빠지거나 겹치지 않는다").hasSize(10).doesNotHaveDuplicates();

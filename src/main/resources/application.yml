@@ -1,8 +1,8 @@
 spring:
   # ── 프로파일을 안 주면 local 이다 ──────────────────────────────────────
   #   IntelliJ 나 java -jar 로 프로파일 없이 띄우면 이 파일의 기본값(8080 · 전 구간 MOCK ·
-  #   대기 300초 · 브로커 주소 K8s 서비스명)으로 떠서, 화면에서 손으로 바꿔 가며 시험하다
-  #   브로커 출력 경로가 어긋나면 5분씩 기다린다. 실제로 반복해서 당했다(인수인계 5.1·5.4).
+  #   대기 300초 · 외부 주소 K8s 서비스명)으로 떠서, 화면에서 손으로 바꿔 가며 시험하다
+  #   수신 폴더가 어긋나면 5분씩 기다린다. 실제로 반복해서 당했다(인수인계 5.1·5.4).
   #   로컬 기동은 항상 local(8085 · DIRECT_JDBC/REST · 짧은 타임아웃)로 떨어지게 한다.
   #   K8s 는 Dockerfile 이 -Dspring.profiles.active=${SPRING_PROFILE} 를 박아 넣으므로
   #   영향이 없다 — default 는 active 가 하나도 없을 때만 쓰인다.
@@ -81,13 +81,12 @@ voice:
     interface-id: ${VOICE_ESB_IF_ID:}        # 표준 A 명명규칙 IF_송신(3)_수신(3)_일련(3) — 미확정(Q2)
 
     # 보라미 테이블이 놓인 스키마. 비우면 수식 없이(H2 Mock), 채우면 '스키마.테이블' 로 조립한다.
-    #   실제 borami-db 확인값(2026-09-12): imsc=im · rerd=re · smsm=sm(테이블 없음) · xvarm=(없음)
+    #   실제 borami-db 확인값(2026-09-12): imsc=im · rerd=re · smsm=sm(테이블 없음)
     #   회의 축어록 [00:17:26] "TVG의 RE면 RE점, IM이면 IM점" 이 이 구조다.
     schema:
       imsc: ${VOICE_SCHEMA_IMSC:}            # 특이수용자상세 + 사용자통화내역
       rerd: ${VOICE_SCHEMA_RERD:}            # 녹취파일내역
       smsm: ${VOICE_SCHEMA_SMSM:}            # 공통파일기본 (REAL 모드에서만 쓴다)
-      xvarm: ${VOICE_SCHEMA_XVARM:}          # XVARM 콘텐츠 메타 (REAL 모드에서만 쓴다)
       irim: ${VOICE_SCHEMA_IRIM:}            # 수용자 이미지 내역 TB_IRIM_BSIF_DS (실제 ir)
 
     # ── 조회 대상 DB 두 개 — 드롭다운이 곧 어느 DB 에 붙는지 ─────────────────
@@ -116,19 +115,14 @@ voice:
       leak-detection-threshold-ms: ${BORAMI_DB_LEAK_DETECTION_MS:30000}
       idle-timeout-ms: ${BORAMI_DB_IDLE_TIMEOUT_MS:60000}
 
-    # ── XVARM 연동 (개발계 DB 모드 전용) ─────────────────────────────────────
-    #   MOCK_DEV(기본): 개발계 borami-db 에 없는 공통파일기본·XVARM 테이블을 우리가 xvarm-mock 스키마에
-    #                   만들고(sql/xvarm_mock_tables_postgres.sql) 시뮬레이션 데이터를 시딩해 4단 조인이 돌게 한다
-    #   REAL          : 위 schema.smsm / schema.xvarm 의 실 테이블을 직접 조인한다
+    # ── 공통파일기본 TB_SMSM_CMFI_BS (개발계 DB 모드 전용) ───────────────────────
+    #   MOCK_DEV(기본): 개발계 borami-db 에 없는 공통파일기본을 우리가 common-file-mock 스키마에
+    #                   만들고(sql/common_file_mock_table_postgres.sql) 시뮬레이션 데이터를 시딩해 접견 3단 조인이 돌게 한다
+    #   REAL          : 위 schema.smsm 의 실 테이블을 직접 조인한다
     #   H2(로컬)는 어느 쪽이든 평평한 테이블을 쓴다. 시뮬레이터 라디오로 재시작 없이 바꿀 수 있다.
-    xvarm-mode: ${VOICE_XVARM_MODE:MOCK_DEV}   # MOCK_DEV | REAL
-    xvarm-mock:
-      schema-smsm: ${VOICE_XVARM_MOCK_SCHEMA_SMSM:sm}
-      schema-xvarm: ${VOICE_XVARM_MOCK_SCHEMA_XVARM:xvarm}
-    # 접견 · 사진 조회에 XVARM(ASYSCONTENTELEMENT)을 조인해 FILEKEY 를 붙이나 (XVARM 제거 — 2026-11-28 2-8 에서 기본을 NONE 으로 바꿈)
-    #   NONE(기본): 조인하지 않는다(XVARM 표를 읽지 않음 · FILEKEY 비움) — 동기화 방식(voice.acquire.mode=SYNCED)은 FILEKEY 가 필요 없다
-    #   TRACE     : 조인한다 — 브로커 방식으로 되돌릴 때(BROKER)는 FILEKEY 로 원본을 찾으므로 반드시 TRACE. BROKER + NONE 은 기동을 막는다
-    xvarm-join: ${VOICE_XVARM_JOIN:NONE}       # NONE | TRACE(브로커 되돌리기)
+    common-file-mode: ${VOICE_COMMON_FILE_MODE:MOCK_DEV}   # MOCK_DEV | REAL
+    common-file-mock:
+      schema: ${VOICE_COMMON_FILE_MOCK_SCHEMA:sm}
 
     # 플래그 컬럼의 값 도메인. 스펙 문서에 값 정의가 없어 설정으로 뺀다.
     #   ⚠ 실DB 에서 TELP_PTCR_PRSR_YN 은 'Y' 가 아니라 '0' 이었다(2026-09-12).
@@ -139,22 +133,8 @@ voice:
       not-deleted: ${VOICE_FLAG_NOT_DELETED:N}      # DEL_YN 계열의 '삭제 안 됨'
       encrypted: ${VOICE_FLAG_ENCRYPTED:Y}          # CMMN_FILE_ENC_YN 의 '암호화됨'
 
-  broker:
-    mode: ${VOICE_BROKER_MODE:MOCK}          # MOCK | REST
-    # 비우면 환경 프리셋(DeployEnvPreset) — 로컬 http://localhost:8082 · K8s http://borami-xvarm-broker-1joiuorqhl:8080
-    base-url: ${VOICE_BROKER_BASE_URL:}
-    # 시뮬레이터의 원클릭 주소 프리셋. 환경마다 브로커가 사는 곳이 달라
-    # 매번 손으로 치지 않게 둔다. 주소가 바뀌면 여기만 고치면 화면에 그대로 반영된다.
-    presets:
-      - label: "개발계 K8s"
-        url: "http://borami-xvarm-broker-1joiuorqhl:8080"
-      - label: "로컬 PC"
-        url: "http://localhost:8082"
-    poll-interval-ms: 2000
-    poll-timeout-sec: 120
-
   # ── 전화 파일 연계 ──────────────────────────────────────────────────────
-  #   ⚠ 브로커(XVARM)와 <b>별개 스위치</b>다. 전화는 XVARM 을 타지 않는다 —
+  #   ⚠ 접견 · 사진(동기화 폴더)과 <b>별개 스위치</b>다 —
   #     보라미가 아닌 별도 서버에 파일이 있고 ESB 가 전화 전용 프로바이더를 구성해 준다.
   #   MOCK : 내부에서 더미 전화 음성을 수신 폴더에 만든다(외부 의존 없음)
   #   ESB  : 연계 프로바이더가 떨궈 주기를 기다린다. 로컬·개발계에는 ESB 가 없어 타임아웃 난다
@@ -165,15 +145,8 @@ voice:
     wait-timeout-sec: ${VOICE_WAIT_TIMEOUT_SEC:300}
     naming-policy: ${VOICE_NAMING_POLICY:ORIGINAL}   # ORIGINAL | ESB_DAT (Q7)
 
-  # ── 접견 · 사진 원천 파일 확보 방식 (XVARM 제거 · 회의 1126 D2·D3 — 2026-11-28 2-8 에서 기본을 SYNCED 로 바꿈) ──────────
-  #   SYNCED(기본): 보라미 배치가 동기화 폴더에 미리 넣어 준 파일을 배치 앞에서 한 번에 대조하고 읽기만 한다(브로커를 부르지 않는다)
-  #   BROKER      : 전환기 되돌리기(4단계에서 삭제) — 건마다 XVARM 브로커에 추출을 요청하고 수신 폴더를 기다린다(요청 전 잔재 삭제 포함).
-  #                 되돌릴 때는 VOICE_ACQUIRE_MODE=BROKER 와 VOICE_XVARM_JOIN=TRACE 를 함께 준다
-  #   BROKER + xvarm-join=NONE · SYNCED + naming=MANIFEST 는 기동을 막는다. 전화는 이 설정과 무관하다(ESB 전화 연계 그대로).
-  acquire:
-    mode: ${VOICE_ACQUIRE_MODE:SYNCED}         # SYNCED | BROKER(되돌리기)
-
-  # ── 동기화 폴더 규칙 — SYNCED 에서만 쓴다(2단계). BROKER 에서는 기동 로그에만 보인다 ──
+  # ── 동기화 폴더 규칙 — 접견 · 사진 원천 파일은 보라미 배치가 동기화 폴더에 미리 넣어 준 것을 배치 앞에서 한 번에 대조하고 읽기만 한다 ──
+  #   (XVARM 제거 · 회의 1126 D2·D3 — XVARM 브로커 · 되돌리기 설정은 2026-12-04 지웠다) · naming=MANIFEST 는 기동을 막는다 · 전화는 이 설정과 무관하다
   #   naming        : 파일 이름 규칙 — DOC_ID({DOC_ID}.{확장자} · 기본) | SAVE_NAME(ref/1203_수집쿼리_전달용.sql SAVE_FILE_NM — MEET_{교정번호}_{생성일}_{녹취키}_{공통파일ID} ·
   #                   PHOTO_{교정번호}_{생성일}_{순번}_{공통파일ID} · 생성일 = CRT_DT YYYYMMDD · 메타빌드가 이 이름으로 떨궈 주면 켠다) | ORIGINAL(원본 파일명) | MANIFEST(목록 파일) [보라미 확인 Q-a]
   #   date-subdir   : 날짜 폴더({YYYYMMDD}/) 아래에 넣어 주나 [Q-a] · lookback-days : 대조할 때 거슬러 볼 날짜 폴더 수
@@ -207,18 +180,18 @@ voice:
   #   base-dir(ROOT_DIR) 을 비우면 OS · 프로필로 정한다: Windows C:/k8s/unstructured_collector · prod /kcais/unstructured_collector · 그 밖 Linux /k8s/unstructured_collector
   #   개발계 · 운영 차트는 데이터 볼륨을 /kcais 에 붙이고 VOICE_BASE_DIR=/kcais/unstructured_collector 를 준다 — ROOT 가 /kcais 아래인데 볼륨이 없으면 기동을 멈춘다
   #   각 항목을 비우면 ROOT_DIR 로 파생되고, 채우면(환경변수) 그 값이 이긴다. 없는 폴더는 기동·생성·초기화 때 만든다.
-  #     xvarm-original  {ROOT}/sim/original_voice_files     시뮬레이션 원본(더미 파일 · 개발 · 로컬만 만든다 · 키 이름은 화면 API 호환)
-  #     receive-meet    {ROOT}/esb/meet                     ESB 원본 수신 (접견) — 로컬 브로커 BROKER_OUTPUT_DIR 과 같아야 한다
+  #     sim-original    {ROOT}/sim/original_voice_files     시뮬레이션 원본(더미 파일 · 개발 · 로컬만 만든다)
+  #     receive-meet    {ROOT}/esb/meet                     보라미 동기화 접견 (ESB 수신)
   #     receive-phone   {ROOT}/esb/phone                    ESB 원본 수신 (전화)
   #     work            {ROOT}/decoding                     복호화(라이브러리) — 평문 음성 · 멱등 표식 .processed · 사진 미도착 장부 inbound
-  #     receive-photo   {ROOT}/esb/photo                    보라미 동기화 사진 (SYNCED 에서만 · 2단계). BROKER 는 사진도 receive-meet 로 받는다
-  #     sorted-meet     {ROOT}/meet                         ESB 후처리 정리 (접견) — 도착 확인된 파일을 (YYYYMMDD/) 아래로 옮겨 둔다(SYNCED · inbound.sort)
+  #     receive-photo   {ROOT}/esb/photo                    보라미 동기화 사진
+  #     sorted-meet     {ROOT}/meet                         ESB 후처리 정리 (접견) — 도착 확인된 파일을 (YYYYMMDD/) 아래로 옮겨 둔다(inbound.sort)
   #     sorted-photo    {ROOT}/photo                        ESB 후처리 정리 (사진)
   #   옛 배치 {ROOT}/xvram/{decoding · wf9-spool · original_voice_files} 는 기동 때 새 자리로 옮긴다(2026-12-02 · 설정으로 준 경로는 그대로).
   #   최종 결과 폴더(xenon)는 없다 — STT 결과는 에이전트 커넥터(bypass → 제논)로 보내고 PV 에 남기지 않는다(2026-10-01).
   dirs:
     base-dir: ${VOICE_BASE_DIR:}
-    xvarm-original: ${VOICE_XVARM_ORIGINAL_DIR:}
+    sim-original: ${VOICE_SIM_ORIGINAL_DIR:}
     receive-meet: ${VOICE_MEET_DIR:}
     receive-phone: ${VOICE_PHONE_DIR:}
     work: ${VOICE_WORK_DIR:}
@@ -230,9 +203,9 @@ voice:
   #   기동 시 자동 생성은 로컬(H2)만 켠다. 개발계는 시뮬레이터 [시뮬레이션 데이터 생성] 으로만 만든다.
   sim:
     seed-on-startup: ${VOICE_SIM_SEED_ON_STARTUP:false}
-    # 보라미 동기화 흉내(XVARM 제거 2-7 · dev · local 프로필에만 있다) — 동기화 방식(acquire.mode=SYNCED)에서 시뮬레이션 · 더미 데이터를
-    #   만들면 그 가상 행(SIM · DMY)의 접견 녹음 · 사진을 동기화 폴더에 {DOC_ID}.* 로 바로 넣는다(보라미 배치가 할 일 대신).
-    #   끄면(false) 시뮬레이터의 [보라미 동기화 흉내] 버튼(POST /api/v1/mock/inbound-sync)으로만 넣는다. 브로커 방식에서는 아무것도 하지 않는다
+    # 보라미 동기화 흉내(dev · local 프로필에만 있다) — 시뮬레이션 · 더미 데이터를 만들면
+    #   그 가상 행(SIM · DMY)의 접견 녹음 · 사진을 동기화 폴더에 {DOC_ID}.* 로 바로 넣는다(보라미 배치가 할 일 대신).
+    #   끄면(false) 시뮬레이터의 [보라미 동기화 흉내] 버튼(POST /api/v1/mock/inbound-sync)으로만 넣는다
     inbound-sync-auto: ${VOICE_SIM_INBOUND_SYNC_AUTO:true}
 
   decrypt:
@@ -260,7 +233,7 @@ voice:
     data-type-cd: UNSTRUCTURED               # 컬렉터 C01 4종 중 비정형(음성). VOICE 는 C01 에 없는 코드였다
     retain-source-file: ${VOICE_RETAIN_SOURCE:false}
     # 워커 — 확보(I/O)와 STT(연산)를 나눈다. 둘 다 1 이면 순차(운영 기본), 아니면 생산자-소비자.
-    #   acquire-workers: XVARM 확보 워커 — 브로커 추출 → 수신 폴더 도착(전화는 파일 연계). 원천 부하를 위해 1 권장
+    #   acquire-workers: 파일 확보 워커 — 동기화 폴더에서 읽기(전화는 파일 연계 수신). 원천 부하를 위해 1 권장
     #   concurrency    : STT 처리 워커 — 복호화 · STT · 에이전트 커넥터 전송. 성능 테스트 결과를 보고 정한다
     acquire-workers: ${VOICE_BATCH_ACQUIRE_WORKERS:1}
     concurrency: ${VOICE_BATCH_CONCURRENCY:1}
@@ -455,8 +428,8 @@ agent-connector:
 # ══════════════════════════════════════════════════════════════════════════
 #  수용자 이미지 수집 (image.*)
 #    보라미 TB_IRIM_BSIF_DS(사진, IMAGE_SE_CD='1' 중 수용자별 최신) → TB_SMSM_CMFI_BS(DOC_ID)
-#    → ASYSCONTENTELEMENT(FILEKEY) → 브로커 수신 → 복호화(접견과 같은 RVS 키) → 저장 → Admin DB 매핑
-#    원천 DB · 브로커 · 복호화 모드 · 수신 폴더는 음성(voice.*)과 같은 것을 쓴다.
+#    → 사진 동기화 폴더 대조 · 읽기 → 이미지 확인(복호화 정책 image.decrypt) → 저장 → Admin DB 매핑
+#    원천 DB · 복호화 키 · 동기화 폴더 규칙은 음성(voice.*)과 같은 것을 쓴다.
 # ══════════════════════════════════════════════════════════════════════════
 image:
   image-se-cd: ${IMAGE_SE_CD:1}

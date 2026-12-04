@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/** 배포 환경 자동 감지 — OS 와 active profile 로 ROOT_DIR · 브로커 URL · 로그 컬렉터 URL 기본값을 정한다. */
+/** 배포 환경 자동 감지 — OS 와 active profile 로 ROOT_DIR · 로그 컬렉터 URL 기본값을 정한다. */
 @Log4j2
 @Component
 public class DeployEnvPreset {
@@ -29,8 +29,6 @@ public class DeployEnvPreset {
     /** 운영(prod) 데이터 볼륨 마운트 위치 — 차트 deployment.volume.dataMountPath 와 같아야 한다. */
     public static final String PROD_MOUNT = "/kcais";
     public static final String ROOT_PROD = PROD_MOUNT + "/unstructured_collector";
-    public static final String BROKER_LOCAL = "http://localhost:8082";
-    public static final String BROKER_K8S = "http://borami-xvarm-broker-1joiuorqhl:8080";
     public static final String LOGC_LOCAL = "http://localhost:8090/logc";
     /** 차트(data_HelmChart/pipeline/log-collector-a2z96kgyrm)의 Service 명·포트 — 컨테이너 8080, context-path /logc. */
     public static final String LOGC_K8S = "http://log-collector-a2z96kgyrm:8080/logc";
@@ -40,10 +38,8 @@ public class DeployEnvPreset {
     private final List<String> profiles;
     private final Kind kind;
     private final String rootDir;
-    private final String brokerBaseUrl;
     private final String logCollectorBaseUrl;
     private final boolean rootDirPreset;
-    private final boolean brokerPreset;
     private final boolean logCollectorPreset;
 
     public DeployEnvPreset(Environment env, VoiceProperties props,
@@ -60,17 +56,13 @@ public class DeployEnvPreset {
             requireMounted(Path.of(PROD_MOUNT));
         }
 
-        String cfgBroker = norm(props.broker().baseUrl());
-        this.brokerPreset = !StringUtils.hasText(cfgBroker);
-        this.brokerBaseUrl = brokerPreset ? (kind == Kind.LOCAL ? BROKER_LOCAL : BROKER_K8S) : cfgBroker;
-
         String cfgLogc = norm(configuredLogc);
         this.logCollectorPreset = !StringUtils.hasText(cfgLogc);
         this.logCollectorBaseUrl = logCollectorPreset ? (kind == Kind.LOCAL ? LOGC_LOCAL : LOGC_K8S) : cfgLogc;
 
-        log.info("[Env] {} · os={} · profiles={} → ROOT_DIR={}{} · 브로커={}{} · 로그컬렉터={}{}",
+        log.info("[Env] {} · os={} · profiles={} → ROOT_DIR={}{} · 로그컬렉터={}{}",
                 kind, os, profiles, rootDir, rootDirPreset ? "(자동)" : "(설정)",
-                brokerBaseUrl, brokerPreset ? "(자동)" : "(설정)", logCollectorBaseUrl, logCollectorPreset ? "(자동)" : "(설정)");
+                logCollectorBaseUrl, logCollectorPreset ? "(자동)" : "(설정)");
     }
 
     public String os() { return os; }
@@ -105,7 +97,6 @@ public class DeployEnvPreset {
                     + mount + " 로 두거나 VOICE_BASE_DIR 로 저장 경로를 지정하십시오.");
         }
     }
-    public String brokerBaseUrl() { return brokerBaseUrl; }
     public String logCollectorBaseUrl() { return logCollectorBaseUrl; }
 
     /** 화면·API 용 요약. */
@@ -118,8 +109,6 @@ public class DeployEnvPreset {
         m.put("profiles", profiles);
         m.put("rootDir", rootDir);
         m.put("rootDirSource", rootDirPreset ? "자동(OS)" : "설정(voice.dirs.base-dir)");
-        m.put("brokerBaseUrl", brokerBaseUrl);
-        m.put("brokerBaseUrlSource", brokerPreset ? "자동(환경)" : "설정(voice.broker.base-url)");
         m.put("logCollectorBaseUrl", logCollectorBaseUrl);
         m.put("logCollectorBaseUrlSource", logCollectorPreset ? "자동(환경)" : "설정(log-collector.base-url)");
         return m;

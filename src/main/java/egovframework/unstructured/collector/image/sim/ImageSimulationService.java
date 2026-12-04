@@ -31,7 +31,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 
-/** 수용자 이미지 시뮬레이션 데이터 — 보라미 3테이블 행 + XVARM 원본 스토리지의 더미 사진(기본 평문). */
+/** 수용자 이미지 시뮬레이션 데이터 — 보라미 2테이블 행(사진 원장 · 공통파일기본) + SIM 원본 폴더의 더미 사진(기본 평문). */
 @Log4j2
 @Service
 @RequiredArgsConstructor
@@ -41,7 +41,7 @@ public class ImageSimulationService {
     private static final String FILE_PREFIX = "SIMIMGF";
     private static final String DOC_PREFIX = "SIMIMGD";
     private static final String USR = "simadm";
-    /** 한 번에 만드는 최대 수용자 수 — 부하 검증용(보라미 3테이블 × 3행 · 더미 파일 1개씩). */
+    /** 한 번에 만드는 최대 수용자 수 — 부하 검증용(보라미 2테이블 · 수용자마다 사진 3행 · 더미 파일 1개씩). */
     public static final int MAX = 5000;
 
     private final JdbcTemplate jdbc;
@@ -54,7 +54,7 @@ public class ImageSimulationService {
     private final InmatePhotoRepository photos;
     private final ImageFileStore store;
 
-    /** 생성 알림 — 동기화 폴더 방식이면 보라미가 넣어 줄 파일을 흉내 낸다({@code SimInboundSync} · XVARM 제거 2-7). 시험이 직접 만들면 없다. */
+    /** 생성 알림 — 보라미가 동기화 폴더에 넣어 줄 파일을 흉내 낸다({@code SimInboundSync}). 시험이 직접 만들면 없다. */
     private org.springframework.context.ApplicationEventPublisher events;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -69,9 +69,9 @@ public class ImageSimulationService {
         return PREFIX + "%05d".formatted(i);
     }
 
-    /** XVARM 원본 스토리지의 사진 폴더. */
+    /** SIM 원본 폴더의 사진 자리 — 원문 해시 대조용 원본(동기화 폴더 파일은 동기화 흉내가 따로 넣는다). */
     public Path originalDir() {
-        return Path.of(dirs.xvarmOriginal(), "image");
+        return Path.of(dirs.simOriginal(), "image");
     }
 
     /** 만든다 — 기존 SIM 이미지 데이터를 먼저 지운다. */
@@ -81,7 +81,7 @@ public class ImageSimulationService {
         }
         db.requireSimWritable("사진 시뮬레이션 데이터 생성");
         Map<String, Object> cleaned = clean();
-        String ensured = voiceSim.ensureXvarmMockTables();   // 개발계 MOCK_DEV — 공통파일기본·XVARM 테이블이 없으면 만든다
+        String ensured = voiceSim.ensureCommonFileMockTable();   // 개발계 MOCK_DEV — 공통파일기본 표가 없으면 만든다
         Timestamp now = Timestamp.valueOf(LocalDateTime.now().withNano(0));
         Path dir = originalDir();
         // 사진 평문 정책(image.decrypt=SKIP · 기본)이면 평문 · 메타 'N' · 이름 .jpg.
@@ -89,7 +89,6 @@ public class ImageSimulationService {
 
         List<Object[]> images = new ArrayList<>();
         List<Object[]> cmfi = new ArrayList<>();
-        List<Object[]> xvarm = new ArrayList<>();
         Map<Path, String> files = new LinkedHashMap<>();   // 커밋 뒤에 쓸 파일 → 교정번호
         for (int i = 1; i <= count; i++) {
             String corr = corrNo(i);
@@ -98,12 +97,11 @@ public class ImageSimulationService {
                 images.add(new Object[] {corr, sn, sn == 3 ? "2" : "1", fid, now, USR, now, USR});
                 if (sn <= 2) {
                     String doc = DOC_PREFIX + "%05d%d".formatted(i, sn);
-                    Path file = dir.resolve(corr + "_" + sn + (enc != null ? ".jpg.enc" : ".jpg"));
                     cmfi.add(new Object[] {fid, doc, corr + "_" + sn + ".jpg", "01", "A", now, "Y", enc != null ? "Y" : "N", "N",
                             now, USR, now, USR});
-                    xvarm.add(new Object[] {doc, slash(file)});
                     if (sn == 2) {
-                        files.put(file, corr);   // 최신 사진만 파일을 둔다 — 파이프라인이 받는 것은 이것뿐이다
+                        // 최신 사진만 파일을 둔다 — 파이프라인이 받는 것은 이것뿐이다
+                        files.put(dir.resolve(corr + "_" + sn + (enc != null ? ".jpg.enc" : ".jpg")), corr);
                     }
                 }
             }
@@ -115,7 +113,6 @@ public class ImageSimulationService {
             jdbc.batchUpdate("INSERT INTO " + tables.smsmCmfiBs()
                     + " (CMMN_FILE_ID, DOC_ID, FILE_NM, CORR_WRK_SE_CD, FILE_TY_CD, REG_DT, RPRS_YN, CMMN_FILE_ENC_YN, DEL_YN,"
                     + "  CRT_DT, CRT_USR_ID, MDFCN_DT, MDFCN_USR_ID) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", cmfi);
-            jdbc.batchUpdate("INSERT INTO " + tables.asysContentElement() + " (ELEMENTID, FILEKEY) VALUES (?,?)", xvarm);
         });
 
         // ── 파일 — 커밋 뒤(커넥션을 잡고 암호화·쓰기를 하지 않는다) ──
@@ -136,12 +133,11 @@ public class ImageSimulationService {
         out.put("inmates", count);
         out.put("imageRows", images.size());
         out.put("cmfiRows", cmfi.size());
-        out.put("xvarmRows", xvarm.size());
         out.put("files", written);
         out.put("encrypted", enc != null);
         out.put("originalDir", slash(dir));
         out.put("db", db.label());
-        out.put("tables", Map.of("image", tables.irimBsifDs(), "cmfi", tables.smsmCmfiBs(), "xvarm", tables.asysContentElement()));
+        out.put("tables", Map.of("image", tables.irimBsifDs(), "cmfi", tables.smsmCmfiBs()));
         out.put("ensured", ensured);
         out.put("cleanedBefore", cleaned.get("counts"));
         log.info("[ImageSim] 생성 — 수용자 {}명 · 이미지 {}행 · 파일 {}개{} · {}", count, images.size(), written,
@@ -153,14 +149,13 @@ public class ImageSimulationService {
         return out;
     }
 
-    /** 지운다 — SIM 행(보라미 3테이블 · Admin 매핑) · 더미 원본 · 저장된 SIM 사진. 실제 수용자 행은 손대지 않는다. */
+    /** 지운다 — SIM 행(보라미 2테이블 · Admin 매핑) · 더미 원본 · 저장된 SIM 사진. 실제 수용자 행은 손대지 않는다. */
     public Map<String, Object> clean() {
         db.requireSimWritable("사진 시뮬레이션 데이터 초기화");
         Map<String, Object> counts = new LinkedHashMap<>();
         new TransactionTemplate(txManager).executeWithoutResult(st -> {
             counts.put("imageRows", safeDelete(tables.irimBsifDs(), "CORR_NO LIKE '" + PREFIX + "%'"));
             counts.put("cmfiRows", safeDelete(tables.smsmCmfiBs(), "CMMN_FILE_ID LIKE '" + FILE_PREFIX + "%'"));
-            counts.put("xvarmRows", safeDelete(tables.asysContentElement(), "ELEMENTID LIKE '" + DOC_PREFIX + "%'"));
         });
         try {
             counts.put("photoRows", photos.deleteByPrefix(PREFIX));

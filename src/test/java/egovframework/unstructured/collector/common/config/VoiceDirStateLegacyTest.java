@@ -90,7 +90,7 @@ class VoiceDirStateLegacyTest {
         assertThat(tmp.resolve("sim")).doesNotExist();
         assertThat(legacy).doesNotExist();
         assertThat(tmp.resolve("decoding/.processed/meet-7")).exists();
-        assertThat(d.ensureDirs()).containsEntry("xvarmOriginal", "skipped");
+        assertThat(d.ensureDirs()).containsEntry("simOriginal", "skipped");
         assertThat(tmp.resolve("decoding")).isDirectory();
         assertThat(tmp.resolve("esb/meet")).isDirectory();
     }
@@ -104,7 +104,7 @@ class VoiceDirStateLegacyTest {
         write(legacy.resolve("original_voice_files/SIM_meet_9.wav"), "dummy");
         String custom = tmp.resolve("custom").toString().replace('\\', '/');
 
-        VoiceDirState d = dirs("dev", Map.of("voice.dirs.work", custom + "/work", "voice.dirs.xvarm-original", custom + "/orig"));
+        VoiceDirState d = dirs("dev", Map.of("voice.dirs.work", custom + "/work", "voice.dirs.sim-original", custom + "/orig"));
         d.init();
 
         assertThat(d.work()).isEqualTo(custom + "/work");

@@ -25,7 +25,7 @@ import java.util.Optional;
 public final class InboundMissLedger {
 
     private static final DateTimeFormatter YMD = DateTimeFormatter.BASIC_ISO_DATE;
-    private static final String HEADER = "# DOC_ID\tFIRST_MISS\tLAST_MISS\tDAYS — 동기화 폴더에 없던 건(XVARM 제거 2-5 · 교정번호 없음)";
+    private static final String HEADER = "# DOC_ID\tFIRST_MISS\tLAST_MISS\tDAYS — 동기화 폴더에 없던 건(계획서 2-5 · 교정번호 없음)";
 
     /**
      * 장부 한 줄.

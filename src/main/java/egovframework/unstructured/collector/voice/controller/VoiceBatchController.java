@@ -4,7 +4,6 @@ import egovframework.unstructured.collector.voice.batch.IdempotencyGuard;
 import egovframework.unstructured.collector.voice.batch.ResumeMode;
 import egovframework.unstructured.collector.voice.batch.VoiceBatchResult;
 import egovframework.unstructured.collector.voice.batch.VoiceCollectService;
-import egovframework.unstructured.collector.common.broker.XvarmBrokerClient;
 import egovframework.unstructured.collector.common.config.VoiceDirState;
 import egovframework.unstructured.collector.common.config.VoiceProperties;
 import egovframework.unstructured.collector.common.decrypt.DecryptService;
@@ -59,10 +58,8 @@ public class VoiceBatchController {
     private final VoiceProperties props;
     private final VoiceDirState dirs;
     private final BoramiSourceClient source;
-    private final XvarmBrokerClient broker;
-    /** 파일 확보 방식 — 브로커(건마다 요청) · 동기화 폴더(배치 앞 대조). 상태 · 흐름 설명이 이것으로 갈린다(XVARM 제거 2-6) */
+    /** 파일 확보 방식 — 동기화 폴더(배치 앞 대조). 상태 · 흐름 설명에 보인다 */
     private final SourceFileAcquirer acquirer;
-    private final egovframework.unstructured.collector.common.broker.RestXvarmBrokerClient restBroker;
     private final egovframework.unstructured.collector.common.sync.PhoneFileProvider phoneFileProvider;
     private final DecryptService decryptService;
     private final SttClient sttClient;
@@ -206,12 +203,12 @@ public class VoiceBatchController {
 
     @Operation(summary = "연계 5종 헬스체크",
             description = """
-                    DB · ESB · 브로커 · 로그 컬렉터 · 에이전트 커넥터를 **서버가 대신 찔러 봅니다**.
+                    DB · ESB · 동기화 폴더 · 로그 컬렉터 · 에이전트 커넥터를 **서버가 대신 찔러 봅니다**.
 
                     화면에서 직접 부르면 오리진이 달라 CORS 에 걸리고, K8s 서비스명은 브라우저가 풀 수도 없습니다.
 
                     상태는 셋입니다 — `UP`(연결됨) · `DOWN`(연결 안 됨) · `OFF`(쓰지 않는 중).
-                    **끈 것은 고장이 아닙니다**: Mock 브로커·미연동 로그 컬렉터는 회색(OFF)입니다.
+                    **끈 것은 고장이 아닙니다**: 쓰지 않는 ESB·미연동 로그 컬렉터는 회색(OFF)입니다.
 
                     같은 결과를 3초간 재사용합니다. `force=true` 면 캐시를 무시하고 지금 붙어 봅니다.
                     """)
@@ -355,7 +352,7 @@ public class VoiceBatchController {
             description = """
                     돌고 있는 배치를 멈춥니다.
 
-                    **처리 중인 건은 끝까지 갑니다.** 브로커 왕복이나 STT 호출 한가운데서 끊으면
+                    **처리 중인 건은 끝까지 갑니다.** 파일 확보나 STT 호출 한가운데서 끊으면
                     복호화 원본이 디스크에 남거나 반쯤 쓴 산출물이 생깁니다. 다음 건으로 넘어가기 직전에만 멈춥니다.
 
                     남은 건은 `건너뜀(중단됨)` 으로 남겨 T1·T4 의 합계가 어긋나지 않게 합니다.
@@ -407,16 +404,15 @@ public class VoiceBatchController {
     }
 
     @Operation(summary = "현재 구성 조회",
-            description = "5개 스위치(source/broker/phone/decrypt/stt)가 각각 어느 모드인지, 로그 컬렉터 연결이 살아 있는지 본다.")
+            description = "5개 스위치(source/phone/decrypt/stt/commonFile)가 각각 어느 모드인지, 파일 확보(동기화 폴더) · 로그 컬렉터 연결이 살아 있는지 본다.")
     @GetMapping("/status")
     public Map<String, Object> status() {
         Map<String, Object> modes = new LinkedHashMap<>();
         modes.put("source", source.mode());
-        modes.put("broker", broker.mode());
         modes.put("phone", phoneFileProvider.mode());
         modes.put("decrypt", decryptService.mode());
         modes.put("stt", sttClient.mode());
-        modes.put("xvarm", modeState.xvarm().name());
+        modes.put("commonFile", modeState.commonFile().name());
         modes.put("acquire", acquirer.mode());
 
         Map<String, Object> logc = new LinkedHashMap<>();
@@ -455,7 +451,7 @@ public class VoiceBatchController {
         dbInfo.put("label", db.label());
         dbInfo.put("url", db.url());
         dbInfo.put("tables", tables.describe());
-        dbInfo.put("xvarmMode", modeState.xvarm().name());
+        dbInfo.put("commonFileMode", modeState.commonFile().name());
         // 마지막 연결 확인 결과(있으면). 상태 조회가 커넥션을 열어 느려지지 않게 캐시만 싣는다
         dbInfo.put("lastProbe", db.lastProbe());
         out.put("db", dbInfo);
@@ -463,14 +459,10 @@ public class VoiceBatchController {
         out.put("logCollector", logc);
         out.put("batch", batch);
         out.put("dirs", dirMap);
-        // 파일 확보 — 동기화 폴더 방식이면 두 폴더의 상태(이름은 싣지 않는다). 브로커 방식이면 모드만(XVARM 제거 2-6)
+        // 파일 확보 — 접견 · 사진 동기화 폴더의 상태(이름은 싣지 않는다)
         Map<String, Object> inbound = inboundStatus();
         out.put("inbound", inbound);
         // 두 트랙의 단계·모드·실제 호출 대상을 서버가 직접 내려준다.
-        Map<String, Object> endpoints = new LinkedHashMap<>();
-        endpoints.put("brokerBaseUrl", modeState.brokerBaseUrl());
-        endpoints.put("brokerBaseUrlConfigured", modeState.configuredBrokerBaseUrl());
-        out.put("endpoints", endpoints);
         out.put("tracks", tracks());
         // "이 조합으로는 반드시 실패한다" 를 배치 전에 알린다.
         out.put("warnings", warnings(inbound));
@@ -479,7 +471,7 @@ public class VoiceBatchController {
         // 단계별 장애(T4 STEP_TYPE_CD 단위) — 화면이 켜져 있는 단계를 알아야 경고를 띄운다
         out.put("stageFaults", stageFault.snapshot());
         out.put("dataset", dataset.snapshot());
-        // 환경 자동 감지(OS · profile) 결과 — 화면이 이 값으로 경로·브로커·컬렉터를 자동으로 맞춘다
+        // 환경 자동 감지(OS · profile) 결과 — 화면이 이 값으로 경로·컬렉터를 자동으로 맞춘다
         out.put("env", deployEnv.snapshot());
         return out;
     }
@@ -487,15 +479,14 @@ public class VoiceBatchController {
     @Operation(summary = "환경 설정 조회 (자동 프리셋)",
             description = """
                     서버가 기동 시 **OS 와 active profile 로 감지한 환경 프리셋**과 지금 적용 중인 값을 돌려줍니다.
-                    시뮬레이터가 로드될 때 이 값으로 상단 디렉터리 input · [XVARM 브로커] 라디오 · 로그 컬렉터 카드 · DB 정보를 맞춥니다.
+                    시뮬레이터가 로드될 때 이 값으로 상단 디렉터리 input · 로그 컬렉터 카드 · DB 정보를 맞춥니다.
 
                     | | Windows / 로컬(local 프로파일) | Linux / 배포(K8s) |
                     |---|---|---|
                     | ROOT_DIR | `C:/k8s/unstructured_collector` | `/k8s/unstructured_collector` (prod 프로파일은 `/kcais/unstructured_collector` · 개발계 차트는 `VOICE_BASE_DIR=/kcais/unstructured_collector`) |
-                    | XVARM 브로커 | `http://localhost:8082` | `http://borami-xvarm-broker-1joiuorqhl:8080` |
                     | 로그 컬렉터 | `http://localhost:8090/logc` | `http://log-collector-a2z96kgyrm:8080/logc` |
 
-                    설정(환경변수 `VOICE_BASE_DIR` · `VOICE_BROKER_BASE_URL` · `LOG_COLLECTOR_BASE_URL`)이 있으면 그것이 이깁니다.
+                    설정(환경변수 `VOICE_BASE_DIR` · `LOG_COLLECTOR_BASE_URL`)이 있으면 그것이 이깁니다.
                     표준 디렉터리 5종은 `{ROOT_DIR}/sim/original_voice_files`(개발 · 로컬) · `esb/meet` · `esb/phone` · `decoding` 이고
                     없으면 자동 생성됩니다. STT 결과는 PV 에 남기지 않고 에이전트 커넥터(bypass → 제논)로 보냅니다.
                     """)
@@ -508,12 +499,6 @@ public class VoiceBatchController {
         dirMap.put("presets", dirs.presets());
         dirMap.put("labels", VoiceDirState.LABELS);
         out.put("dirs", dirMap);
-        Map<String, Object> brokerMap = new LinkedHashMap<>();
-        brokerMap.put("mode", modeState.broker().name());
-        brokerMap.put("baseUrl", modeState.brokerBaseUrl());
-        brokerMap.put("baseUrlConfigured", modeState.configuredBrokerBaseUrl());
-        brokerMap.put("presets", props.broker().presets());
-        out.put("broker", brokerMap);
         Map<String, Object> logc = new LinkedHashMap<>();
         logc.put("enabled", logCollector.isEnabled());
         logc.put("baseUrl", blankToNull(logCollector.baseUrl()));
@@ -523,7 +508,7 @@ public class VoiceBatchController {
         dbInfo.put("kind", db.kind().name());
         dbInfo.put("label", db.label());
         dbInfo.put("url", db.url());
-        dbInfo.put("xvarmMode", modeState.xvarm().name());
+        dbInfo.put("commonFileMode", modeState.commonFile().name());
         dbInfo.put("lastProbe", db.lastProbe());
         out.put("db", dbInfo);
         out.put("modes", modeState.snapshot());
@@ -532,30 +517,15 @@ public class VoiceBatchController {
 
     /** 접견·전화 두 트랙의 단계 정의. */
     private Map<String, Object> tracks() {
-        // 동기화 폴더 방식이면 '브로커 → ESB 수신' 두 단계가 '동기화 폴더 대조' 하나가 된다 · XVARM 조인을 빼면 3단 조회(XVARM 제거 2-6)
-        boolean synced = acquirer.reconcilesBatch();
-        boolean xvarmJoin = props.source().xvarmJoin() == VoiceProperties.XvarmJoin.TRACE;
         Map<String, Object> meet = new LinkedHashMap<>();
         meet.put("label", "접견 (MEET)");
         meet.put("kind", "MEET");
-        meet.put("desc", synced
-                ? "보라미 DB " + (xvarmJoin ? "4단 조인" : "3단 조회") + "으로 DOC_ID 를 얻고, 보라미가 동기화 폴더에 넣어 준 녹음을 "
-                        + "배치 앞에서 한 번에 대조해 받는다(XVARM 브로커를 부르지 않는다)"
-                : "보라미 DB 4단 조인으로 키를 얻어 XVARM 브로커에 추출을 지시하고, ESB FILE2FILE 로 받는다");
+        meet.put("desc", "보라미 DB 3단 조회로 DOC_ID 를 얻고, 보라미가 동기화 폴더에 넣어 준 녹음을 배치 앞에서 한 번에 대조해 받는다");
         List<Map<String, Object>> meetSteps = new java.util.ArrayList<>();
-        meetSteps.add(sourceStep("보라미 조회", xvarmJoin
-                ? "TB_IMSC_PTPR_DT → TB_RERD_TFIN_DS → TB_SMSM_CMFI_BS → XVARM.ASYSCONTENTELEMENT (4단 조인)"
-                        + " · 녹음 ID 조인 · 접견구분 " + String.join("·", props.batch().adncSeCd())
-                : "TB_IMSC_PTPR_DT → TB_RERD_TFIN_DS → TB_SMSM_CMFI_BS (3단 조회 · XVARM 조인 없음 — DOC_ID 로 찾는다)"
-                        + " · 녹음 ID 조인 · 접견구분 " + String.join("·", props.batch().adncSeCd()), xvarmJoin));
-        if (synced) {
-            meetSteps.add(inboundStep());
-        } else {
-            meetSteps.add(brokerStep());
-            meetSteps.add(step("ESB 수신", null, props.sync().namingPolicy().name(),
-                    dirs.receiveMeet(),
-                    "ESB FILE2FILE(P20) 이 동기화해 준 파일을 감시한다. 크기가 안정되어야 처리한다"));
-        }
+        meetSteps.add(sourceStep("보라미 조회",
+                "TB_IMSC_PTPR_DT → TB_RERD_TFIN_DS → TB_SMSM_CMFI_BS (3단 조회 — DOC_ID 로 동기화 폴더에서 찾는다)"
+                        + " · 녹음 ID 조인 · 접견구분 " + String.join("·", props.batch().adncSeCd()), true));
+        meetSteps.add(inboundStep());
         meetSteps.add(step("복호화", "decrypt", decryptService.mode(),
                 "R플레이어 로직 포팅",
                 "CMMN_FILE_ENC_YN='Y' 인 건만. 키 미수령(계획서 Q8)"));
@@ -568,7 +538,7 @@ public class VoiceBatchController {
         Map<String, Object> phone = new LinkedHashMap<>();
         phone.put("label", "전화 (PHONE)");
         phone.put("kind", "PHONE");
-        phone.put("desc", "단일 테이블 조회 후 ESB 전화 전용 연계 프로바이더가 떨궈 주는 파일을 받는다. XVARM·브로커를 타지 않는다");
+        phone.put("desc", "단일 테이블 조회 후 ESB 전화 전용 연계 프로바이더가 떨궈 주는 파일을 받는다. 접견 · 사진 동기화 폴더와 별개다");
         phone.put("steps", List.of(
                 sourceStep("전화 DB 조회",
                         "TB_IMPH_UCDR_DS 단일 테이블. TELP_PCALL_RSPNS_YN='Y'(응답) + 녹음 파일 ID + 특이수용자 · 생성/수정 일시 창", false),
@@ -587,28 +557,6 @@ public class VoiceBatchController {
         out.put("meet", meet);
         out.put("phone", phone);
         return out;
-    }
-
-    /** 브로커 단계 — 모드 드롭다운에 더해 주소를 화면에서 바꿀 수 있게 정보를 싣는다. */
-    private Map<String, Object> brokerStep() {
-        Map<String, Object> m = step("XVARM 브로커", "broker", broker.mode(),
-                brokerEndpoint(),
-                "POST /api/v1/xvarm/extract 로 추출 지시 후 상태 폴링. XVARM 이 보라미 임시 폴더에 파일을 만든다");
-        // MOCK 일 때는 주소를 쓰지 않으므로 편집 UI 를 내보내지 않는다 — 안 쓰는 값을 고치게 두면 "바꿨는데 왜 그대로지?" 가 된다.
-        if (modeState.broker() == VoiceProperties.BrokerMode.REST) {
-            m.put("urlKey", "broker");
-            m.put("url", modeState.brokerBaseUrl());
-            m.put("urlConfigured", modeState.configuredBrokerBaseUrl());
-            m.put("urlPresets", props.broker().presets().stream()
-                    .map(x -> {
-                        Map<String, Object> pm = new LinkedHashMap<>();
-                        pm.put("label", x.label());
-                        pm.put("url", x.url());
-                        return pm;
-                    })
-                    .toList());
-        }
-        return m;
     }
 
     private Map<String, Object> step(String label, String switchKey, String mode, String endpoint, String note) {
@@ -633,35 +581,34 @@ public class VoiceBatchController {
         };
     }
 
-    /** 드롭다운 라벨 — source: MOCK(로컬 H2) / 개발계 DB / 메타빌드(ESB) · xvarm: XVARM DB MOCK(개발계) / 실 XVARM DB. */
+    /** 드롭다운 라벨 — source: MOCK(로컬 H2) / 개발계 DB / 메타빌드(ESB) · commonFile: 공통파일 표 MOCK(개발계) / 실 공통파일 표. */
     private static Map<String, Map<String, String>> switchLabels() {
         Map<String, String> source = new LinkedHashMap<>();
         source.put("MOCK", "MOCK (로컬 H2)");
         source.put("DIRECT_JDBC", "개발계 DB");
         source.put("ESB_HTTP2DB", "메타빌드 (ESB)");
-        Map<String, String> xvarm = new LinkedHashMap<>();
-        xvarm.put("MOCK_DEV", "XVARM DB MOCK (개발계)");
-        xvarm.put("REAL", "실 XVARM DB");
+        Map<String, String> commonFile = new LinkedHashMap<>();
+        commonFile.put("MOCK_DEV", "공통파일 표 MOCK (개발계)");
+        commonFile.put("REAL", "실 공통파일 표");
         Map<String, Map<String, String>> m = new LinkedHashMap<>();
         m.put("source", source);
-        m.put("xvarm", xvarm);
+        m.put("commonFile", commonFile);
         return m;
     }
 
-    /** 데이터 조회 단계 — 드롭다운(source)에 더해, 개발계 DB 모드일 때 XVARM 연동 라디오를 붙인다. */
-    private Map<String, Object> sourceStep(String label, String note, boolean withXvarm) {
+    /** 데이터 조회 단계 — 드롭다운(source)에 더해, 개발계 DB 모드일 때 공통파일 표 라디오를 붙인다. */
+    private Map<String, Object> sourceStep(String label, String note, boolean withCommonFile) {
         Map<String, Object> m = step(label, "source", source.mode(), sourceEndpoint(), note);
-        if (withXvarm && modeState.source() == VoiceProperties.SourceMode.DIRECT_JDBC) {
-            m.put("radioKey", "xvarm");
-            m.put("radioValue", modeState.xvarm().name());
-            m.put("radioConfigured", props.source().xvarmMode().name());
+        if (withCommonFile && modeState.source() == VoiceProperties.SourceMode.DIRECT_JDBC) {
+            m.put("radioKey", "commonFile");
+            m.put("radioValue", modeState.commonFile().name());
+            m.put("radioConfigured", props.source().commonFileMode().name());
             m.put("radioOptions", List.of(
-                    radioOpt("MOCK_DEV", "XVARM DB MOCK (개발계)",
-                            "개발계 DB 에 누락된 " + tables.smsmCmfiBs() + " · " + tables.asysContentElement()
-                                    + " 를 자동 생성·시딩해 4단 조인이 돌게 한다"),
-                    radioOpt("REAL", "실 XVARM DB",
-                            "설정된 실 테이블(voice.source.schema.smsm/xvarm)을 직접 조인한다 — 없으면 조회가 실패한다")));
-            m.put("radioNote", "지금 조인: " + tables.smsmCmfiBs() + " · " + tables.asysContentElement());
+                    radioOpt("MOCK_DEV", "공통파일 표 MOCK (개발계)",
+                            "개발계 DB 에 없는 " + tables.smsmCmfiBs() + " 를 자동 생성·시딩해 3단 조회가 돌게 한다"),
+                    radioOpt("REAL", "실 공통파일 표",
+                            "설정된 실 테이블(voice.source.schema.smsm)을 직접 조회한다 — 없으면 조회가 실패한다")));
+            m.put("radioNote", "지금 조회: " + tables.smsmCmfiBs());
         }
         return m;
     }
@@ -674,33 +621,18 @@ public class VoiceBatchController {
         return o;
     }
 
-    private String brokerEndpoint() {
-        if (modeState.broker() == VoiceProperties.BrokerMode.MOCK) {
-            return "내부 Mock 브로커 — " + dirs.receiveMeet() + " 에 직접 생성";
-        }
-        String base = blankToNull(modeState.brokerBaseUrl());
-        if (base == null) {
-            // 주소를 경로와 이어붙이면 "브로커 주소 미설정/api/v1/..." 처럼 읽혀 설정된 것처럼 보인다.
-            return "⚠ voice.broker.base-url 미설정 — REST 모드에서는 필수 (local 프로파일 또는 VOICE_BROKER_BASE_URL)";
-        }
-        return base + "/api/v1/xvarm/extract";
-    }
-
-    /** 동기화 폴더 상태(XVARM 제거 2-6 · 계획서 2.3.5) — 상태 API 의 브로커 칸을 대신한다(브로커 칸은 4단계에서 뺀다). */
+    /** 동기화 폴더 상태(계획서 2.3.5) — 확보 방식 · 규칙 · 접견 · 사진 폴더 상태(이름은 싣지 않는다). */
     private Map<String, Object> inboundStatus() {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("mode", acquirer.mode());
-        m.put("used", acquirer.reconcilesBatch());
         m.put("rules", InboundConfig.rulesLine(props.inbound()));
-        if (acquirer.reconcilesBatch()) {
-            java.time.Clock clock = java.time.Clock.system(InboundConfig.KST);
-            m.put("meet", InboundFolderStatus.describe(dirs.receiveMeet(), clock));
-            m.put("photo", InboundFolderStatus.describe(dirs.receivePhoto(), clock));
-        }
+        java.time.Clock clock = java.time.Clock.system(InboundConfig.KST);
+        m.put("meet", InboundFolderStatus.describe(dirs.receiveMeet(), clock));
+        m.put("photo", InboundFolderStatus.describe(dirs.receivePhoto(), clock));
         return m;
     }
 
-    /** 동기화 폴더 대조 단계(SYNCED) — 브로커 · ESB 수신 두 단계를 대신한다. 스위치는 없다(설정 {@code voice.acquire.mode} 로만). */
+    /** 동기화 폴더 대조 단계 — 스위치는 없다(설정 {@code voice.inbound.*} 로만). */
     private Map<String, Object> inboundStep() {
         return step("동기화 폴더 대조", null, acquirer.mode(), dirs.receiveMeet(),
                 "배치 앞에서 받을 건 전부를 폴더와 한 번에 맞춘다(미도착은 예산 안에서 다시 봄 · 주기 배치는 한 번 · 이름이 둘 이상이면 '모호' 실패)"
@@ -710,15 +642,9 @@ public class VoiceBatchController {
     /** 이 조합으로는 배치가 반드시 실패한다는 것을 미리 알리는 경고들. */
     private List<String> warnings(Map<String, Object> inbound) {
         List<String> w = new java.util.ArrayList<>();
-        if (acquirer.reconcilesBatch() && inbound.get("meet") instanceof Map<?, ?> meet
-                && !Boolean.TRUE.equals(meet.get("readable"))) {
+        if (inbound.get("meet") instanceof Map<?, ?> meet && !Boolean.TRUE.equals(meet.get("readable"))) {
             w.add("접견 트랙: 동기화 폴더를 읽을 수 없다(" + meet.get("reason") + ") — 접견 배치는 기다리지 않고 받을 건 전부 "
                     + "'파일 확보' 실패로 남는다(전화는 돈다). 경로(voice.dirs.receive-meet) · 마운트를 확인하십시오.");
-        }
-        if (!acquirer.reconcilesBatch() && modeState.broker() == VoiceProperties.BrokerMode.REST
-                && blankToNull(modeState.brokerBaseUrl()) == null) {
-            w.add("접견 트랙: 브로커가 REST 인데 주소가 비어 있다 — 접견 배치는 전건 실패한다. "
-                    + "아래 [XVARM 브로커] 단계에서 주소 프리셋을 고르십시오(로컬 테스트는 로컬 PC).");
         }
         if (modeState.source() == VoiceProperties.SourceMode.ESB_HTTP2DB) {
             w.add("보라미 조회가 ESB_HTTP2DB 인데 연계가 아직 구현되지 않았다(계획서 Q2·Q15) — "
@@ -746,61 +672,6 @@ public class VoiceBatchController {
         }
         String base = blankToNull(props.stt().baseUrl());
         return base == null ? "NPU STT 주소 미설정" : base;
-    }
-
-    @Operation(summary = "브로커 연결 확인",
-            description = """
-                    XVARM 브로커에 붙어 상태를 물어봅니다. **배치를 돌리기 전 대조용**입니다.
-
-                    확인할 것은 연결 여부보다 **브로커의 출력 디렉터리가 우리 접견 수신 폴더와
-                    같은가**입니다. 두 경로가 어긋나면 브로커는 "추출 완료"를 돌려주는데 우리는
-                    빈 폴더를 보며 수신 대기 타임아웃이 납니다 — 원인을 알려 주는 신호가 없습니다.
-
-                    로컬에서 브로커를 띄울 때는 `local` 프로파일을 쓰거나
-                    `BROKER_OUTPUT_DIR` 로 우리 `voice.sync.meet-dir` 과 맞추십시오.
-                    """)
-    @GetMapping("/broker/probe")
-    public Map<String, Object> brokerProbe() {
-        Map<String, Object> out = new LinkedHashMap<>(restBroker.probe());
-        String meetDir = dirs.receiveMeet();
-        out.put("collectorMeetDir", meetDir);
-        out.put("brokerMode", broker.mode());
-
-        String brokerDir = (String) out.get("brokerOutputDir");
-        Boolean reachable = (Boolean) out.get("reachable");
-        if (Boolean.TRUE.equals(reachable) && brokerDir != null) {
-            boolean same = sameDir(brokerDir, meetDir);
-            out.put("pathMatched", same);
-            out.put("verdict", same
-                    ? "출력 경로가 일치한다 — 접견 배치를 돌릴 수 있다"
-                    : "⚠ 브로커 출력 경로와 우리 접견 수신 폴더가 다르다. "
-                      + "브로커에 BROKER_OUTPUT_DIR=" + toAbs(meetDir) + " 를 주거나 local 프로파일로 띄울 것");
-        } else {
-            out.put("pathMatched", null);
-            out.put("verdict", Boolean.TRUE.equals(reachable)
-                    ? "브로커가 출력 경로를 알려주지 않았다"
-                    : "브로커에 붙지 못했다 — 8082 포트로 떠 있는지 확인할 것");
-        }
-        return out;
-    }
-
-    /** 표기가 달라도 같은 폴더면 같다고 본다(상대·절대, 슬래시 방향, 대소문자). */
-    private static boolean sameDir(String a, String b) {
-        try {
-            return java.nio.file.Path.of(a).toAbsolutePath().normalize()
-                    .equals(java.nio.file.Path.of(b).toAbsolutePath().normalize());
-        } catch (Exception e) {
-            return false;
-        }
-    }
-
-    private static String toAbs(String p) {
-        try {
-            return java.nio.file.Path.of(p).toAbsolutePath().normalize()
-                    .toString().replace(java.io.File.separatorChar, '/');
-        } catch (Exception e) {
-            return p;
-        }
     }
 
     @Operation(summary = "멱등 표식 초기화",

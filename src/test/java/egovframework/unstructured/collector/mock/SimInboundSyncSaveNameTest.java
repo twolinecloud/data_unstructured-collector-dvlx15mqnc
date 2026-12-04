@@ -1,6 +1,5 @@
 package egovframework.unstructured.collector.mock;
 
-import egovframework.unstructured.collector.common.broker.MockXvarmBrokerClient;
 import egovframework.unstructured.collector.common.config.VoiceDirState;
 import egovframework.unstructured.collector.common.config.VoiceProperties;
 import egovframework.unstructured.collector.common.inbound.InboundKey;
@@ -50,15 +49,12 @@ import static org.mockito.Mockito.verify;
         "image.admin-db.username=sa",
         "image.admin-db.password=",
         "voice.source.mode=MOCK",
-        "voice.broker.mode=MOCK",
         "voice.decrypt.mode=SKIP",
         "log-collector.enabled=false",
         "agent-connector.enabled=false",
         "voice.sim.seed-on-startup=false",
         "voice.sync.wait-timeout-sec=10",
         "voice.sync.stable-check-ms=20",
-        "voice.acquire.mode=SYNCED",
-        "voice.source.xvarm-join=NONE",
         "voice.inbound.naming=SAVE_NAME",
         "voice.inbound.reconcile.budget-min=0",
         "unstructured.mock.dashboard.enabled=true",
@@ -92,8 +88,6 @@ class SimInboundSyncSaveNameTest {
     private VoiceProperties props;
     @Autowired
     private VoiceDirState dirs;
-    @MockitoSpyBean
-    private MockXvarmBrokerClient mockBroker;
 
     private Path todayMeet;
     private Path todayPhoto;
@@ -167,7 +161,6 @@ class SimInboundSyncSaveNameTest {
         assertThat(r.targetCnt()).isEqualTo(7);
         assertThat(r.successCnt()).as("실패: %s", r.outcomes()).isEqualTo(7);
         assertThat(names(todayMeet)).as("성공 건 파일은 배치 끝에 지운다").isEmpty();
-        verify(mockBroker, never()).extract(any(), any());
     }
 
     @Test
@@ -184,7 +177,6 @@ class SimInboundSyncSaveNameTest {
 
         assertThat(r.success()).as("실패: %s", r.outcomes()).isEqualTo(3);
         assertThat(r.fail()).isZero();
-        verify(mockBroker, never()).extractFile(any());
     }
 
     @Test

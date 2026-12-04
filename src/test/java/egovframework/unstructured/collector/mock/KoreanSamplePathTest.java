@@ -48,12 +48,11 @@ class KoreanSamplePathTest {
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry registry) {
         registry.add("voice.source.mode", () -> "MOCK");
-        registry.add("voice.broker.mode", () -> "MOCK");
         registry.add("voice.dirs.base-dir", () -> tmp.toString());
         registry.add("voice.dirs.receive-meet", () -> tmp.resolve("raw/meet").toString());
         registry.add("voice.dirs.receive-phone", () -> tmp.resolve("raw/phone").toString());
         registry.add("voice.dirs.work", () -> tmp.resolve("work").toString());
-        registry.add("voice.dirs.xvarm-original", () -> tmp.resolve("xvarm_original").toString());
+        registry.add("voice.dirs.sim-original", () -> tmp.resolve("sim_original").toString());
         registry.add("log-collector.enabled", () -> "false");
         registry.add("voice.batch.schedule-enabled", () -> "false");
     }

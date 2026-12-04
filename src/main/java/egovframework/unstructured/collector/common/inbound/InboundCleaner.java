@@ -89,7 +89,7 @@ public class InboundCleaner {
             String note        // 정리를 하지 않았거나 일부를 못 한 사유 — {@code delete-after=NEVER} · 폴더를 못 읽음
     ) {
 
-        /** 정리할 것이 없다 — 브로커 방식(받은 사본은 건마다 지운다). */
+        /** 정리할 것이 없다 — 정리를 하지 않는 구현(시험 대역)의 기본값. */
         public static Report none() {
             return new Report(0, 0, 0, 0, 0, null);
         }

@@ -1,9 +1,12 @@
 package egovframework.unstructured.collector.voice.batch;
 
+import egovframework.unstructured.collector.common.inbound.InboundKind;
 import egovframework.unstructured.collector.common.model.BatchWindow;
 import egovframework.unstructured.collector.common.model.FileProcOutcome;
 import egovframework.unstructured.collector.common.model.ProcStatus;
 import egovframework.unstructured.collector.common.model.VoiceKind;
+import egovframework.unstructured.collector.mock.DummyTarget;
+import egovframework.unstructured.collector.mock.SimInboundSync;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -17,13 +20,14 @@ import org.springframework.test.context.DynamicPropertySource;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * 전 구간 Mock E2E — <b>Phase 1 의 완료 판정 기준</b>이다.
  *
- * <p>보라미도 XVARM 도 NPU 도 없는 상태에서 배치가 끝까지 도는지 본다.
+ * <p>보라미도 NPU 도 없는 상태에서 배치가 끝까지 도는지 본다.
  * 대상 선별 → 파일 확보 → 복호화(통과) → STT → 처리 이력까지의 배선이 전부 이어져 있어야 통과한다.</p>
  *
  * <p>여기서 검증할 것은 <b>우리 쪽 파이프라인이 완성됐는가</b>이다 — 이 서비스는 STT 까지가 범위이고
@@ -38,10 +42,9 @@ class VoiceCollectE2ETest {
 
     @DynamicPropertySource
     static void dirs(DynamicPropertyRegistry registry) {
-        // local 프로파일 기본은 DIRECT_JDBC + REST(8082 브로커) 다 — 시뮬레이터용 기본값이다.
-        // 이 테스트는 외부 의존 없이 도는 전 구간 Mock 이 전제이므로 두 스위치를 MOCK 으로 고정한다.
+        // local 프로파일 기본 조회는 DIRECT_JDBC 다 — 시뮬레이터용 기본값이다.
+        // 이 테스트는 외부 의존 없이 도는 전 구간 Mock 이 전제이므로 조회 스위치를 MOCK 으로 고정한다.
         registry.add("voice.source.mode", () -> "MOCK");
-        registry.add("voice.broker.mode", () -> "MOCK");
         // 테스트가 ./work 를 오염시키지 않게 임시 디렉터리로 돌린다.
         // 로그 컬렉터를 끈다 — 테스트는 외부 프로세스에 기대면 안 된다.
         // local 프로파일 기본은 enabled=true + localhost:8090 이라, 그 포트에서 무언가 듣고 있지만
@@ -51,7 +54,7 @@ class VoiceCollectE2ETest {
         registry.add("voice.dirs.receive-meet", () -> tmp.resolve("raw/meet").toString());
         registry.add("voice.dirs.receive-phone", () -> tmp.resolve("raw/phone").toString());
         registry.add("voice.dirs.work", () -> tmp.resolve("work").toString());
-        registry.add("voice.dirs.xvarm-original", () -> tmp.resolve("xvarm_original").toString());
+        registry.add("voice.dirs.sim-original", () -> tmp.resolve("sim_original").toString());
         registry.add("voice.sync.wait-timeout-sec", () -> "15");
         registry.add("voice.sync.stable-check-ms", () -> "50");
     }
@@ -67,6 +70,14 @@ class VoiceCollectE2ETest {
     @Autowired
     private egovframework.unstructured.collector.voice.source.SimulationDataService sim;
 
+    @Autowired
+    private SimInboundSync inboundSync;
+
+    /** 보라미 동기화 흉내로 SIM 접견 파일을 다시 넣는다 — 성공 건 파일은 배치 끝에 지운다. */
+    private void placeMeets() {
+        inboundSync.sync(new SimInboundSync.Request(Set.of(InboundKind.MEET), null, null, null, null, DummyTarget.SIMULATOR, null), "TEST");
+    }
+
     private BatchWindow wideWindow() {
         LocalDateTime now = LocalDateTime.now();
         return BatchWindow.manual(now.minusDays(2), now.plusDays(1));
@@ -74,8 +85,8 @@ class VoiceCollectE2ETest {
 
     @BeforeEach
     void resetIdempotency() {
+        idempotency.clearAll();   // 시딩보다 먼저 — 시딩 직후 보라미 동기화 흉내는 처리 표식이 남은 접견을 넣지 않는다
         sim.seed();              // H2 를 시연 기본 10건으로
-        idempotency.clearAll();
     }
 
     @Test
@@ -167,6 +178,7 @@ class VoiceCollectE2ETest {
     void canReprocessAfterClearing() {
         service.run(wideWindow(), null, "TEST", true);
         idempotency.clearAll();
+        placeMeets();   // 첫 실행이 성공 건 파일을 지웠다 — 보라미가 다시 넣은 셈
 
         VoiceBatchResult again = service.run(wideWindow(), null, "TEST", true);
 
@@ -210,6 +222,7 @@ class VoiceCollectE2ETest {
                 .map(o -> o.target().idempotencyKey()).toList();
         assertThat(keys).hasSize(7);
         idempotency.clearAll();
+        placeMeets();   // 첫 실행이 성공 건 파일을 지웠다
         java.util.Set<String> own = java.util.Set.copyOf(keys.subList(0, 3));
 
         VoiceBatchResult reopened = service.run(wideWindow(), List.of(VoiceKind.MEET), "TEST", true, ResumeMode.FULL, "TST-OWN",

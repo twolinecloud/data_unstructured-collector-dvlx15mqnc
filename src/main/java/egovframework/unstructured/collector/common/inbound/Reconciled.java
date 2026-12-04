@@ -8,7 +8,7 @@ import java.util.Optional;
 
 /** 배치 단위 대조 결과 — 회의 D3 의 '건수 대조'(계획서 2.3.2). */
 public record Reconciled(
-        boolean used,                      // 대조를 했나 — 브로커 방식은 건마다 요청하므로 하지 않는다({@link #notUsed()})
+        boolean used,                      // 대조를 했나 — 받을 건이 없으면 하지 않는다({@link #notUsed()})
         InboundKind kind,
         Map<InboundKey, Arrival> arrived,  // 도착해 쓰기가 끝난 건 → 파일
         Map<InboundKey, String> failed,    // 못 받은 건 → 사유(미도착 · 같은 이름 둘 이상 · 쓰기 안 끝남 · 폴더를 못 읽음)
@@ -47,7 +47,7 @@ public record Reconciled(
         waited = waited == null ? Duration.ZERO : waited;
     }
 
-    /** 대조를 하지 않았다 — 브로커 방식(건마다 요청) · 받을 건이 없을 때. */
+    /** 대조를 하지 않았다 — 받을 건이 없을 때 · 대조가 예기치 않게 깨졌을 때(건마다 한 번씩 본다). */
     public static Reconciled notUsed() {
         return new Reconciled(false, null, Map.of(), Map.of(), 0, 0, 0, 0, Duration.ZERO, false, false, null, null);
     }

@@ -16,7 +16,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 남은 파일 정리 — <b>"지웠다"가 "그 이름을 다시 쓸 수 있다"와 같은 말이어야 한다.</b>
  *
  * <p>윈도우에서 [초기화] → [생성] → [실행] 이 수신 대기 타임아웃으로 끝나던 원인을 잡는 자리다.
- * 삭제 자체는 성공했다고 보고되는데 이름이 삭제 대기로 잡혀 있어, 브로커가 같은 이름으로
+ * 삭제 자체는 성공했다고 보고되는데 이름이 삭제 대기로 잡혀 있어, 브로커(지금은 보라미 동기화 흉내)가 같은 이름으로
  * 파일을 만들지 못하고 수집기는 오지 않을 파일을 기다렸다.</p>
  */
 class StaleFilesTest {
@@ -38,7 +38,7 @@ class StaleFilesTest {
         assertThat(StaleFiles.delete(f)).isTrue();
         assertThat(f).doesNotExist();
 
-        // 브로커가 같은 이름으로 새로 만드는 동작 — 여기서 막히면 수신 대기가 타임아웃 난다
+        // 같은 이름으로 다시 넣는 동작(보라미 동기화 흉내 · 전화 프로바이더) — 여기서 막히면 수신 대기가 타임아웃 난다
         Files.writeString(f, "new");
         assertThat(Files.readString(f)).isEqualTo("new");
     }

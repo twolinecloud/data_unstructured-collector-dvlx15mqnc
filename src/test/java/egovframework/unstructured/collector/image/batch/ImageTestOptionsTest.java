@@ -24,17 +24,17 @@ class ImageTestOptionsTest {
     }
 
     @Test
-    @DisplayName("막음 — 시험 · SIM 브로커 · 장애 주입 · SIM 접두 · 건수 상한 · 워커 수 · 가상 지연")
+    @DisplayName("막음 — 시험 · SIM 검증 · 장애 주입 · SIM 접두 · 건수 상한 · 워커 수 · 가상 지연")
     void testOptionsAreListed() {
         assertThat(ImageCollectService.testOptionsOf(req(null, "SIMIMG", 10, 4, null, 5L, true, true,
                 Map.of("SIMIMG0001", ImageStage.values()[0]))))
-                .containsExactly("testRun", "simBroker", "injectFailures", "corrNoPrefix", "limit", "workers", "virtualLatencyMs");
+                .containsExactly("testRun", "simVerify", "injectFailures", "corrNoPrefix", "limit", "workers", "virtualLatencyMs");
         assertThat(ImageCollectService.testOptionsOf(req(null, null, 1, null, null, null, false, false, null))).containsExactly("limit");
     }
 
     private static ImageCollectService.ImageRunRequest req(List<String> corrNos, String prefix, Integer limit, Integer workers,
-                                                           Boolean force, Long latency, Boolean testRun, Boolean simBroker,
+                                                           Boolean force, Long latency, Boolean testRun, Boolean simVerify,
                                                            Map<String, ImageStage> inject) {
-        return new ImageCollectService.ImageRunRequest(corrNos, prefix, limit, workers, force, latency, "API", testRun, simBroker, inject);
+        return new ImageCollectService.ImageRunRequest(corrNos, prefix, limit, workers, force, latency, "API", testRun, simVerify, inject);
     }
 }

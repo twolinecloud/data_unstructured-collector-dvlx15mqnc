@@ -31,7 +31,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 실연동에서 발견하면 비싸다.</p>
  * <ul>
  *   <li>삭제 플래그가 <b>셋</b>이다 — 녹취 {@code DEL_YN}, 녹음파일 {@code RECRD_FILE_DEL_YN},
- *       공통파일 {@code DEL_YN}. 하나라도 놓치면 이미 지워진 파일을 XVARM 에 요청하게 된다.</li>
+ *       공통파일 {@code DEL_YN}. 하나라도 놓치면 이미 지워진 파일을 수집 대상으로 잡게 된다.</li>
  *   <li>해제된 특이수용자({@code PTCR_PRSR_RMV_YMD})를 걸러야 한다.</li>
  *   <li>{@code FETCH FIRST n ROWS ONLY} 가 Oracle·PostgreSQL·H2 에서 모두 도는지.</li>
  * </ul>
@@ -54,8 +54,8 @@ class BoramiSourceJdbcTest {
         // 응답하지 않으면 호출마다 30초씩 멈춰 빌드가 통째로 늘어진다(실제로 그렇게 늘어졌다).
         registry.add("log-collector.enabled", () -> "false");
 
-        // 더미 파일이 실제 C:/XVARM_ORIGINAL_VOICE_FILES 를 건드리지 않게 임시 폴더로 돌린다
-        registry.add("voice.dirs.xvarm-original", () -> tmp.resolve("xvarm_original").toString());
+        // 더미 파일이 실제 시뮬레이션 원본 폴더를 건드리지 않게 임시 폴더로 돌린다
+        registry.add("voice.dirs.sim-original", () -> tmp.resolve("sim_original").toString());
         registry.add("voice.dirs.work", () -> tmp.resolve("work").toString());
     }
 
@@ -71,10 +71,6 @@ class BoramiSourceJdbcTest {
 
     @Autowired
     private SimulationDataService sim;
-
-    /** XVARM 조인 유무(voice.source.xvarm-join)를 SQL 단에서 직접 본다 — 기동 설정(BROKER)은 조인을 빼면 막히므로. */
-    @Autowired
-    private egovframework.unstructured.collector.voice.mapper.BoramiVoiceMapper mapper;
 
     @Autowired
     private egovframework.unstructured.collector.common.config.BoramiTableNames tables;
@@ -113,8 +109,8 @@ class BoramiSourceJdbcTest {
     }
 
     @Test
-    @DisplayName("접견 조회는 DOC_ID 와 XVARM FILEKEY(원본 더미 파일 경로)까지 끌어온다 — 브로커 호출에 둘 다 필요하다")
-    void meetQueryResolvesXvarmKey() {
+    @DisplayName("접견 조회는 공통파일 DOC_ID 까지 끌어온다 — 동기화 폴더에서 파일을 찾는 키 · 시뮬레이션 원본 더미는 DB 파일명과 1:1")
+    void meetQueryResolvesDocId() {
         List<VoiceTarget> targets = source.findMeetTargets(wide(), SPECL, 100);
 
         VoiceTarget first = targets.stream()
@@ -122,8 +118,7 @@ class BoramiSourceJdbcTest {
                 .findFirst().orElseThrow();
 
         assertThat(first.docId()).isEqualTo("SIMDOC0001");
-        assertThat(first.fileKey()).endsWith("/xvarm_original/mock_meet_001.m4a");
-        assertThat(Files.isRegularFile(Path.of(first.fileKey()))).as("DB 파일키와 1:1 인 물리 더미 파일").isTrue();
+        assertThat(Files.isRegularFile(tmp.resolve("sim_original/mock_meet_001.m4a"))).as("DB 파일명과 1:1 인 물리 더미 파일").isTrue();
         assertThat(first.encrypted()).isTrue();
         assertThat(first.srcFileName()).isEqualTo("mock_meet_001.m4a");
     }
@@ -153,26 +148,14 @@ class BoramiSourceJdbcTest {
     }
 
     @Test
-    @DisplayName("XVARM 조인을 빼면(xvarm-join=NONE) 그 표를 아예 읽지 않는다 — 없는 표 이름이어도 7건 · FILE_KEY 비움 · DOC_ID 그대로")
-    void meetQueryWithoutXvarmJoinNeverReadsXvarm() {
-        List<VoiceTarget> targets = mapper.selectMeetTargets(params("NO_SUCH_XVARM_TABLE", false));
+    @DisplayName("접견 조회 SQL 은 3단 조회(특이수용자 → 녹취파일 → 공통파일)뿐 — XVARM 표 · 파일키를 읽지 않는다(2026-12-04 조인 제거)")
+    void meetQueryNeverReadsXvarm() throws java.io.IOException {
+        String xml = new String(new org.springframework.core.io.ClassPathResource("mappers/BoramiVoiceMapper.xml")
+                .getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        String sql = xml.replaceAll("(?s)<!--.*?-->", "");
 
-        assertThat(targets).hasSize(7);
-        assertThat(targets).allSatisfy(t -> assertThat(t.fileKey()).isNull());
-        VoiceTarget first = targets.stream().filter(t -> t.idempotencyKey().equals("SIM-MEET-001")).findFirst().orElseThrow();
-        assertThat(first.docId()).isEqualTo("SIMDOC0001");
-        assertThat(first.docFileName()).isEqualTo("mock_meet_001.m4a");
-        // 대조 — 조인을 켜면 같은 없는 표 이름에서 실패한다(위 결과가 조인을 정말 뺀 것이라는 근거)
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> mapper.selectMeetTargets(params("NO_SUCH_XVARM_TABLE", true)))
-                .isInstanceOf(Exception.class);
-    }
-
-    private BoramiQueryParams params(String xvarmTable, boolean xvarmJoin) {
-        egovframework.unstructured.collector.common.config.VoiceProperties.Flag f = props.source().flag();
-        BatchWindow w = wide();
-        return new BoramiQueryParams(tables.imscPtprDt(), tables.imphUcdrDs(), tables.rerdTfinDs(), tables.smsmCmfiBs(),
-                xvarmTable, f.respondedYes(), f.ptcrYes(), f.notDeleted(), f.encrypted(), w.from(), w.to(), SPECL,
-                props.batch().adncSeCd(), 100, 0, List.of(), List.of(), xvarmJoin);
+        assertThat(sql).doesNotContainIgnoringCase("ASYSCONTENTELEMENT").doesNotContainIgnoringCase("FILE_KEY")
+                .doesNotContainIgnoringCase("tXvarm").doesNotContainIgnoringCase("xvarmJoin");
     }
 
     /** 시험용 직접 수정 — 다음 시험의 sim.seed() 가 SIM 행을 다시 만든다. */
@@ -306,15 +289,15 @@ class BoramiSourceJdbcTest {
             assertThat((Integer) f.get("bytes")).as("빈 파일이면 만든 의미가 없다").isPositive();
             assertThat(Files.isRegularFile(Path.of((String) f.get("path")))).isTrue();
         });
-        // 더미 음성은 <b>실제 오디오</b>다. 예전에는 한 줄짜리 텍스트였는데, 브로커가 REST 면
-        //   이 파일이 그대로 수신 폴더로 와서 복호화·STT 를 타기 때문에 앞뒤가 맞지 않았다.
+        // 더미 음성은 <b>실제 오디오</b>다. 예전에는 한 줄짜리 텍스트였는데, 이 파일이 그대로 수신 폴더로 와서
+        //   복호화·STT 를 타면 앞뒤가 맞지 않았다.
         //   암호화 대상이 아닌 건(MEET_UNENCRYPTED)은 복호화 모드와 무관하게 늘 평문 오디오다.
         //   암호화 대상의 암복호 규약은 SimulationDummyFileTest 가 본다.
         assertThat(AudioFormatDetector.byMagic(Files.readAllBytes(tmp.resolve(
-                "xvarm_original/mock_meet_%03d.m4a".formatted(SimulationDataService.MEET_UNENCRYPTED)))))
+                "sim_original/mock_meet_%03d.m4a".formatted(SimulationDataService.MEET_UNENCRYPTED)))))
                 .as("ENC_YN='N' 인 건은 평문 오디오여야 한다").isEqualTo("wav");
-        assertThat(Files.isRegularFile(tmp.resolve("xvarm_original/mock_phone_003.wav"))).isTrue();
-        assertThat(Files.isRegularFile(tmp.resolve("xvarm_original/mock_meet_007.m4a"))).isTrue();
+        assertThat(Files.isRegularFile(tmp.resolve("sim_original/mock_phone_003.wav"))).isTrue();
+        assertThat(Files.isRegularFile(tmp.resolve("sim_original/mock_meet_007.m4a"))).isTrue();
     }
 
     @Test
@@ -328,7 +311,7 @@ class BoramiSourceJdbcTest {
         Map<String, Integer> deleted = (Map<String, Integer>) r.get("filesDeleted");
         assertThat(deleted.get("MEET")).isEqualTo(7);
         assertThat(deleted.get("PHONE")).isEqualTo(8);   // wav 7 + 기존 STT 텍스트 1
-        try (var s = Files.list(tmp.resolve("xvarm_original"))) {
+        try (var s = Files.list(tmp.resolve("sim_original"))) {
             assertThat(s.filter(f -> f.getFileName().toString().startsWith("mock_")).count()).isZero();
         } catch (java.io.IOException e) {
             throw new IllegalStateException(e);
@@ -395,8 +378,8 @@ class BoramiSourceJdbcTest {
     }
 
     @Test
-    @DisplayName("H2 에서는 XVARM MOCK 테이블 생성이 건너뛰어진다 — 스키마 스크립트가 이미 만든다")
+    @DisplayName("H2 에서는 공통파일기본 MOCK 표 생성이 건너뛰어진다 — 스키마 스크립트가 이미 만든다")
     void ensureTablesSkipsOnH2() {
-        assertThat(sim.ensureXvarmMockTables()).contains("H2");
+        assertThat(sim.ensureCommonFileMockTable()).contains("H2");
     }
 }

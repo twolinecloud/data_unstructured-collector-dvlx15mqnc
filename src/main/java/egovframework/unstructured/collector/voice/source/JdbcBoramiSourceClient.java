@@ -65,7 +65,7 @@ public class JdbcBoramiSourceClient implements BoramiSourceClient {
                 %s 조회 실패 — 스키마·테이블 설정이 실제 DB 와 맞는지 확인할 것.
                   현재 대상: %s
                   설정 키  : voice.source.schema.{imsc,rerd,smsm,irim} · voice.source.direct-db.url
-                  참고     : 개발계는 공통파일기본을 xvarm-mock 스키마에 만든다(MOCK_DEV) · 운영은 REAL(실 sm 스키마)
+                  참고     : 개발계는 공통파일기본을 모의 표로 만든다(common-file-mode=MOCK_DEV) · 운영은 REAL(실 sm 스키마)
                   원인     : %s"""
                 .formatted(what, tables.describe(), rootMessage(e));
         log.error("[Source:JDBC] {}", msg);
@@ -107,7 +107,6 @@ public class JdbcBoramiSourceClient implements BoramiSourceClient {
                 tables.imphUcdrDs(),
                 tables.rerdTfinDs(),
                 tables.smsmCmfiBs(),
-                tables.asysContentElement(),
                 f.respondedYes(),
                 f.ptcrYes(),
                 f.notDeleted(),
@@ -119,8 +118,7 @@ public class JdbcBoramiSourceClient implements BoramiSourceClient {
                 limit,
                 Math.max(0, offset),
                 testFilter.insttCds(),
-                testFilter.corrNos(),
-                props.source().xvarmJoin() == VoiceProperties.XvarmJoin.TRACE);
+                testFilter.corrNos());
     }
 
     @Override

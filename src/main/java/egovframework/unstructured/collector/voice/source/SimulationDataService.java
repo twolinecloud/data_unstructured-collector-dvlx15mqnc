@@ -29,7 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
-/** 시뮬레이션 데이터 — DB 메타(보라미·XVARM) + 물리 더미 음성 파일을 한 번에 만들고 지운다. */
+/** 시뮬레이션 데이터 — DB 메타(보라미) + 물리 더미 음성 파일을 한 번에 만들고 지운다. */
 @Log4j2
 @Service
 @RequiredArgsConstructor
@@ -69,7 +69,7 @@ public class SimulationDataService {
     /** DB 구간에만 트랜잭션을 건다 — 파일 쓰기·암호화 동안 커넥션을 잡지 않게(@Transactional 은 메서드 전체를 잡는다). */
     private final PlatformTransactionManager txManager;
 
-    /** 생성 알림 — 동기화 폴더 방식이면 보라미가 넣어 줄 파일을 흉내 낸다({@code SimInboundSync} · XVARM 제거 2-7). 시험이 직접 만들면 없다. */
+    /** 생성 알림 — 보라미가 동기화 폴더에 넣어 줄 파일을 흉내 낸다({@code SimInboundSync}). 시험이 직접 만들면 없다. */
     private org.springframework.context.ApplicationEventPublisher events;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -84,7 +84,7 @@ public class SimulationDataService {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("db", db.label());
         out.put("dbUrl", db.url());
-        out.put("xvarmMode", tables.isXvarmMock() ? "MOCK_DEV" : "REAL");
+        out.put("commonFileMode", tables.isCommonFileMock() ? "MOCK_DEV" : "REAL");
         out.put("tables", tables.describe());
         Map<String, Object> rows = new LinkedHashMap<>();
         try {
@@ -92,7 +92,6 @@ public class SimulationDataService {
             rows.put("meet", count(tables.rerdTfinDs(), "TARE_FILE_NO LIKE 'SIM-MEET-%'"));
             rows.put("phone", count(tables.imphUcdrDs(), "VRFC_ESTL_ID LIKE 'SIM-PHONE-%'"));
             rows.put("cmfi", count(tables.smsmCmfiBs(), "CMMN_FILE_ID LIKE 'SIMCMFI%'"));
-            rows.put("xvarm", count(tables.asysContentElement(), "ELEMENTID LIKE 'SIMDOC%'"));
         } catch (Exception e) {
             rows.put("error", rootMessage(e));
         }
@@ -169,8 +168,8 @@ public class SimulationDataService {
         //   붙잡는다. 쓸 파일은 목록으로 모았다가 커밋(커넥션 반납) 뒤에 쓴다. 파일 쓰기는 실패해도 예외 없이
         //   사유만 남기므로(writeDummy) 행과 파일의 원자성은 예전과 같다.
         int inmates = Math.max(meetCount, phoneCount);
-        Path meetDir = dirs.xvarmOriginalDir(VoiceKind.MEET);
-        Path phoneDir = dirs.xvarmOriginalDir(VoiceKind.PHONE);
+        Path meetDir = dirs.simOriginalDir(VoiceKind.MEET);
+        Path phoneDir = dirs.simOriginalDir(VoiceKind.PHONE);
         List<java.util.function.Supplier<Map<String, Object>>> fileJobs = new ArrayList<>();
         inTransaction(() -> seedRows(trace, out, fileJobs, dailyMeet, dailyPhone, meetCount, phoneCount, inmates,
                 writeFiles, withSourceStt, meetDir, phoneDir));
@@ -184,7 +183,6 @@ public class SimulationDataService {
         rows.put("meet", meetCount);
         rows.put("phone", phoneCount);
         rows.put("cmfi", meetCount);
-        rows.put("xvarm", meetCount);
         out.put("rows", rows);
         out.put("files", files);
         out.put("filesSkipped", !writeFiles);
@@ -222,7 +220,7 @@ public class SimulationDataService {
                           List<java.util.function.Supplier<Map<String, Object>>> fileJobs,
                           int dailyMeet, int dailyPhone, int meetCount, int phoneCount, int inmates, boolean writeFiles,
                           java.util.function.IntPredicate withSourceStt, Path meetDir, Path phoneDir) {
-        out.put("ensured", ensureXvarmMockTables(trace));
+        out.put("ensured", ensureCommonFileMockTable(trace));
         Map<String, Object> cleaned = cleanRows(trace);
         out.put("cleaned", cleaned);
 
@@ -240,7 +238,7 @@ public class SimulationDataService {
                 + " (CORR_NO, PTCR_PRSR_DTL_SN, SPECL_MNG_SE_CD, PTCR_PRSR_SE_CD, PTCR_PRSR_APNT_YMD, PTCR_PRSR_RMV_YMD,"
                 + "  CRT_DT, CRT_USR_ID, MDFCN_DT, MDFCN_USR_ID) VALUES (?,?,?,?,?,?,?,?,?,?)", inmateRows);
 
-        // 접견 — re → im → sm → xvarm
+        // 접견 — sm 공통파일기본 → re 녹취파일내역(동기화 폴더 파일은 보라미 동기화 흉내가 넣는다)
         for (int i = 1; i <= meetCount; i++) {
             LocalDateTime at = occurredAt(now, i, dailyMeet, VoiceKind.MEET, guardMin);
             Timestamp crt = Timestamp.valueOf(at);
@@ -252,8 +250,6 @@ public class SimulationDataService {
                     + " (CMMN_FILE_ID, DOC_ID, FILE_NM, CORR_WRK_SE_CD, FILE_TY_CD, REG_DT, RPRS_YN, CMMN_FILE_ENC_YN, DEL_YN,"
                     + "  CRT_DT, CRT_USR_ID, MDFCN_DT, MDFCN_USR_ID) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     cmfi, doc, fileNm, "01", "A", crt, "Y", i == MEET_UNENCRYPTED ? "N" : "Y", "N", crt, USR, crt, USR);
-            exec(trace, "INSERT INTO " + tables.asysContentElement() + " (ELEMENTID, FILEKEY) VALUES (?,?)",
-                    doc, slash(file));
             exec(trace, "INSERT INTO " + tables.rerdTfinDs()
                     + " (TARE_FILE_NO, CORR_INSTT_CD, ADNC_SE_CD, RCPT_YMD, RCPT_SN, CORR_NO, ADNC_YMD,"
                     + "  TBLT_RECRD_FILE_ID, TBLT_VTR_FILE_ID, TARE_FILE_NM, TARE_BGNG_HMS, TARE_END_HMS, TARE_FILE_MG_VL, TARE_FLPTH_NM,"
@@ -331,10 +327,9 @@ public class SimulationDataService {
         return out;
     }
 
-    /** SIM 접두 행만 지운다 — 자식(xvarm·sm·re·im 통화) → 부모(im 수용자). 테이블이 없으면(REAL 인데 미구축) 사유만 남긴다. */
+    /** SIM 접두 행만 지운다 — 자식(sm·re·im 통화) → 부모(im 수용자). 테이블이 없으면(REAL 인데 미구축) 사유만 남긴다. */
     private Map<String, Object> cleanRows(SqlTrace trace) {
         Map<String, Object> m = new LinkedHashMap<>();
-        m.put("xvarm", safeDelete(trace, tables.asysContentElement(), "ELEMENTID LIKE 'SIMDOC%'"));
         m.put("cmfi", safeDelete(trace, tables.smsmCmfiBs(), "CMMN_FILE_ID LIKE 'SIMCMFI%'"));
         m.put("meet", safeDelete(trace, tables.rerdTfinDs(), "TARE_FILE_NO LIKE 'SIM-MEET-%'"));
         m.put("phone", safeDelete(trace, tables.imphUcdrDs(), "VRFC_ESTL_ID LIKE 'SIM-PHONE-%'"));
@@ -355,11 +350,11 @@ public class SimulationDataService {
         }
     }
 
-    /** 원본 스토리지의 더미 파일({@code mock_meet_*} · {@code mock_phone_*})을 지운다. 우리가 만든 이름만 — 남의 파일은 손 대지 않는다. */
+    /** 시뮬레이션 원본 폴더의 더미 파일({@code mock_meet_*} · {@code mock_phone_*})을 지운다. 우리가 만든 이름만 — 남의 파일은 손 대지 않는다. */
     private Map<String, Integer> deleteDummyFiles() {
         Map<String, Integer> m = new LinkedHashMap<>();
         for (VoiceKind k : VoiceKind.values()) {
-            Path dir = dirs.xvarmOriginalDir(k);
+            Path dir = dirs.simOriginalDir(k);
             String prefix = k == VoiceKind.MEET ? "mock_meet_" : "mock_phone_";
             int n = 0;
             if (Files.isDirectory(dir)) {
@@ -378,36 +373,35 @@ public class SimulationDataService {
         return m;
     }
 
-    // ── XVARM MOCK 테이블 ──────────────────────────────────────────────────
+    // ── 공통파일기본 MOCK 표 ──────────────────────────────────────────────
 
-    /** 개발계 PostgreSQL 에 누락된 공통파일기본·XVARM 테이블을 만든다(CREATE … IF NOT EXISTS). */
-    public String ensureXvarmMockTables() {
-        return ensureXvarmMockTables(null);
+    /** 개발계 PostgreSQL 에 없는 공통파일기본 표를 만든다(CREATE … IF NOT EXISTS). */
+    public String ensureCommonFileMockTable() {
+        return ensureCommonFileMockTable(null);
     }
 
     /** 위와 같되, 실행한 DDL 을 화면용 SQL 목록에 같이 남긴다. */
-    private String ensureXvarmMockTables(SqlTrace trace) {
-        if (!tables.isXvarmMock()) {
-            return "REAL 모드 — 실 테이블(" + tables.smsmCmfiBs() + " · " + tables.asysContentElement() + ")을 그대로 쓴다";
+    private String ensureCommonFileMockTable(SqlTrace trace) {
+        if (!tables.isCommonFileMock()) {
+            return "REAL 모드 — 실 테이블(" + tables.smsmCmfiBs() + ")을 그대로 쓴다";
         }
         if (db.isH2()) {
             return "H2 — schema-borami-mock.sql 이 이미 만든 평평한 테이블을 쓴다";
         }
         if (!db.isPostgres()) {
-            throw new IllegalStateException("XVARM MOCK 테이블 자동 생성은 PostgreSQL(개발계)만 지원한다 — 현재 " + db.label());
+            throw new IllegalStateException("공통파일기본 MOCK 표 자동 생성은 PostgreSQL(개발계)만 지원한다 — 현재 " + db.label());
         }
         String sm = tables.smsmSchema();
-        String xv = tables.xvarmSchema();
         String ddl;
         try {
-            ddl = new String(new ClassPathResource("sql/xvarm_mock_tables_postgres.sql").getInputStream().readAllBytes(),
+            ddl = new String(new ClassPathResource("sql/common_file_mock_table_postgres.sql").getInputStream().readAllBytes(),
                     StandardCharsets.UTF_8);
         } catch (IOException e) {
-            throw new IllegalStateException("DDL 리소스를 읽지 못했다: sql/xvarm_mock_tables_postgres.sql", e);
+            throw new IllegalStateException("DDL 리소스를 읽지 못했다: sql/common_file_mock_table_postgres.sql", e);
         }
         // 주석을 먼저 걷어낸 뒤 세미콜론으로 문장을 나눈다 — 주석 안의 세미콜론이 문장을 쪼개던 문제
         StringBuilder body = new StringBuilder();
-        ddl.replace("__SM__", sm).replace("__XVARM__", xv).lines().forEach(l -> {
+        ddl.replace("__SM__", sm).lines().forEach(l -> {
             int c = l.indexOf("--");
             body.append(c >= 0 ? l.substring(0, c) : l).append('\n');
         });
@@ -423,7 +417,7 @@ public class SimulationDataService {
             jdbc.execute(sql);
             n++;
         }
-        String msg = "PostgreSQL — %s.tb_smsm_cmfi_bs · %s.asyscontentelement 확인/생성 (%d문장)".formatted(sm, xv, n);
+        String msg = "PostgreSQL — %s.tb_smsm_cmfi_bs 확인/생성 (%d문장)".formatted(sm, n);
         log.info("[Sim] {}", msg);
         return msg;
     }
@@ -615,7 +609,7 @@ public class SimulationDataService {
         return n == null ? 0 : n;
     }
 
-    /** XVARM 원본 스토리지의 더미 파일 — 메타가 말하는 그대로 만든다. */
+    /** 시뮬레이션 원본 폴더의 더미 파일 — 메타가 말하는 그대로 만든다. */
     private Map<String, Object> writeDummy(Path file, String kind, String key, boolean encrypted) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("path", slash(file));
@@ -678,7 +672,7 @@ public class SimulationDataService {
     private Map<String, Object> fileStatus() {
         Map<String, Object> m = new LinkedHashMap<>();
         for (VoiceKind k : VoiceKind.values()) {
-            Path dir = dirs.xvarmOriginalDir(k);
+            Path dir = dirs.simOriginalDir(k);
             List<String> names = new ArrayList<>();
             if (Files.isDirectory(dir)) {
                 try (Stream<Path> s = Files.list(dir)) {

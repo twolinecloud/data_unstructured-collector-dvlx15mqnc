@@ -38,10 +38,10 @@ class StepTypeTest {
     }
 
     @Test
-    @DisplayName("이미지 세부 단계 → 3단계 — 수집(조회 · FILEKEY · 수신) · 정제/분석(가상 지연 · 복호화) · 저장 STORE(저장 · 매핑, 외부 전송 없음)")
+    @DisplayName("이미지 세부 단계 → 3단계 — 수집(조회 · 문서ID · 동기화 폴더 확보) · 정제/분석(가상 지연 · 복호화) · 저장 STORE(저장 · 매핑, 외부 전송 없음)")
     void imageStagesMapToThreeSteps() {
         assertThat(ImageStage.QUERY.stepType()).isEqualTo(StepType.COLLECT);
-        assertThat(ImageStage.FILEKEY.stepType()).isEqualTo(StepType.COLLECT);
+        assertThat(ImageStage.DOC_ID.stepType()).isEqualTo(StepType.COLLECT);
         assertThat(ImageStage.ACQUIRE.stepType()).isEqualTo(StepType.COLLECT);
         assertThat(ImageStage.VIRTUAL.stepType()).isEqualTo(StepType.ANALYZE);
         assertThat(ImageStage.DECRYPT.stepType()).isEqualTo(StepType.ANALYZE);
@@ -58,7 +58,7 @@ class StepTypeTest {
                 .isEqualTo("[TIMEOUT] [COLLECT] 수신 파일 대기 타임아웃");
         assertThat(LogCollectorClient.FileProcReq.errStackOf(StepType.SEND, null)).isNull();
 
-        VoiceTarget t = new VoiceTarget(VoiceKind.MEET, "C", "K", null, null, false, null, null, "a.m4a", null, null);
+        VoiceTarget t = new VoiceTarget(VoiceKind.MEET, "C", "K", null, false, null, null, "a.m4a", null, null);
         assertThat(FileProcOutcome.success(t, 1, 1, "z", 1).stepTypeForLog()).isEqualTo(StepType.SEND);
         assertThat(FileProcOutcome.fail(t, FileProcOutcome.STEP_ANALYZE, "x", 1).stepTypeForLog()).isEqualTo(StepType.ANALYZE);
         assertThat(FileProcOutcome.skipped(t, "x").stepTypeForLog()).isNull();

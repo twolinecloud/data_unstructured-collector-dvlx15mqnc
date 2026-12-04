@@ -25,7 +25,7 @@ class PerfRequestTest {
     }
 
     @Test
-    @DisplayName("비우면 화면 기본값 — 접견 150 · 전화 150 · 기 STT 3% · XVARM 확보 워커 1 · STT 처리 워커 31 · 접견 180초 / 전화 120초 고정")
+    @DisplayName("비우면 화면 기본값 — 접견 150 · 전화 150 · 기 STT 3% · 파일 확보 워커 1 · STT 처리 워커 31 · 접견 180초 / 전화 120초 고정")
     void defaults() {
         PerfRequest r = new PerfRequest(null, null, null, null, null, null, null, null, null, null, null, null).withDefaults();
 
@@ -65,12 +65,12 @@ class PerfRequestTest {
     }
 
     @Test
-    @DisplayName("워커 — XVARM 확보 · STT 처리 모두 1~64")
+    @DisplayName("워커 — 파일 확보 · STT 처리 모두 1~64")
     void workerRange() {
         assertThatThrownBy(() -> req(5, 5, 0, null, null, null, null, null).validate(500)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> req(5, 5, 65, null, null, null, null, null).validate(500)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new PerfRequest("T", 5, 5, 0, 0, 4, null, null, null, null, null, null)
-                .withDefaults().validate(500)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("XVARM 확보 워커");
+                .withDefaults().validate(500)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("파일 확보 워커");
         for (int c : new int[] {1, 3, 31, 64}) {
             req(5, 5, c, null, null, null, null, null).validate(500);
         }

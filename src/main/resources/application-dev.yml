@@ -6,7 +6,7 @@
 #
 #  ── 로그 컬렉터는 실물, 상류는 준비되는 대로 ───────────────────────────
 #    로그 컬렉터는 이미 K8s 에 떠 있으므로 처음부터 실물에 붙인다.
-#    보라미·XVARM·STT 는 아직이라 MOCK 으로 두고, 환경변수만 바꿔 하나씩 전환한다.
+#    STT 등 아직 없는 상류는 MOCK 으로 두고, 환경변수만 바꿔 하나씩 전환한다.
 #    (런타임 전환도 가능하지만 파드 재시작 시 이 값으로 돌아온다)
 # ══════════════════════════════════════════════════════════════════════════
 
@@ -46,50 +46,19 @@ voice:
       imsc: ${VOICE_SCHEMA_IMSC:im}
       rerd: ${VOICE_SCHEMA_RERD:re}
       smsm: ${VOICE_SCHEMA_SMSM:sm}
-      xvarm: ${VOICE_SCHEMA_XVARM:}          # 실 XVARM 테이블 미확인 — REAL 모드로 올리기 전에 채운다
       irim: ${VOICE_SCHEMA_IRIM:ir}          # 수용자 이미지 내역 — 개발계 borami-db ir.tb_irim_bsif_ds
-    # 개발계 DB 에는 공통파일기본·XVARM 테이블이 없다(2026-09-12). 기본 MOCK_DEV 가 sm.tb_smsm_cmfi_bs ·
-    # xvarm.asyscontentelement 를 만들어 시딩하고, 실 테이블이 생기면 VOICE_XVARM_MODE=REAL 로 올린다.
-    xvarm-mode: ${VOICE_XVARM_MODE:MOCK_DEV}
-    xvarm-mock:
-      schema-smsm: ${VOICE_XVARM_MOCK_SCHEMA_SMSM:sm}
-      schema-xvarm: ${VOICE_XVARM_MOCK_SCHEMA_XVARM:xvarm}
+    # 개발계 DB 에는 공통파일기본 테이블이 없다(2026-09-12). 기본 MOCK_DEV 가 sm.tb_smsm_cmfi_bs 를
+    # 만들어 시딩하고, 실 테이블이 생기면 VOICE_COMMON_FILE_MODE=REAL 로 올린다.
+    common-file-mode: ${VOICE_COMMON_FILE_MODE:MOCK_DEV}
+    common-file-mock:
+      schema: ${VOICE_COMMON_FILE_MOCK_SCHEMA:sm}
     flag:
       responded-yes: ${VOICE_FLAG_RESPONDED_YES:Y}
       ptcr-yes: ${VOICE_FLAG_PTCR_YES:Y}     # 실DB 관측값은 '0' — 의미 확정 후 조정
       not-deleted: ${VOICE_FLAG_NOT_DELETED:N}
       encrypted: ${VOICE_FLAG_ENCRYPTED:Y}
-  broker:
-    # ⚠ 2026-11-28 2-8 부터 접견 · 사진은 동기화 폴더(voice.acquire.mode=SYNCED)로 받는다 — 아래 브로커 설정은
-    #   브로커 방식으로 되돌릴 때만 쓴다(VOICE_ACQUIRE_MODE=BROKER · VOICE_XVARM_JOIN=TRACE · 4단계에서 삭제).
-    # 개발계 브로커 파드(borami-xvarm-broker, DUMMY 어댑터)는 11-11 부터 replicas 0 이다.
-    # 주소는 미리 꽂아 두고 스위치만 REST 로 올리면 붙는다.
-    #   MOCK → 수집 서비스 안에서 더미 파일을 만든다(브로커 없이 기동 가능)
-    #   REST → 위 파드의 POST /api/v1/xvarm/extract 를 실제로 호출한다
-    # 2026-10-02 결정 — 개발계 기본은 수집기 내장 Mock 브로커(MOCK)다. 복호화 실패 · 경로 문제를 막는다:
-    #   REST(파드 DUMMY 어댑터)는 FILEKEY 원본을 못 읽으면 무음 WAV 를 만들어 주어, 사진은 복호화·이미지 확인에서
-    #   전건 실패하고(대시보드 더미 이미지) 접견은 메타와 무관한 파일을 받는다. 내장 Mock 은 접견이면 메타대로
-    #   암호화한 더미를 만들고, 사진이면 FILEKEY 원본(수집기 저장소)을 그대로 옮긴다.
-    #   실물 브로커를 다시 쓰려면 시뮬레이터에서 REST 로 올리거나(재기동 시 원복) VOICE_BROKER_MODE=REST.
-    mode: ${VOICE_BROKER_MODE:MOCK}          # MOCK | REST
-    # 주소를 명시한다 — 비워 두면 DeployEnvPreset 이 정하는데, 그 판정은 'Windows 이거나 local
-    #   프로파일이면 LOCAL' 이라 Windows 에서 dev 로 띄우면 localhost:8082 로 떨어진다.
-    #   컨테이너에서는 어차피 K8s 로 가지만, 기본값이 OS 에 따라 달라지면 확인이 어렵다.
-    #   차트 ConfigMap 이 VOICE_BROKER_BASE_URL 을 주면 그것이 이긴다.
-    base-url: ${VOICE_BROKER_BASE_URL:http://borami-xvarm-broker-1joiuorqhl:8080}
-    # 시뮬레이터의 원클릭 주소 프리셋. 환경마다 브로커가 사는 곳이 달라
-    # 매번 손으로 치지 않게 둔다. 주소가 바뀌면 여기만 고치면 화면에 그대로 반영된다.
-    presets:
-      - label: "개발계 K8s"
-        url: "http://borami-xvarm-broker-1joiuorqhl:8080"
-      - label: "로컬 PC"
-        url: "http://localhost:8082"
-    # 브로커의 추출 지연(BROKER_DELAY_MS)이 1.5초다. 폴링이 2초면 그 지연을 거의 두 배로
-    #   불린다 — 건당 손해가 배치 전체에 곱해진다.
-    poll-interval-ms: ${VOICE_BROKER_POLL_MS:500}
-    poll-timeout-sec: ${VOICE_BROKER_TIMEOUT_SEC:120}
   # ── 전화 파일 연계 ──────────────────────────────────────────────────────
-  #   ⚠ 브로커(XVARM)와 <b>별개 스위치</b>다. 전화는 XVARM 을 타지 않는다 —
+  #   ⚠ 접견 · 사진(동기화 폴더)과 <b>별개 스위치</b>다 —
   #     보라미가 아닌 별도 서버에 파일이 있고 ESB 가 전화 전용 프로바이더를 구성해 준다.
   #   MOCK : 내부에서 더미 전화 음성을 수신 폴더에 만든다(외부 의존 없음)
   #   ESB  : 연계 프로바이더가 떨궈 주기를 기다린다. 로컬·개발계에는 ESB 가 없어 타임아웃 난다
@@ -111,7 +80,7 @@ voice:
   sync:
     # 쓰기 완료 판정 대기. 이 값이 건당 그대로 곱해진다(10건이면 ×10).
     #   1.5초는 '느린 ESB 가 큰 파일을 망 너머로 쓴다' 를 가정한 값이었는데, 지금 개발계는
-    #   브로커가 같은 볼륨에 복사한다 — 그 가정이 성립하지 않는다.
+    #   전화 더미를 같은 볼륨에 바로 쓴다 — 그 가정이 성립하지 않는다.
     #   ⚠ 실제 ESB 가 붙어 큰 파일이 천천히 들어오면 VOICE_STABLE_CHECK_MS 로 다시 올린다.
     stable-check-ms: ${VOICE_STABLE_CHECK_MS:400}
     wait-timeout-sec: ${VOICE_WAIT_TIMEOUT_SEC:300}
@@ -128,10 +97,9 @@ voice:
   # ── PVC 마운트 지점 — ROOT_DIR = 차트 VOICE_BASE_DIR=/kcais/unstructured_collector(dataMountPath /kcais · 2026-12-02 운영과 같게) ──
   #   차트 dataMountPath /kcais 아래 unstructured_collector/ 가 표준 배치로 자동 생성된다(esb · decoding · sim). STT 결과는 PV 에 남기지 않는다(에이전트 커넥터 전송).
   #   동기화 폴더 = 접견 esb/meet · 사진 esb/photo(같은 PV · VOICE_MEET_DIR · VOICE_PHOTO_DIR).
-  #   브로커로 되돌릴 때만 브로커 파드가 같은 PV 를 마운트하고 BROKER_OUTPUT_DIR 을 접견 수신 폴더와 같은 경로로 맞춘다(브로커 차트 마운트도 /kcais 로).
   dirs:
     base-dir: ${VOICE_BASE_DIR:}
-    xvarm-original: ${VOICE_XVARM_ORIGINAL_DIR:}
+    sim-original: ${VOICE_SIM_ORIGINAL_DIR:}
     receive-meet: ${VOICE_MEET_DIR:}
     receive-phone: ${VOICE_PHONE_DIR:}
     work: ${VOICE_WORK_DIR:}

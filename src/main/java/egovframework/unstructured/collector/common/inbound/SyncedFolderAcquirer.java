@@ -15,7 +15,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 
-/** 파일 확보 — 보라미 동기화 폴더 방식({@code voice.acquire.mode=SYNCED} · 2026-11-26 회의 D2 · D3 · 계획서 2-3). */
+/** 파일 확보 — 보라미 동기화 폴더 방식(2026-11-26 회의 D2 · D3 · 계획서 2-3 · XVARM 브로커는 2026-12-04 지웠다). */
 @Log4j2
 public class SyncedFolderAcquirer implements SourceFileAcquirer {
 
@@ -45,23 +45,6 @@ public class SyncedFolderAcquirer implements SourceFileAcquirer {
     @Override
     public String mode() {
         return "SYNCED(" + props.inbound().naming() + ")";
-    }
-
-    /** DOC_ID(이름 규칙에 따라 원본 파일명)로 찾는다 — FILEKEY 는 필요 없다. */
-    @Override
-    public boolean requiresFileKey() {
-        return false;
-    }
-
-    @Override
-    public boolean reconcilesBatch() {
-        return true;
-    }
-
-    /** 보라미 원본이다 — 건마다 지우지 않는다. */
-    @Override
-    public boolean ownsReceivedFile() {
-        return false;
     }
 
     @Override
@@ -105,8 +88,7 @@ public class SyncedFolderAcquirer implements SourceFileAcquirer {
     }
 
     @Override
-    public Path acquirePhoto(PhotoRequest req, Reconciled reconciled, BooleanSupplier canceled, TraceSink trace) {
-        InboundKey key = req.inbound();
+    public Path acquirePhoto(InboundKey key, Reconciled reconciled, BooleanSupplier canceled, TraceSink trace) {
         Reconciled.Arrival a = take(key, reconciled, canceled);
         if (trace != null) {
             trace.add("동기화 폴더에서 찾기 — " + key.expectedLabel(props.inbound().naming())
@@ -120,7 +102,7 @@ public class SyncedFolderAcquirer implements SourceFileAcquirer {
 
     /** 받은 동기화 파일의 {@code base-dir} 상대 경로(예 {@code photo/20261129/{DOC_ID}.jpg} · 후처리 안 하면 {@code esb/photo/…}). 밖이면 절대 경로. */
     @Override
-    public String photoRecordKey(PhotoRequest req, Path received) {
+    public String photoSourcePath(Path received) {
         Path p = received.toAbsolutePath().normalize();
         try {
             Path base = Path.of(dirs.baseDir()).toAbsolutePath().normalize();

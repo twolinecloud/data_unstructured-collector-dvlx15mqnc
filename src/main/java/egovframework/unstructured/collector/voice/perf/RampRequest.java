@@ -24,12 +24,12 @@ public record RampRequest(
         @Schema(description = "증가 값 — ADD 면 1~32, MULTIPLY 면 2~4", example = "1") Integer stepValue,
         @Schema(description = "최대 워커 수 — 시작 이상 64 이하", example = "32") Integer maxWorkers,
         @Schema(description = "최저 응답 뒤 연속으로 개선이 없으면 멈출 횟수 — 1~10", example = "3") Integer patience,
-        @Schema(description = "확보 시간 한도(초) — 브로커 = XVARM 확보 대기 · 동기화 폴더 = 폴더에서 집기. 넘으면 즉시 멈춤. 0 이면 보지 않는다", example = "60")
+        @Schema(description = "확보 시간 한도(초) — 동기화 폴더에서 집기 · 전화 파일 연계 수신. 넘으면 즉시 멈춤. 0 이면 보지 않는다", example = "60")
         Integer acquireLimitSec,
         @Schema(description = "STT 에러·타임아웃이 나면 즉시 멈출지", example = "true") Boolean stopOnSttError,
         @Schema(description = "실제 대기 모드 — 비우거나 false 면 고속 모드(가상 시간 합산)", example = "false") Boolean realSleep,
-        @Schema(description = "늘릴 워커 — STT(STT 처리 워커, 기본) · ACQUIRE(XVARM 확보 워커)", example = "STT") String rampTarget,
-        @Schema(description = "XVARM 확보 워커 — STT 를 늘릴 때 고정값. 1~64, 기본 1", example = "1") Integer acquireWorkers,
+        @Schema(description = "늘릴 워커 — STT(STT 처리 워커, 기본) · ACQUIRE(파일 확보 워커)", example = "STT") String rampTarget,
+        @Schema(description = "파일 확보 워커 — STT 를 늘릴 때 고정값. 1~64, 기본 1", example = "1") Integer acquireWorkers,
         @Schema(description = "STT 처리 워커 — 확보를 늘릴 때 고정값. 1~64, 기본 31", example = "31") Integer sttWorkers
 ) {
 
@@ -45,7 +45,7 @@ public record RampRequest(
     /** 늘릴 워커. */
     public enum Target {
         STT("STT 처리 워커"),
-        ACQUIRE("XVARM 확보 워커");
+        ACQUIRE("파일 확보 워커");
 
         private final String label;
 
@@ -88,9 +88,9 @@ public record RampRequest(
         try {
             Target.valueOf(rampTarget);
         } catch (IllegalArgumentException | NullPointerException e) {
-            throw new IllegalArgumentException("늘릴 워커는 STT(STT 처리 워커) 또는 ACQUIRE(XVARM 확보 워커)여야 합니다: " + rampTarget);
+            throw new IllegalArgumentException("늘릴 워커는 STT(STT 처리 워커) 또는 ACQUIRE(파일 확보 워커)여야 합니다: " + rampTarget);
         }
-        PerfRequest.validateWorkers("XVARM 확보 워커(고정)", acquireWorkers);
+        PerfRequest.validateWorkers("파일 확보 워커(고정)", acquireWorkers);
         PerfRequest.validateWorkers("STT 처리 워커(고정)", sttWorkers);
         StepMode sm;
         try {
@@ -115,7 +115,7 @@ public record RampRequest(
             throw new IllegalArgumentException("개선 없음 허용 횟수는 1~10 이어야 합니다: " + patience);
         }
         if (acquireLimitSec < 0 || acquireLimitSec > 3_600) {
-            throw new IllegalArgumentException("XVARM 확보 대기 한도는 0~3,600초 이어야 합니다(0 = 보지 않음): " + acquireLimitSec);
+            throw new IllegalArgumentException("파일 확보 한도는 0~3,600초 이어야 합니다(0 = 보지 않음): " + acquireLimitSec);
         }
         if (plan().size() > MAX_STEPS) {
             throw new IllegalArgumentException("단계가 %d개를 넘습니다(%d개) — 증가 값을 키우거나 최대 워커를 줄이십시오"

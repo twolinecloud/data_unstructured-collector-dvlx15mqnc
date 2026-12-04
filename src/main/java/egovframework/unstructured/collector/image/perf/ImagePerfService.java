@@ -50,8 +50,6 @@ public class ImagePerfService {
     private static final int HISTORY_READ_MAX = 200;
     /** 매핑된 순번 — 시딩이 순번 1·2(사진)·3(사진 아님)을 만든다. 최신 사진은 2 다. */
     private static final int LATEST_SN = 2;
-    /** 브로커가 수신 폴더에 떨군 SIM 암호문 이름의 앞부분 — {@code ImageTarget.receiveName()} = img_{CORR_NO}_{IMAGE_SN}.bin. */
-    private static final String RECEIVED_PREFIX = "img_" + ImageSimulationService.PREFIX;
     /** 대시보드용(REAL) 한 번에 만들 수 있는 최대 — DMY 더미 생성기 상한. */
     private static final int DASHBOARD_MAX = 300;
 
@@ -108,7 +106,7 @@ public class ImagePerfService {
     /** 의도적 실패 지점 — RANDOM 은 수신·복호화·저장·매핑에 고르게 나눈다. */
     public enum FailStage {
         RANDOM(null),                 // 단계를 무작위로 고른다
-        ACQUIRE(ImageStage.ACQUIRE),  // 파일 수신(브로커) 단계에서 실패
+        ACQUIRE(ImageStage.ACQUIRE),  // 파일 확보(동기화 폴더) 단계에서 실패
         DECRYPT(ImageStage.DECRYPT),  // 복호화 단계에서 실패
         SAVE(ImageStage.SAVE),        // 저장 단계에서 실패
         MAP(ImageStage.MAP);          // DB 매핑 단계에서 실패
@@ -362,7 +360,7 @@ public class ImagePerfService {
             List<String> seeded;
             Set<String> before;
             if (run.real() && req.mode() == Mode.NEW) {
-                run.to(Phase.PREPARING, "대시보드용(REAL) — DMY 더미 정리 후 DMYIMG 사진 %d명분 생성 (보라미 3테이블 + 암호화 더미) — %s"
+                run.to(Phase.PREPARING, "대시보드용(REAL) — DMY 더미 정리 후 DMYIMG 사진 %d명분 생성 (보라미 2테이블 + 더미 사진 → 사진 동기화 폴더) — %s"
                         .formatted(req.count(), dbKind.label()));
                 seed = seedDashboard(req.count());
                 @SuppressWarnings("unchecked")
@@ -381,7 +379,7 @@ public class ImagePerfService {
                 seed = new LinkedHashMap<>();
                 seed.put("inmates", seeded.size());
             } else if (req.mode() == Mode.NEW) {
-                run.to(Phase.PREPARING, "남은 SIM 정리 후 SIM 사진 %d명분 생성 (보라미 3테이블 + 암호화 더미) — %s"
+                run.to(Phase.PREPARING, "남은 SIM 정리 후 SIM 사진 %d명분 생성 (보라미 2테이블 + 더미 사진 → 사진 동기화 폴더) — %s"
                         .formatted(req.count(), dbKind.label()));
                 seed = sim.seed(req.count());
                 seeded = sim.seededCorrNos();
@@ -414,7 +412,7 @@ public class ImagePerfService {
             poolPeak.reset();
             ImageCollectService.ImageRunResult r = collect.run(new ImageCollectService.ImageRunRequest(
                     null, run.prefix(), seeded.size(), req.workers(), force, req.latencyMs(), "PERF", !run.real(),
-                    true,   // SIM · DMY 원본은 수집기 저장소에만 있다 — 내장 Mock 브로커로 받는다
+                    true,   // SIM 검증 표시 — 파일은 보라미 동기화 흉내가 사진 동기화 폴더에 넣어 준다
                     injected));
             Map<String, Object> hikari = new LinkedHashMap<>(poolPeak.snapshot());
             Map<String, Object> after = poolPeak.state();
@@ -581,23 +579,15 @@ public class ImagePerfService {
         trace.add(V, "저장 사진 — PV 의 이미지 폴더(수용자별 하위 폴더)", "SHELL",
                 "find " + root + " -type f -name '" + prefix + "*' | wc -l",
                 exist + "   # 매핑 " + mapped + "행 중 파일이 있는 것");
-        trace.add(V, "수신 폴더 잔여물 — 받은 파일(img_{수용자}_{순번}.bin)은 처리 뒤 지운다", "SHELL",
-                "ls " + dirs.receiveMeet().replace('\\', '/') + " | grep -c '^" + RECEIVED_PREFIX + "'",
-                String.valueOf(countReceived()));
+        trace.add(V, "사진 동기화 폴더 — 대조 · 미도착 장부 · 끝난 사진 정리(배치 끝 한 번 · 보관 기간 청소)", "SHELL",
+                "ls -R " + dirs.receivePhoto().replace('\\', '/') + " | grep -c '" + ImageSimulationService.PREFIX + "'",
+                String.valueOf(r.inbound()));
         trace.add(V, "원문 일치 — 저장 사진의 SHA-256 = SIM 원본(평문) 해시", "CODE",
                 "sha256sum " + root + "/<수용자>/<파일>   # 시뮬레이터가 만든 원문 해시와 대조",
                 plainOk + "/" + plainChecked + " 일치");
         trace.add(V, "커넥션 풀 반납 — 끝난 뒤 사용 0 · 대기 0", "CODE",
                 "HikariPoolMXBean.getActiveConnections() / getThreadsAwaitingConnection()",
                 String.valueOf(poolAfter));
-    }
-
-    private long countReceived() {
-        try (var s = Files.list(Path.of(dirs.receiveMeet()))) {
-            return s.filter(p -> p.getFileName().toString().startsWith(RECEIVED_PREFIX)).count();
-        } catch (Exception e) {
-            return 0L;
-        }
     }
 
     private static void item(List<Map<String, Object>> items, String key, boolean ok, String label) {
@@ -673,7 +663,7 @@ public class ImagePerfService {
                         "injected", o.injected()))
                 .toList());
         Map<String, Object> env = new LinkedHashMap<>();
-        env.put("broker", r.broker());
+        env.put("acquiredFrom", r.acquiredFrom());
         env.put("decrypt", modes.decrypt().name());
         env.put("db", dbKind.label());
         env.put("adminDb", adminDb.isH2() ? "로컬 H2" : adminDb.url());

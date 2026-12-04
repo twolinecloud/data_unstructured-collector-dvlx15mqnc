@@ -24,12 +24,8 @@ voice:
       rerd: ${VOICE_SCHEMA_RERD:re}
       smsm: ${VOICE_SCHEMA_SMSM:sm}
       irim: ${VOICE_SCHEMA_IRIM:ir}
-    xvarm-mode: ${VOICE_XVARM_MODE:REAL}   # 공통파일기본은 실 sm 스키마(개발계 목 테이블 아님)
-  # 접견 · 사진은 동기화 폴더로 받는다(voice.acquire.mode=SYNCED 기본 · 대조 300초 간격 · 예산 30분 — application.yml).
-  #   브로커 설정은 되돌릴 때만 쓴다(VOICE_ACQUIRE_MODE=BROKER · VOICE_XVARM_JOIN=TRACE · 4단계에서 삭제).
-  #   REST 를 지우지 않는 이유 — 지우면 되돌렸을 때 기본값 MOCK(가짜 파일)이 잡힌다
-  broker:
-    mode: ${VOICE_BROKER_MODE:REST}
+    common-file-mode: ${VOICE_COMMON_FILE_MODE:REAL}   # 공통파일기본은 실 sm 스키마(개발계 목 테이블 아님)
+  # 접견 · 사진은 동기화 폴더로 받는다(대조 300초 간격 · 예산 30분 — application.yml · XVARM 브로커는 2026-12-04 지웠다).
   stt:
     mode: ${VOICE_STT_MODE:PROCESS}           # 온프레미스 전처리 audio/process(전사 · 낱말 · 운율 한 번에) — 주소는 GENON_STT_BASE_URL · 실호출은 GENON_STT_MODE=REST
   decrypt:
@@ -46,7 +42,7 @@ voice:
   #   수신 폴더에 남는 것은 미도착 · 대상 밖 파일뿐 — 보관 청소(도착 시각 7일)는 수신 · 정리 폴더 둘 다 본다
   dirs:
     base-dir: ${VOICE_BASE_DIR:}
-    xvarm-original: ${VOICE_XVARM_ORIGINAL_DIR:}
+    sim-original: ${VOICE_SIM_ORIGINAL_DIR:}
     receive-meet: ${VOICE_MEET_DIR:}
     receive-phone: ${VOICE_PHONE_DIR:}
     work: ${VOICE_WORK_DIR:}
@@ -57,7 +53,7 @@ voice:
   batch:
     schedule-enabled: ${VOICE_SCHEDULE_ENABLED:true}
     retain-source-file: false     # 복호화된 원본 음성은 STT 후 지운다
-    acquire-workers: 1            # 파일 확보 워커(동기화 폴더 읽기 · 되돌리면 XVARM 브로커) — 운영은 1 고정(원천 부하 최소화)
+    acquire-workers: 1            # 파일 확보 워커(동기화 폴더 읽기) — 운영은 1 고정(원천 부하 최소화)
     concurrency: 1                # STT 처리 워커 — 운영은 순차 고정(환경변수로도 바꾸지 않는다). 성능 테스트 결과로 정한다
 
 log-collector:

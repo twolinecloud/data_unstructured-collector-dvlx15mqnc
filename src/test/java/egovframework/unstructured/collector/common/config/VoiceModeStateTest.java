@@ -18,20 +18,18 @@ class VoiceModeStateTest {
     @BeforeEach
     void setUp() {
         VoiceProperties p = props();
-        state = new VoiceModeState(p, new egovframework.unstructured.collector.common.config.DeployEnvPreset(new org.springframework.mock.env.MockEnvironment(), p, ""));
+        state = new VoiceModeState(p);
         state.resetToConfigured();
     }
 
     private VoiceProperties props() {
         return new VoiceProperties(
                 new VoiceProperties.Source(VoiceProperties.SourceMode.MOCK, "", "",
-                        new VoiceProperties.Schema("", "", "", "", ""),
+                        new VoiceProperties.Schema("", "", "", ""),
                         new VoiceProperties.Flag("Y", "Y", "N", "Y"),
-                        VoiceProperties.XvarmMode.MOCK_DEV, new VoiceProperties.XvarmMock("sm", "xvarm"),
+                        VoiceProperties.CommonFileMode.MOCK_DEV, new VoiceProperties.CommonFileMock("sm"),
                         new VoiceProperties.LocalH2("jdbc:h2:mem:t", "sa", "", 10, 0),
-                        new VoiceProperties.DirectDb("jdbc:postgresql://localhost:1/x", "", "u", "", 1000, 1, 0, 60000, true),
-                        VoiceProperties.XvarmJoin.TRACE),
-                new VoiceProperties.Broker(VoiceProperties.BrokerMode.MOCK, "", java.util.List.of(), 100, 10),
+                        new VoiceProperties.DirectDb("jdbc:postgresql://localhost:1/x", "", "u", "", 1000, 1, 0, 60000, true)),
                 new VoiceProperties.Phone(VoiceProperties.PhoneMode.MOCK),
                 new VoiceProperties.Sync(10, 5, EsbFileNamingPolicy.Policy.ORIGINAL),
                 new VoiceProperties.Dirs("b", "m", "p", "w", "", "", "", ""),
@@ -40,7 +38,7 @@ class VoiceModeStateTest {
                 new VoiceProperties.Batch(20, false,
                         List.of("0", "1"), List.of("1", "4", "5", "7"), 500, "VOICE_ANALYSIS", "TEST_BATCH", "UNSTRUCTURED", false),
                 new VoiceProperties.Sim(false),
-                new VoiceProperties.Acquire(VoiceProperties.AcquireMode.BROKER), VoiceProperties.Inbound.defaults());
+                VoiceProperties.Inbound.defaults());
     }
 
     @Test
@@ -48,7 +46,7 @@ class VoiceModeStateTest {
     void initialFromProperties() {
         assertThat(state.snapshot())
                 .containsEntry("source", "MOCK")
-                .containsEntry("broker", "MOCK")
+                .containsEntry("commonFile", "MOCK_DEV")
                 .containsEntry("decrypt", "SKIP")
                 .containsEntry("stt", "MOCK");
     }

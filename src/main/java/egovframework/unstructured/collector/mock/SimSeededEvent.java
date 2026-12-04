@@ -9,7 +9,7 @@ import java.time.LocalDateTime;
 import java.util.EnumSet;
 import java.util.Set;
 
-/** 시뮬레이션 · 더미 데이터를 만들고 난 뒤의 알림 — 동기화 폴더 방식이면 {@link SimInboundSync} 가 받아서 보라미 배치가 해 줄 일(동기화 폴더에 {@code {DOC_ID}.*} 넣기)을 흉내 낸다(XVARM 제거 2-7). */
+/** 시뮬레이션 · 더미 데이터를 만들고 난 뒤의 알림 — {@link SimInboundSync} 가 받아서 보라미 배치가 해 줄 일(동기화 폴더에 {@code {DOC_ID}.*} 넣기)을 흉내 낸다. */
 public record SimSeededEvent(
         String source,           // 보낸 곳(로그 · 상태 표시)
         Set<InboundKind> kinds,  // 만든 종류 — 접견 · 사진

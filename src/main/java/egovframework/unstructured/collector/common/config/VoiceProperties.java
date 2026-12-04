@@ -9,7 +9,6 @@ import java.util.List;
 @ConfigurationProperties(prefix = "voice")
 public record VoiceProperties(
         @DefaultValue Source source,
-        @DefaultValue Broker broker,
         @DefaultValue Phone phone,
         @DefaultValue Sync sync,
         @DefaultValue Dirs dirs,
@@ -17,16 +16,10 @@ public record VoiceProperties(
         @DefaultValue Stt stt,
         @DefaultValue Batch batch,
         @DefaultValue Sim sim,
-        @DefaultValue Acquire acquire,
         @DefaultValue Inbound inbound
 ) {
 
-    /** 원천 파일(접견 녹음 · 수용자 사진)을 받아 오는 방식 — XVARM 제거(2026-11-26 회의 D2)의 전환 스위치. */
-    public record Acquire(
-            @DefaultValue("SYNCED") AcquireMode mode
-    ) {}
-
-    /** 동기화 폴더(보라미 배치가 넣어 주는 접견 · 사진 파일)를 읽는 규칙 — {@code acquire.mode=SYNCED} 에서만 쓴다(2단계). */
+    /** 동기화 폴더(보라미 배치가 넣어 주는 접견 · 사진 파일)를 읽는 규칙 — 원천 파일은 이 폴더로만 받는다(2026-11-26 회의 D2 · XVARM 제거). */
     public record Inbound(
             /** 파일 이름 규칙 — DOC_ID(확장자를 뺀 이름 = 공통파일 DOC_ID) · SAVE_NAME(1203 수집쿼리 SAVE_FILE_NM) · ORIGINAL(녹취 파일명) · MANIFEST(보라미 목록 파일) */
             @DefaultValue("DOC_ID") InboundNaming naming,
@@ -73,15 +66,13 @@ public record VoiceProperties(
             @DefaultValue("") String interfaceId,
             @DefaultValue Schema schema,
             @DefaultValue Flag flag,
-            /** XVARM 연동 — DIRECT_JDBC(개발계 DB)에서 접견 4단 조인의 뒤 두 테이블을 어디서 볼지. */
-            @DefaultValue("MOCK_DEV") XvarmMode xvarmMode,
-            @DefaultValue XvarmMock xvarmMock,
+            /** 공통파일기본({@code TB_SMSM_CMFI_BS}) — DIRECT_JDBC 에서 개발계 DB 에 없는 이 표를 우리가 만들어 쓸지(MOCK_DEV) · 실 표를 볼지(REAL). */
+            @DefaultValue("MOCK_DEV") CommonFileMode commonFileMode,
+            @DefaultValue CommonFileMock commonFileMock,
             /** {@code MOCK (로컬 H2)} 가 보는 인메모리 DB. 기동 시 Mock 스키마·필터 검증 행을 깔고 시뮬레이션 데이터를 시딩한다. */
             @DefaultValue LocalH2 localH2,
             /** {@code 개발계 DB}(DIRECT_JDBC) 가 보는 실제 DB — 개발계 borami-db(PostgreSQL) 또는 운영 보라미(Oracle). */
-            @DefaultValue DirectDb directDb,
-            /** 대상 조회(접견 · 사진)에 XVARM 표({@code ASYSCONTENTELEMENT})를 붙일지. */
-            @DefaultValue("NONE") XvarmJoin xvarmJoin
+            @DefaultValue DirectDb directDb
     ) {}
 
     /** 로컬 H2 Mock 보라미. */
@@ -112,12 +103,9 @@ public record VoiceProperties(
             @DefaultValue("true") boolean pooled
     ) {}
 
-    /** XVARM DB MOCK(개발계) — 개발계 borami-db(PostgreSQL)에 우리가 만드는 두 테이블이 놓일 스키마. */
-    public record XvarmMock(
-            /** 공통파일기본 {@code tb_smsm_cmfi_bs} 를 만들 스키마 */
-            @DefaultValue("sm") String schemaSmsm,
-            /** XVARM {@code asyscontentelement} 를 만들 스키마 */
-            @DefaultValue("xvarm") String schemaXvarm
+    /** 공통파일기본 MOCK(개발계) — 개발계 borami-db(PostgreSQL)에 우리가 만드는 공통파일기본 {@code tb_smsm_cmfi_bs} 가 놓일 스키마. */
+    public record CommonFileMock(
+            @DefaultValue("sm") String schema
     ) {}
 
     /** 보라미 테이블이 놓인 스키마. */
@@ -128,8 +116,6 @@ public record VoiceProperties(
             @DefaultValue("") String rerd,
             /** 공통파일기본 — 실제 {@code sm} (2026-09-12 기준 borami-db 에 테이블 자체가 없음) */
             @DefaultValue("") String smsm,
-            /** XVARM 콘텐츠 메타 — 실제 스키마 미확인 (borami-db 에 없음) */
-            @DefaultValue("") String xvarm,
             /** 수용자 이미지 내역 {@code TB_IRIM_BSIF_DS} — 실제 {@code ir}(2026-09-29 개발계 확인) */
             @DefaultValue("") String irim
     ) {}
@@ -146,26 +132,7 @@ public record VoiceProperties(
             @DefaultValue("Y") String encrypted
     ) {}
 
-    /** 보라미 WAS 안에 배포될 XVARM 브로커 호출 설정. */
-    public record Broker(
-            @DefaultValue("MOCK") BrokerMode mode,
-            /** 브로커 주소. 기동 초기값이며, 시뮬레이터에서 런타임으로 바꿀 수 있다 ({@code VoiceModeState.brokerBaseUrl}). */
-            @DefaultValue("") String baseUrl,
-            /** 시뮬레이터의 원클릭 주소 프리셋. */
-            List<Preset> presets,
-            /** 추출 완료를 기다리는 폴링 간격. 브로커는 202 로 받고 상태를 따로 알려준다. */
-            @DefaultValue("2000") long pollIntervalMs,
-            @DefaultValue("120") int pollTimeoutSec
-    ) {
-        public Broker {
-            presets = (presets == null) ? List.of() : List.copyOf(presets);
-        }
-    }
-
-    /** 시뮬레이터에서 한 번에 고를 수 있는 주소 후보. */
-    public record Preset(String label, String url) {}
-
-    /** 전화 파일 연계 경로. 브로커(XVARM)와 무관한 별도 트랙이다. */
+    /** 전화 파일 연계 경로 — 접견 · 사진(동기화 폴더)과 따로 도는 트랙이다. */
     public record Phone(
             @DefaultValue("MOCK") PhoneMode mode
     ) {}
@@ -186,9 +153,9 @@ public record VoiceProperties(
             @DefaultValue("") String receiveMeet,
             @DefaultValue("") String receivePhone,
             @DefaultValue("") String work,
-            /** XVARM 접견 원본 음성 스토리지 — 시뮬레이션 데이터 생성이 DB 파일명과 1:1 인 경량 더미 파일을 여기에 쓴다. */
-            @DefaultValue("") String xvarmOriginal,
-            /** 사진 동기화 폴더 — {@code acquire.mode=SYNCED}(2단계)에서 보라미가 사진을 넣는 전용 폴더(회의 D5). */
+            /** 시뮬레이션 원본(개발 · 로컬 전용) — 시뮬레이션 데이터 생성이 DB 파일명과 1:1 인 경량 더미 파일을 여기에 쓴다. */
+            @DefaultValue("") String simOriginal,
+            /** 사진 동기화 폴더 — 보라미가 사진을 넣는 전용 폴더(회의 D5). */
             @DefaultValue("") String receivePhoto,
             /** ESB 후처리 정리 폴더(접견) — 비우면 {ROOT}/meet. 대조로 도착이 확인된 파일을 (YYYYMMDD/) 아래로 옮겨 둔다 */
             @DefaultValue("") String sortedMeet,
@@ -246,27 +213,10 @@ public record VoiceProperties(
         ESB_HTTP2DB   // ESB 연계 서버 경유(HTTP2DB)
     }
 
-    /** XVARM 연동 — MOCK_DEV(개발계 DB 에 우리가 만든 테이블) / REAL(실 XVARM DB·공통파일 테이블). */
-    public enum XvarmMode {
-        MOCK_DEV,  // 개발계 DB 에 우리가 만든 테이블
-        REAL       // 실 XVARM DB · 공통파일 테이블
-    }
-
-    public enum BrokerMode {
-        MOCK,  // 내부 Mock 브로커
-        REST   // 실 브로커 REST 호출
-    }
-
-    /** 원천 파일 확보 — BROKER(건마다 XVARM 브로커 추출 · 지금) / SYNCED(보라미 동기화 폴더 대조 · 2단계). */
-    public enum AcquireMode {
-        BROKER,  // 건마다 XVARM 브로커 추출(지금)
-        SYNCED   // 보라미 동기화 폴더 대조(2단계)
-    }
-
-    /** 대상 조회의 XVARM 표 — TRACE(LEFT JOIN 으로 FILEKEY · 브로커에 필요) / NONE(붙이지 않음). */
-    public enum XvarmJoin {
-        NONE,   // XVARM 표를 붙이지 않는다
-        TRACE   // LEFT JOIN 으로 FILEKEY 를 가져온다(브로커에 필요)
+    /** 공통파일기본 — MOCK_DEV(개발계 DB 에 우리가 만든 표) / REAL(실 공통파일 표). */
+    public enum CommonFileMode {
+        MOCK_DEV,  // 개발계 DB 에 우리가 만든 표
+        REAL       // 실 공통파일 표
     }
 
     /** 동기화 파일 이름 규칙(Q-a) — DOC_ID · SAVE_NAME · ORIGINAL(녹취 파일명) · MANIFEST(보라미 목록 파일). */

@@ -1,6 +1,5 @@
 package egovframework.unstructured.collector.mock;
 
-import egovframework.unstructured.collector.common.broker.MockXvarmBrokerClient;
 import egovframework.unstructured.collector.common.config.VoiceDirState;
 import egovframework.unstructured.collector.common.config.VoiceProperties;
 import egovframework.unstructured.collector.common.inbound.InboundKey;
@@ -50,7 +49,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 /**
- * 보라미 동기화 흉내(XVARM 제거 2-7) — 시뮬레이션 데이터를 만들면 동기화 폴더에 파일이 저절로 놓여 배치가 그대로 통하고,
+ * 보라미 동기화 흉내 — 시뮬레이션 데이터를 만들면 동기화 폴더에 파일이 저절로 놓여 배치가 그대로 통하고,
  * 장애 흉내는 사유별로 그 건만 실패시키며, 다시 흉내 내면 찌꺼기를 치워 재실행이 통과하는지 본다.
  */
 @SpringBootTest(properties = {
@@ -58,16 +57,13 @@ import static org.mockito.Mockito.verify;
         "image.admin-db.username=sa",
         "image.admin-db.password=",
         "voice.source.mode=MOCK",
-        "voice.broker.mode=MOCK",
         "voice.decrypt.mode=SKIP",
         "log-collector.enabled=false",
         "agent-connector.enabled=false",
         "voice.sim.seed-on-startup=false",
         "voice.sync.wait-timeout-sec=10",
         "voice.sync.stable-check-ms=20",
-        // 동기화 폴더 방식 · XVARM 조인 없음(2-8 목표 설정) · 예산 0 = 한 번 보고 끝 · 자동 흉내는 기본(켜짐) 그대로
-        "voice.acquire.mode=SYNCED",
-        "voice.source.xvarm-join=NONE",
+        // 예산 0 = 한 번 보고 끝 · 자동 흉내는 기본(켜짐) 그대로
         "voice.inbound.reconcile.budget-min=0",
         "unstructured.mock.dashboard.enabled=true",
         "unstructured.mock.daily.enabled=false"
@@ -106,8 +102,6 @@ class SimInboundSyncTest {
     private SourceFileAcquirer acquirer;
     @Autowired
     private DummyDataService dummy;
-    @MockitoSpyBean
-    private MockXvarmBrokerClient mockBroker;
 
     private Path todayMeet;
     private Path todayPhoto;
@@ -126,7 +120,6 @@ class SimInboundSyncTest {
         String ymd = LocalDate.now(KST).format(DateTimeFormatter.BASIC_ISO_DATE);
         todayMeet = meetDir.resolve(ymd);
         todayPhoto = photoDir.resolve(ymd);
-        clearInvocations(mockBroker);
     }
 
     @AfterEach
@@ -188,7 +181,7 @@ class SimInboundSyncTest {
     }
 
     @Test
-    @DisplayName("음성 시뮬레이션 생성 → 접견 7건이 {DOC_ID}.wav 로 오늘 날짜 폴더에 저절로 놓이고 → 배치 7건 성공 · 성공 건 파일은 지움 · 브로커 0회")
+    @DisplayName("음성 시뮬레이션 생성 → 접견 7건이 {DOC_ID}.wav 로 오늘 날짜 폴더에 저절로 놓이고 → 배치 7건 성공 · 성공 건 파일은 지움")
     void seedAutoPlacesMeetAndBatchSucceeds() {
         assertThat(acquirer).isInstanceOf(SyncedFolderAcquirer.class);
         voiceSim.seed();
@@ -207,8 +200,6 @@ class SimInboundSyncTest {
         assertThat(r.targetCnt()).isEqualTo(7);
         assertThat(r.successCnt()).as("실패: %s", r.outcomes()).isEqualTo(7);
         assertThat(ts).allSatisfy(t -> assertThat(placedPath(t)).as("성공 건 파일은 배치 끝에 지운다").doesNotExist());
-        verify(mockBroker, never()).extract(any(), any());
-        verify(mockBroker, never()).extract(any());
     }
 
     @Test
@@ -298,7 +289,7 @@ class SimInboundSyncTest {
     }
 
     @Test
-    @DisplayName("사진 시뮬레이션 생성 → 최신 사진 3장이 {DOC_ID}.jpg 로 저절로 놓이고 → 사진 배치 3건 성공(SIM 원문 대조) · 브로커 0회")
+    @DisplayName("사진 시뮬레이션 생성 → 최신 사진 3장이 {DOC_ID}.jpg 로 저절로 놓이고 → 사진 배치 3건 성공(SIM 원문 대조)")
     void imageSeedAutoPlacesPhotos() {
         imageSim.seed(3);
 
@@ -315,7 +306,6 @@ class SimInboundSyncTest {
 
         assertThat(r.success()).as("실패: %s", r.outcomes()).isEqualTo(3);
         assertThat(r.fail()).isZero();
-        verify(mockBroker, never()).extractFile(any());
     }
 
     @Test

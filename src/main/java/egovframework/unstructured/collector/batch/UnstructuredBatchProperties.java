@@ -40,7 +40,7 @@ public record UnstructuredBatchProperties(
      *
      * @param includeImage  음성 뒤에 수용자 이미지 수집도 돌릴지. 기본 끔 — 정형 수집기의 {@code PHOTO_REF}
      *                      반영 순서가 아직 정해지지 않았다(회의록 5-4). 켜면 <b>순차(음성 → 이미지)</b> — 병렬은
-     *                      보라미 부하·브로커 동시성을 검증하지 않았다
+     *                      보라미 부하·동기화 폴더(NFS) 동시성을 검증하지 않았다
      * @param execIdWaitMs  바로 실행·재처리 접수 뒤 실제 execId(로그 컬렉터 채번)를 기다리는 상한. admin-api 의
      *                      호출 타임아웃(기본 3초)보다 충분히 짧아야 한다
      */

@@ -2,3 +2,10 @@
 # 테스트는 네트워크로 나가지 않게 내장 수신기(MOCK)로 못 박는다(classpath:/config/ 프로필 파일이 루트 application-dev.yml 을 덮는다).
 agent-connector:
   mode: MOCK
+
+# 파일 확보 대조 예산 0 — config/application.yml 과 같은 이유(dev 프로필 파일의 5분을 덮는다).
+voice:
+  inbound:
+    reconcile:
+      interval-sec: 1
+      budget-min: 0

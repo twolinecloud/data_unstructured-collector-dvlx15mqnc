@@ -19,7 +19,7 @@ class InboundKeySaveNameTest {
     private static final Instant T = Instant.parse("2026-12-02T09:00:00Z");
 
     private static VoiceTarget meet(String corrNo, String tareFileNo, String cmmnFileId) {
-        return new VoiceTarget(VoiceKind.MEET, corrNo, tareFileNo, "DOC-" + tareFileNo, null, true, null,
+        return new VoiceTarget(VoiceKind.MEET, corrNo, tareFileNo, "DOC-" + tareFileNo, true, null,
                 "/rec", "rec_001.wav", null, LocalDateTime.of(2026, 12, 1, 10, 0), "orig.M4A", cmmnFileId);
     }
 
@@ -76,7 +76,7 @@ class InboundKeySaveNameTest {
     @Test
     @DisplayName("접견 생성일이 비면 00000000 · 1202 이름(날짜 없음)은 걸리지 않는다")
     void meetCrtYmd() {
-        VoiceTarget noDate = new VoiceTarget(VoiceKind.MEET, "2026001", "T-77", "DOC-T-77", null, true, null,
+        VoiceTarget noDate = new VoiceTarget(VoiceKind.MEET, "2026001", "T-77", "DOC-T-77", true, null,
                 "/rec", "rec_001.wav", null, null, "orig.M4A", "F0001");
         assertThat(InboundKey.meet(noDate).saveStem()).isEqualTo("MEET_2026001_00000000_T-77_F0001");
         assertThat(index("MEET_2026001_T-77_F0001.m4a").find(InboundKey.meet(meet("2026001", "T-77", "F0001")),
@@ -120,7 +120,6 @@ class InboundKeySaveNameTest {
     @Test
     @DisplayName("SYNCED + SAVE_NAME 은 기동할 수 있다(MANIFEST 만 막는다)")
     void configAllowsSaveName() {
-        InboundConfig.check(egovframework.unstructured.collector.common.config.VoiceProperties.AcquireMode.SYNCED,
-                egovframework.unstructured.collector.common.config.VoiceProperties.XvarmJoin.NONE, InboundNaming.SAVE_NAME);
+        InboundConfig.check(InboundNaming.SAVE_NAME);
     }
 }

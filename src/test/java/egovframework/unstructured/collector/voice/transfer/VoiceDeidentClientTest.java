@@ -37,7 +37,7 @@ class VoiceDeidentClientTest {
 
     private static VoiceTarget target() {
         return new VoiceTarget(egovframework.unstructured.collector.common.model.VoiceKind.PHONE, "SIM00000000000001",
-                "VRFC0001", "DOC1", "KEY1", true, null, "/src", "a.wav", null, java.time.LocalDateTime.now());
+                "VRFC0001", "DOC1", true, null, "/src", "a.wav", null, java.time.LocalDateTime.now());
     }
 
     private VoiceDeidentClient client(AgentConnectorProperties p, boolean mask) {

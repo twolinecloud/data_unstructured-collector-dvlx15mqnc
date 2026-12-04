@@ -4,7 +4,7 @@
 # 커밋되는 순간 GitHub 에 그대로 남는다.
 #
 # 로컬에서 이 값으로 앞뒤가 맞는 이유: 복호화를 REAL 로 올리면 Mock 이 같은 키로 암호화해서
-# 떨군다 — 접견은 MockXvarmBrokerClient.maybeEncrypt, 전화는 MockPhoneFileProvider.maybeEncrypt.
+# 떨군다 — 접견 · 사진은 SimMediaBodies.maybeEncrypt(보라미 동기화 흉내), 전화는 MockPhoneFileProvider.maybeEncrypt.
 # 그래서 실제 키가 없어도 수집 → 복호화 → STT 전 구간을 REAL 로 돌려 볼 수 있다.
 #
 # 전화의 실제 복호화 사양(ARIA-128 등)은 아직 미확정이다(Q13). 로컬에서 푸는 것은

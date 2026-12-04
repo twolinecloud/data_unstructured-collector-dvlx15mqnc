@@ -66,7 +66,7 @@ class SttRouterProcessTest {
     private VoiceFile phoneFile() throws Exception {
         Path wav = tmp.resolve("p.wav");
         Files.write(wav, AudioSampleGenerator.sineWav(2, 16_000, 440d));
-        VoiceTarget t = new VoiceTarget(VoiceKind.PHONE, "2026000456", "VRFC0000000009", null, null, false, "K", "/v/p",
+        VoiceTarget t = new VoiceTarget(VoiceKind.PHONE, "2026000456", "VRFC0000000009", null, false, "K", "/v/p",
                 "p.wav", null, LocalDateTime.of(2026, 11, 16, 14, 5, 7));
         return new VoiceFile(t, wav, Files.size(wav), "wav", true);
     }

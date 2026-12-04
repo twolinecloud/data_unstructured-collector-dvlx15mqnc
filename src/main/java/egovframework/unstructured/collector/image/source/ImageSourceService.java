@@ -314,29 +314,23 @@ public class ImageSourceService {
         return out;
     }
 
-    /** 2·3단계 — 문서ID · FILEKEY(· 파일명 · 암호화 여부)를 채운다. */
-    public List<ImageTarget> attachFileKeys(List<ImageTarget> latest) {
+    /** 2단계 — 문서ID(· 파일명 · 암호화 여부)를 공통파일기본에서 채운다. 동기화 폴더는 이 DOC_ID 로 찾는다. */
+    public List<ImageTarget> attachDocIds(List<ImageTarget> latest) {
         List<String> ids = latest.stream().map(ImageTarget::imageCmmnFileId).filter(s -> s != null && !s.isBlank())
                 .distinct().toList();
         Map<String, FileRow> byId = new HashMap<>();
-        boolean xvarm = voiceProps.source().xvarmJoin() == VoiceProperties.XvarmJoin.TRACE;
-        String sql = xvarm
-                ? "SELECT C.CMMN_FILE_ID, C.DOC_ID, C.FILE_NM, C.CMMN_FILE_ENC_YN, X.FILEKEY"
-                        + "  FROM " + tables.smsmCmfiBs() + " C"
-                        + "  LEFT JOIN " + tables.asysContentElement() + " X ON X.ELEMENTID = C.DOC_ID"
-                        + " WHERE C.CMMN_FILE_ID IN (:ids)"
-                : "SELECT C.CMMN_FILE_ID, C.DOC_ID, C.FILE_NM, C.CMMN_FILE_ENC_YN, CAST(NULL AS VARCHAR(1)) AS FILEKEY"
-                        + "  FROM " + tables.smsmCmfiBs() + " C"
-                        + " WHERE C.CMMN_FILE_ID IN (:ids)";
+        String sql = "SELECT C.CMMN_FILE_ID, C.DOC_ID, C.FILE_NM, C.CMMN_FILE_ENC_YN"
+                + "  FROM " + tables.smsmCmfiBs() + " C"
+                + " WHERE C.CMMN_FILE_ID IN (:ids)";
         NamedParameterJdbcTemplate named = new NamedParameterJdbcTemplate(jdbc);
         for (int i = 0; i < ids.size(); i += 500) {
             named.query(sql, new MapSqlParameterSource("ids", ids.subList(i, Math.min(ids.size(), i + 500))), rs -> {
-                byId.put(rs.getString("CMMN_FILE_ID"), new FileRow(rs.getString("DOC_ID"), rs.getString("FILEKEY"),
+                byId.put(rs.getString("CMMN_FILE_ID"), new FileRow(rs.getString("DOC_ID"),
                         rs.getString("FILE_NM"), rs.getString("CMMN_FILE_ENC_YN")));
             });
         }
         if (!ids.isEmpty()) {
-            // ②③ 실행 기록 — 첫 묶음의 조인(값을 채운 SQL · 결과 표본)
+            // ② 실행 기록 — 첫 묶음의 조회(값을 채운 SQL · 결과 표본)
             List<String> first = ids.subList(0, Math.min(ids.size(), 500));
             String shown = inline(sql, new MapSqlParameterSource("ids", first)) + ";";
             List<Map<String, Object>> rows = new ArrayList<>();
@@ -347,37 +341,26 @@ public class ImageSourceService {
                 m.put("DOC_ID", f == null ? null : f.docId());
                 m.put("FILE_NM", f == null ? null : f.fileName());
                 m.put("CMMN_FILE_ENC_YN", f == null ? null : f.encYn());
-                m.put("FILEKEY", f == null ? null : f.fileKey());
                 rows.add(m);
             }
-            if (xvarm) {
-                trace.add(ImageTrace.Step.DOC_ID, "공통파일기본 — CMMN_FILE_ID → DOC_ID · 파일명 · 암호화 여부 (②③ 을 한 번의 LEFT JOIN 으로)",
-                        "SQL", shown, ImageTrace.table(List.of("CMMN_FILE_ID", "DOC_ID", "FILE_NM", "CMMN_FILE_ENC_YN"), rows, ids.size(), 5));
-                trace.add(ImageTrace.Step.FILEKEY, "XVARM — ELEMENTID = DOC_ID → FILEKEY (같은 조인의 X 쪽)", "SQL", shown,
-                        ImageTrace.table(List.of("DOC_ID", "FILEKEY"), rows, ids.size(), 5));
-            } else {
-                trace.add(ImageTrace.Step.DOC_ID, "공통파일기본 — CMMN_FILE_ID → DOC_ID · 파일명 · 암호화 여부 (XVARM 조인 없음)",
-                        "SQL", shown, ImageTrace.table(List.of("CMMN_FILE_ID", "DOC_ID", "FILE_NM", "CMMN_FILE_ENC_YN"), rows, ids.size(), 5));
-                trace.add(ImageTrace.Step.FILEKEY, "XVARM 조인 안 함 — voice.source.xvarm-join=NONE (DOC_ID 로 찾는다 · FILEKEY 비움)",
-                        "CODE", "# XVARM(ASYSCONTENTELEMENT)을 읽지 않는다", "FILEKEY = NULL (" + ids.size() + "건)");
-            }
+            trace.add(ImageTrace.Step.DOC_ID, "공통파일기본 — CMMN_FILE_ID → DOC_ID · 파일명 · 암호화 여부 (동기화 폴더는 DOC_ID 로 찾는다)",
+                    "SQL", shown, ImageTrace.table(List.of("CMMN_FILE_ID", "DOC_ID", "FILE_NM", "CMMN_FILE_ENC_YN"), rows, ids.size(), 5));
         }
         String encYes = voiceProps.source().flag().encrypted();
         List<ImageTarget> out = new ArrayList<>(latest.size());
         for (ImageTarget t : latest) {
             FileRow f = byId.get(t.imageCmmnFileId());
             // 암호화 여부가 비어 있으면 암호화된 것으로 본다 — 보라미 첨부는 기본이 암호화다
-            out.add(f == null ? t : t.withFile(f.docId(), f.fileKey(), f.fileName(),
+            out.add(f == null ? t : t.withFile(f.docId(), f.fileName(),
                     f.encYn() == null || f.encYn().isBlank() || encYes.equalsIgnoreCase(f.encYn().trim())));
         }
         return out;
     }
 
-    private record FileRow(String docId, String fileKey, String fileName, String encYn) {}
+    private record FileRow(String docId, String fileName, String encYn) {}
 
     /** 조회에 쓰는 테이블(화면·로그용). */
     public Map<String, String> tables() {
-        return Map.of("image", tables.irimBsifDs(), "cmfi", tables.smsmCmfiBs(), "xvarm", tables.asysContentElement(),
-                "inmate", tables.irimPrbsBs());
+        return Map.of("image", tables.irimBsifDs(), "cmfi", tables.smsmCmfiBs(), "inmate", tables.irimPrbsBs());
     }
 }

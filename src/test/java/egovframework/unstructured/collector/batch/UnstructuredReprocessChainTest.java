@@ -175,7 +175,7 @@ class UnstructuredReprocessChainTest {
     void continuesAfterFailure() {
         when(logc.pendingChain("UNS17")).thenReturn(List.of(voiceBatch("UNS15", 0), voiceBatch("UNS16", 1), voiceBatch("UNS17", 2)));
         when(logc.reopenBatch(eq("UNS15"), any(), any(), any(), any())).thenReturn(false);
-        org.mockito.Mockito.doThrow(new IllegalStateException("broker down"))
+        org.mockito.Mockito.doThrow(new IllegalStateException("acquire down"))
                 .when(voice).run(any(), any(), any(), anyBoolean(), any(), eq("UNS16"), any(), any(), any());
 
         String sum = service.execute(voicePlan("UNS17", ResumeMode.FROM_SEND), null);

@@ -40,12 +40,12 @@ class PhoneSimAesDecryptorTest {
     private PhoneSimAesDecryptor decryptor;
 
     private static VoiceTarget phone(boolean encrypted) {
-        return new VoiceTarget(VoiceKind.PHONE, "SIM00000000000001", "SIM-PHONE-001", "DOC1", "KEY1",
+        return new VoiceTarget(VoiceKind.PHONE, "SIM00000000000001", "SIM-PHONE-001", "DOC1",
                 encrypted, null, "/src", "mock_phone_001.wav", null, LocalDateTime.now());
     }
 
     private static VoiceTarget meet() {
-        return new VoiceTarget(VoiceKind.MEET, "SIM00000000000002", "SIM-MEET-001", "DOC2", "KEY2",
+        return new VoiceTarget(VoiceKind.MEET, "SIM00000000000002", "SIM-MEET-001", "DOC2",
                 true, null, "/src", "mock_meet_001.m4a", null, LocalDateTime.now());
     }
 

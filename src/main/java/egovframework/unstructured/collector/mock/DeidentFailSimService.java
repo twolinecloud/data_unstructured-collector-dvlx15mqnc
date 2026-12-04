@@ -128,7 +128,7 @@ public class DeidentFailSimService {
         }
         out.put("next", next);
         if (deidentFail != expected) {
-            out.put("warning", "비식별 실패가 " + expected + "건이어야 하는데 " + deidentFail + "건입니다 — 수집 · 분석 단계 장애(브로커 주소 등)"
+            out.put("warning", "비식별 실패가 " + expected + "건이어야 하는데 " + deidentFail + "건입니다 — 수집 · 분석 단계 장애(동기화 폴더 · 장애 스위치 등)"
                     + (residual > 0 ? " · 커넥터 잔존 모드(DEID_VOICE_RESIDUAL_MODE=ISOLATE)" : "") + "를 보십시오");
         }
         log.info("[DeidentFailSim] {} {} ~ {} · T1 {} · 비식별 실패 {}/{} (DF {} · 잔존 {})", v.execId(), w[0], w[1], v.execStsCd(),

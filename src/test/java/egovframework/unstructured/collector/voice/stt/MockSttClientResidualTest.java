@@ -26,7 +26,7 @@ class MockSttClientResidualTest {
     private static final String PLAIN = "DMY-MEET-20261126-0002";
 
     private static VoiceFile file(String key) {
-        VoiceTarget t = new VoiceTarget(VoiceKind.MEET, "CORR1", key, "DOC1", "FK1", false, null,
+        VoiceTarget t = new VoiceTarget(VoiceKind.MEET, "CORR1", key, "DOC1", false, null,
                 "/x", "a.m4a", null, LocalDateTime.of(2026, 11, 26, 10, 0));
         return new VoiceFile(t, Path.of("a.m4a"), 10L, "m4a", true);
     }

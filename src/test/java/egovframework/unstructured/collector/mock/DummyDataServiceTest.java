@@ -44,7 +44,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * 더미 데이터 — 용도별 생성 · 날짜 분산 · 추가(append) 키 유일성 · 장애 시나리오별 실패 단계와 기대 재처리 · 용도별 초기화 격리 ·
- * 수용자기본/신상 테이블 미사용. 로컬 H2(보라미 · Admin) · 브로커/전화/STT/에이전트 커넥터 MOCK · 복호화 REAL(테스트 키) — 개발계와 같은 단계 구성.
+ * 수용자기본/신상 테이블 미사용. 로컬 H2(보라미 · Admin) · 전화/STT/에이전트 커넥터 MOCK · 복호화 REAL(테스트 키) — 개발계와 같은 단계 구성.
  *
  * <p>외부 주소는 여기서 못 박는다 — Jenkins 는 dev 프로파일로 테스트를 돌려 개발계 주소를 읽는다.</p>
  */
@@ -53,7 +53,6 @@ import static org.assertj.core.api.Assertions.assertThat;
         "image.admin-db.username=sa",
         "image.admin-db.password=",
         "voice.source.mode=MOCK",
-        "voice.broker.mode=MOCK",
         "voice.phone.mode=MOCK",
         "voice.stt.mode=MOCK",
         "voice.decrypt.mode=REAL",
@@ -187,11 +186,10 @@ class DummyDataServiceTest {
         assertThat(count(tables.irimBsifDs(), "CORR_NO LIKE 'DMYIMG%' AND CRT_USR_ID = 'dmyadm'")).as("수용자 3 × 이미지 3행").isEqualTo(9);
         assertThat(count(tables.smsmCmfiBs(), "(CMMN_FILE_ID LIKE 'DMYCMFI%' OR CMMN_FILE_ID LIKE 'DMYIMGF%') AND CRT_USR_ID = 'dmyadm'"))
                 .isEqualTo(3 + 6);
-        assertThat(count(tables.asysContentElement(), "ELEMENTID LIKE 'DMYDOC%' OR ELEMENTID LIKE 'DMYIMGD%'")).isEqualTo(3 + 6);
         assertThat(count(tables.rerdTfinDs(), "TARE_FILE_NO LIKE 'DMY-%' AND CRT_USR_ID <> 'dmyadm'")).isZero();
         assertThat(keys(g, DummyDataType.MEET)).allMatch(k -> k.startsWith("DMY-MEET-" + DummyKeys.ymd8(D) + "-"));
         assertThat(keys(g, DummyDataType.IMAGE)).allMatch(k -> k.startsWith("DMYIMG" + DummyKeys.ymd6(D)));
-        assertThat(dirs.xvarmOriginalDir(VoiceKind.MEET).resolve(DummyKeys.meetFileName(DummyTarget.DASHBOARD, D, 1, null))).isRegularFile();
+        assertThat(dirs.simOriginalDir(VoiceKind.MEET).resolve(DummyKeys.meetFileName(DummyTarget.DASHBOARD, D, 1, null))).isRegularFile();
         // 사진 평문 정책(image.decrypt=SKIP · 기본) — 복호화 REAL 이라 음성은 암호화돼도 사진은 평문 .jpg · 메타 'N'
         Path photo = imageSim.originalDir().resolve(DummyKeys.imageCorrNo(DummyTarget.DASHBOARD, D, 1, null) + "_2.jpg");
         assertThat(photo).isRegularFile();
@@ -207,7 +205,7 @@ class DummyDataServiceTest {
         assertThat(count(tables.rerdTfinDs(), "TARE_FILE_NO LIKE 'SIM-MEET-" + DummyKeys.ymd8(D) + "-%' AND CRT_USR_ID = 'simadm'")).isEqualTo(2);
         assertThat(count(tables.imphUcdrDs(), "VRFC_ESTL_ID LIKE 'SIM-PHONE-" + DummyKeys.ymd8(D) + "-%' AND CRT_USR_ID = 'simadm'")).isEqualTo(2);
         assertThat(count(tables.irimBsifDs(), "CORR_NO LIKE 'SIMIMG%' AND CRT_USR_ID = 'simadm'")).isEqualTo(6);
-        assertThat(dirs.xvarmOriginalDir(VoiceKind.MEET).resolve(DummyKeys.meetFileName(DummyTarget.SIMULATOR, D, 1, null)))
+        assertThat(dirs.simOriginalDir(VoiceKind.MEET).resolve(DummyKeys.meetFileName(DummyTarget.SIMULATOR, D, 1, null)))
                 .as("SIM 더미 원본은 기존 정리 대상(mock_meet_*)").isRegularFile();
     }
 
@@ -368,8 +366,8 @@ class DummyDataServiceTest {
         voice.run(day(), null, "TEST", false);   // 실제 실행 — DMY 만 처리 → DMY 멱등 표식
         image.run(new ImageCollectService.ImageRunRequest(null, "DMYIMG", null, 2, false, 0L, "TEST", false, null, null));
         assertThat(dashboardMarkers()).isEqualTo(4);
-        Path dmyOriginal = dirs.xvarmOriginalDir(VoiceKind.MEET).resolve(DummyKeys.meetFileName(DummyTarget.DASHBOARD, D, 1, null));
-        Path simOriginal = dirs.xvarmOriginalDir(VoiceKind.MEET).resolve(DummyKeys.meetFileName(DummyTarget.SIMULATOR, D, 1, null));
+        Path dmyOriginal = dirs.simOriginalDir(VoiceKind.MEET).resolve(DummyKeys.meetFileName(DummyTarget.DASHBOARD, D, 1, null));
+        Path simOriginal = dirs.simOriginalDir(VoiceKind.MEET).resolve(DummyKeys.meetFileName(DummyTarget.SIMULATOR, D, 1, null));
 
         // ① 시뮬레이터 초기화 — SIM 만
         @SuppressWarnings("unchecked")
@@ -395,7 +393,6 @@ class DummyDataServiceTest {
         assertThat(count(tables.imscPtprDt(), "CORR_NO LIKE 'DMY%'")).isZero();
         assertThat(count(tables.irimBsifDs(), "CORR_NO LIKE 'DMYIMG%'")).isZero();
         assertThat(count(tables.smsmCmfiBs(), "CMMN_FILE_ID LIKE 'DMY%'")).isZero();
-        assertThat(count(tables.asysContentElement(), "ELEMENTID LIKE 'DMY%'")).isZero();
         assertThat(photos.stats("DMYIMG").get("sim")).isEqualTo(0L);
         assertThat(dmyOriginal).doesNotExist();
         assertThat(dashboardMarkers()).isZero();
@@ -415,8 +412,8 @@ class DummyDataServiceTest {
         assertThat(count(tables.irimBsifDs(), "CORR_NO LIKE ?", "DMYIMG" + DummyKeys.ymd6(old) + "%")).isZero();
         assertThat(count(tables.rerdTfinDs(), "TARE_FILE_NO LIKE ?", "DMY-MEET-" + DummyKeys.ymd8(D) + "-%")).isEqualTo(2);
         assertThat(count(tables.irimBsifDs(), "CORR_NO LIKE ?", "DMYIMG" + DummyKeys.ymd6(D) + "%")).isEqualTo(6);
-        assertThat(dirs.xvarmOriginalDir(VoiceKind.MEET).resolve(DummyKeys.meetFileName(DummyTarget.DASHBOARD, old, 1, null))).doesNotExist();
-        assertThat(dirs.xvarmOriginalDir(VoiceKind.MEET).resolve(DummyKeys.meetFileName(DummyTarget.DASHBOARD, D, 1, null))).isRegularFile();
+        assertThat(dirs.simOriginalDir(VoiceKind.MEET).resolve(DummyKeys.meetFileName(DummyTarget.DASHBOARD, old, 1, null))).doesNotExist();
+        assertThat(dirs.simOriginalDir(VoiceKind.MEET).resolve(DummyKeys.meetFileName(DummyTarget.DASHBOARD, D, 1, null))).isRegularFile();
 
         // 스케줄러 한 번 — 어제 날짜로 추가하고 정리
         MockDataProperties p = new MockDataProperties(new MockDataProperties.Dashboard(true),
@@ -458,7 +455,7 @@ class DummyDataServiceTest {
         assertThat(count(tables.imphUcdrDs(), "VRFC_ESTL_ID LIKE ?", "DMY-PHONE-" + DummyKeys.ymd8(first) + "-%")).isZero();
         assertThat(count(tables.irimBsifDs(), "CORR_NO LIKE ?", "DMYIMG" + DummyKeys.ymd6(first) + "%")).isZero();
         assertThat(count(tables.imphUcdrDs(), "VRFC_ESTL_ID LIKE ?", "DMY-PHONE-" + DummyKeys.ymd8(last) + "-%")).isEqualTo(2);
-        assertThat(dirs.xvarmOriginalDir(VoiceKind.PHONE).resolve(DummyKeys.phoneFileName(DummyTarget.DASHBOARD, first, 1, null))).doesNotExist();
+        assertThat(dirs.simOriginalDir(VoiceKind.PHONE).resolve(DummyKeys.phoneFileName(DummyTarget.DASHBOARD, first, 1, null))).doesNotExist();
     }
 
     @Test

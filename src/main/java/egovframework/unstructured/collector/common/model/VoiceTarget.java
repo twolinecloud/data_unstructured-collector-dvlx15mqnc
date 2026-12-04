@@ -7,8 +7,7 @@ public record VoiceTarget(
         VoiceKind kind,            // 접견 / 전화
         String corrNo,             // 교정번호 {@code CORR_NO}
         String idempotencyKey,     // 중복 처리 방지 키 — 접견 {@code TARE_FILE_NO}, 전화 {@code VRFC_ESTL_ID}
-        String docId,              // 접견 전용 — {@code TB_SMSM_CMFI_BS.DOC_ID}
-        String fileKey,            // 접견 전용 — {@code XVARM.ASYSCONTENTELEMENT.FILEKEY}
+        String docId,              // 접견 전용 — {@code TB_SMSM_CMFI_BS.DOC_ID} · 동기화 폴더에서 찾는 키
         boolean encrypted,         // 암호화 여부 — 접견은 {@code CMMN_FILE_ENC_YN}
         String decryptKey,         // 전화 전용 — {@code TELP_RECRD_FILE_ID} 가 복호화 KEY 를 겸한다
         String srcFilePath,        // 원본 경로명 ({@code TARE_FLPTH_NM} / {@code TELP_RECRD_FLPTH_NM})
@@ -20,18 +19,18 @@ public record VoiceTarget(
 ) {
 
     /** 공통파일 ID 없이 — 옛 호출 · 시험이 만든다({@code cmmnFileId = null}). */
-    public VoiceTarget(VoiceKind kind, String corrNo, String idempotencyKey, String docId, String fileKey,
+    public VoiceTarget(VoiceKind kind, String corrNo, String idempotencyKey, String docId,
                        boolean encrypted, String decryptKey, String srcFilePath, String srcFileName,
                        String sourceSttPath, LocalDateTime occurredAt, String docFileName) {
-        this(kind, corrNo, idempotencyKey, docId, fileKey, encrypted, decryptKey, srcFilePath, srcFileName,
+        this(kind, corrNo, idempotencyKey, docId, encrypted, decryptKey, srcFilePath, srcFileName,
                 sourceSttPath, occurredAt, docFileName, null);
     }
 
     /** 공통파일 원본 파일명 없이 — 전화 · Mock · 시험이 만든다({@code docFileName = null}). */
-    public VoiceTarget(VoiceKind kind, String corrNo, String idempotencyKey, String docId, String fileKey,
+    public VoiceTarget(VoiceKind kind, String corrNo, String idempotencyKey, String docId,
                        boolean encrypted, String decryptKey, String srcFilePath, String srcFileName,
                        String sourceSttPath, LocalDateTime occurredAt) {
-        this(kind, corrNo, idempotencyKey, docId, fileKey, encrypted, decryptKey, srcFilePath, srcFileName,
+        this(kind, corrNo, idempotencyKey, docId, encrypted, decryptKey, srcFilePath, srcFileName,
                 sourceSttPath, occurredAt, null);
     }
 

@@ -23,12 +23,7 @@ public record Reconciled(
         String unreadable                  // 폴더를 못 읽었으면 그 사유(이때 받을 건 전부가 같은 사유로 failed 에 있다)
 ) {
 
-    /**
-     * 도착한 파일.
-     *
-     * @param size   대조 때 확인한 크기 — 확보 때 다시 보고 달라졌으면 쓰기가 끝나지 않은 것이다
-     * @param copies 다른 날짜 폴더의 같은 이름(같은 문서를 다시 넣은 것) — 성공하면 같이 지운다
-     */
+    /** 도착한 파일. */
     public record Arrival(
             Path path,
             long size,          // 대조 때 확인한 크기 — 확보 때 다시 보고 달라졌으면 쓰기가 끝나지 않은 것이다

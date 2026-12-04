@@ -40,15 +40,8 @@ public class Wf9SampleSimService {
     private static final double SEG_SEC = 4.5;
     private static final DateTimeFormatter TS = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
 
-    /**
-     * @param execId     얹을 배치(T1) — 있어야 한다. 그 배치의 전송(T2 SEND)이 끝나야 WF9 를 부른다
-     * @param corrNo     교정번호(예: 화면에서 볼 수용자)
-     * @param kind       MEET(기본) · PHONE
-     * @param contactDtm 접견 · 통화 일시(KST · 비우면 지금보다 10분 전) — 화면은 최근 30일만 보인다
-     * @param lines      대화 줄(비우면 {@link #DEFAULT_LINES})
-     */
     public record Request(
-            String execId,             // 얹을 배치(T1) — 있어야 한다
+            String execId,             // 얹을 배치(T1) — 있어야 한다 · 그 배치 전송(T2 SEND)이 끝나야 WF9 를 부른다
             String corrNo,             // 교정번호(예: 화면에서 볼 수용자)
             String kind,               // MEET(기본) · PHONE
             LocalDateTime contactDtm,  // 접견 · 통화 일시(KST · 비우면 지금보다 10분 전) — 화면은 최근 30일만 보인다

@@ -304,9 +304,7 @@ public class ImagePerfService {
         return current(0);
     }
 
-    /**
-     * 현재 실행 상태 — {@code traceAfter} 뒤에 붙은 실행 기록만 {@code trace} 로 싣는다(화면이 폴링하며 이어 붙인다).
-     */
+    /** 현재 실행 상태 — {@code traceAfter} 뒤에 붙은 실행 기록만 {@code trace} 로 싣는다(화면이 폴링하며 이어 붙인다). */
     public Map<String, Object> current(int traceAfter) {
         Map<String, Object> m = currentBase();
         if (m.get("runId") != null) {
@@ -467,9 +465,7 @@ public class ImagePerfService {
         return seed;
     }
 
-    /**
-     * 의도적 실패 대상 — 대상 건수 × 비율(반올림)만큼 정확히 무작위로 고른다. RANDOM 이면 수신·복호화·저장·매핑에 고르게 나눈다.
-     */
+    /** 의도적 실패 대상 — 대상 건수 × 비율(반올림)만큼 정확히 무작위로 고른다. RANDOM 이면 수신·복호화·저장·매핑에 고르게 나눈다. */
     private Map<String, ImageStage> pickInjected(List<String> candidates, int ratePct, FailStage stage) {
         int k = (int) Math.round(candidates.size() * ratePct / 100.0);
         if (k <= 0) {

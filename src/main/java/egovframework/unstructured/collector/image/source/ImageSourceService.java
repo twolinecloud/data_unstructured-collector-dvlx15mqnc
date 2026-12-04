@@ -34,17 +34,10 @@ public class ImageSourceService {
     /** 운영 선별 테스트 조건(환경 변수 SOURCE_TEST_*) — 비어 있으면 기존 기준 */
     private final egovframework.unstructured.collector.common.config.SourceTestFilter testFilter;
 
-    /**
-     * 조회 조건.
-     *
-     * @param corrNos      이 수용자들만(비우면 전체)
-     * @param corrNoPrefix 이 접두의 수용자만 — 시뮬레이션 데이터({@code SIMIMG…}). 비우면 실제 수집이라 SIM 행을 뺀다
-     * @param limit        이번 실행의 최대 수용자 수 — 비우면(또는 0 이하) 상한 없이 끝까지. 청크 크기와 다르다
-     * @param window       최신 사진이 이 창 안에서 생성·수정된 수용자만(1201 수집쿼리) — 비우면 창 없이 전원(수동 실행 · 시험)
-     */
+    /** 조회 조건. */
     public record Selection(
             List<String> corrNos,  // 이 수용자들만(비우면 전체)
-            String corrNoPrefix,   // 이 접두의 수용자만 — 시뮬레이션 데이터({@code SIMIMG…})
+            String corrNoPrefix,   // 이 접두의 수용자만 — 시뮬레이션 데이터({@code SIMIMG…}) · 비우면 실제 수집이라 SIM 행을 뺀다
             Integer limit,         // 이번 실행의 최대 수용자 수 — 비우면(또는 0 이하) 상한 없이 끝까지
             BatchWindow window     // 최신 사진의 생성·수정 일시 창 — 비우면 창 없이 전원
     ) {

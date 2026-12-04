@@ -58,11 +58,11 @@ public class RiskWf9Pipeline {
         return portal.blocker();
     }
 
-    /**
-     * @param doc 스풀의 가린 WF9 입력 문서({@link Wf9Spool#DOC_FILE})
-     * @throws Wf9Failure 단계 · 다시 할지
-     */
-    public Outcome run(Wf9Job job, Path doc) {
+    /** @throws Wf9Failure 단계 · 다시 할지 */
+    public Outcome run(
+            Wf9Job job,
+            Path doc     // 스풀의 가린 WF9 입력 문서({@link Wf9Spool#DOC_FILE})
+    ) {
         long t0 = System.currentTimeMillis();
 
         // ① 가린 문서 — 배치가 비식별(마스킹)을 마친 전사로 만들었다. 못 읽으면 다시 해도 같다

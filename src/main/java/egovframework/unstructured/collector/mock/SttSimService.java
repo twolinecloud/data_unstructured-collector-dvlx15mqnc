@@ -67,12 +67,10 @@ public class SttSimService {
 
     // ---------------------------------------------------------------- 샘플
 
-    /**
-     * 샘플을 만든다.
-     *
-     * @param kind 비우거나 ALL 이면 전부 · UNSUPPORTED 면 OGG 와 텍스트 둘 · 그 밖은 종류 이름(WAV_3S · OVER_SIZE …)
-     */
-    public Map<String, Object> generate(String kind) throws IOException {
+    /** 샘플을 만든다. */
+    public Map<String, Object> generate(
+            String kind  // 비우거나 ALL 이면 전부 · UNSUPPORTED 면 OGG 와 텍스트 둘 · 그 밖은 종류 이름(WAV_3S · OVER_SIZE …)
+    ) throws IOException {
         List<AudioSampleGenerator.Kind> kinds = kindsOf(kind);
         long t0 = System.currentTimeMillis();
         List<String> made = new ArrayList<>();

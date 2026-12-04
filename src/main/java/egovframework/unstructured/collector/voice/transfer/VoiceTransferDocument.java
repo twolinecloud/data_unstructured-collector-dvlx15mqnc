@@ -20,11 +20,14 @@ public final class VoiceTransferDocument {
     /** 미리보기 글자 수 — 시뮬레이터 검증 화면용. */
     private static final int PREVIEW = 200;
 
-    /**
-     * @param inmatePid T4 와 같은 가명 ID({@code InmatePidGenerator.of(corrNo)})
-     */
-    public static AgentConnectorClient.Record of(String execId, VoiceTarget target, SttResult stt, long audioBytes,
-                                        String inmatePid, ObjectMapper objectMapper) {
+    public static AgentConnectorClient.Record of(
+            String execId,
+            VoiceTarget target,
+            SttResult stt,
+            long audioBytes,
+            String inmatePid,          // T4 와 같은 가명 ID({@code InmatePidGenerator.of(corrNo)})
+            ObjectMapper objectMapper
+    ) {
         String fileName = safeName(target.shortId()) + ".json";
         String text = stt.text() == null ? "" : stt.text();
 

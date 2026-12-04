@@ -85,11 +85,7 @@ public class VoiceDeidentClient {
         return connector.effectiveMode() == AgentConnectorProperties.Mode.MOCK ? "MOCK" : (mask ? "DEIDENT" : "BYPASS");
     }
 
-    /**
-     * 한 건 비식별.
-     *
-     * @throws DeidentException 커넥터 오류 · 빈 응답 · 주소 미설정 · 격리(잔존 개인정보) — 호출자는 원문을 보내지 않는다
-     */
+    /** 한 건 비식별 — ⚠ 실패(DeidentException: 커넥터 오류 · 빈 응답 · 주소 미설정 · 격리)면 호출자는 원문을 보내지 않는다. */
     public Result deident(String execId, VoiceTarget target, String inmatePid, SttResult stt) {
         List<String> segs = stt.hasSegments()
                 ? stt.segments().stream().map(SttResult.Segment::text).toList() : null;

@@ -16,9 +16,7 @@ public record FileProcOutcome(
     public static final String STEP_COLLECT = "COLLECT";
     /** 정제/분석(STT) — {@link StepType#ANALYZE}. */
     public static final String STEP_ANALYZE = "ANALYZE";
-    /**
-     * 비식별 — STT 전사를 에이전트 커넥터에서 가린다. {@link StepType#DEIDENT}. 실패한 건은 <b>원문을 보내지 않고</b> 이 단계 실패로 남는다.
-     */
+    /** 비식별 — STT 전사를 에이전트 커넥터에서 가린다. {@link StepType#DEIDENT}. 실패한 건은 <b>원문을 보내지 않고</b> 이 단계 실패로 남는다. */
     public static final String STEP_DEIDENT = "DEIDENT";
     /** 적재/전송 — STT 결과를 에이전트 커넥터 bypass API 로 보내고 그 건의 임시 파일을 지운다. */
     public static final String STEP_SEND = "SEND";
@@ -48,9 +46,7 @@ public record FileProcOutcome(
         return isFail() && step.equals(failedStep);
     }
 
-    /**
-     * T4 에 남길 단계 — 실패면 실패한 단계, 성공이면 마지막까지 간 단계(SEND), 건너뜀이면 null(T4 에 남기지 않는다).
-     */
+    /** T4 에 남길 단계 — 실패면 실패한 단계, 성공이면 마지막까지 간 단계(SEND), 건너뜀이면 null(T4 에 남기지 않는다). */
     public StepType stepTypeForLog() {
         if (isFail()) {
             return StepType.parse(failedStep).orElse(StepType.COLLECT);

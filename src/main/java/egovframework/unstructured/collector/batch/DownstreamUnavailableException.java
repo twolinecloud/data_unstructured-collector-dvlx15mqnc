@@ -5,11 +5,10 @@ public class DownstreamUnavailableException extends RuntimeException {
 
     private final String detail;
 
-    /**
-     * @param message 화면 안내 — 공백 포함 60자 이내, 내부 값 없이
-     * @param detail  서버 로그용 — 하위 주소 · 원인
-     */
-    public DownstreamUnavailableException(String message, String detail) {
+    public DownstreamUnavailableException(
+            String message,  // 화면 안내 — 공백 포함 60자 이내, 내부 값 없이
+            String detail    // 서버 로그용 — 하위 주소 · 원인
+    ) {
         super(message);
         this.detail = detail;
     }

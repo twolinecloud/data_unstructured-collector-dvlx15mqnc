@@ -33,13 +33,7 @@ public class ImageTrace {
         }
     }
 
-    /**
-     * 기록 한 줄.
-     *
-     * @param kind    SQL · HTTP · SHELL · CODE(백엔드 내부 처리)
-     * @param command 실행한 명령(값을 채운 SQL · cURL · 셸)
-     * @param output  결과(행 · 응답 · 표준 출력)
-     */
+    /** 기록 한 줄. */
     public record Entry(
             int seq,
             String step,

@@ -51,11 +51,7 @@ public class CloudSendService {
         }
     }
 
-    /**
-     * @throws UserFacingRejection 유형 · execId 오류, 배치 없음 · 이미지 · 보낼 것 없음 · 이미 보냄(400)
-     * @throws UnstructuredJobRunner.AlreadyRunningException 그 배치가 지금 실행 · 전송 중(409)
-     * @throws DownstreamUnavailableException 로그 컬렉터 · 커넥터 보류 장부를 읽지 못함(503)
-     */
+    /** @throws UserFacingRejection 400(유형 · execId 오류 · 배치 없음 · 이미지 · 보낼 것 없음 · 이미 보냄) · AlreadyRunningException 409(실행 · 전송 중) · DownstreamUnavailableException 503(보류 장부를 못 읽음) */
     public Plan plan(String execId, String dataTypeCd, String requestedBy) {
         UnstructuredBatchService.requireUnstructured(dataTypeCd);
         if (execId == null || execId.isBlank()) {

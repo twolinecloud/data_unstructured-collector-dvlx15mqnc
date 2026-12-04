@@ -72,11 +72,7 @@ public class AgentConnectorClient {
         }
     }
 
-    /**
-     * 청크 하나의 결과.
-     *
-     * @param result SENT · DUPLICATE(멱등 — 이미 받은 순번) · FAILED · NOT_SENT(앞 청크 실패로 보내지 않음)
-     */
+    /** 청크 하나의 결과. */
     public record Chunk(
             int seq,
             int records,

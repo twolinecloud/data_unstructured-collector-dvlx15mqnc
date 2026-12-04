@@ -16,9 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
 
-/**
- * 개발계 E2E 데이터 주입 — 시뮬레이터 버튼 하나로 '어제(FAIL) → 오늘 오전(WAIT) → 방금(PARTIAL)' 배치 묶음을 만든다. dev · local 전용.
- */
+/** 개발계 E2E 데이터 주입 — 시뮬레이터 버튼 하나로 '어제(FAIL) → 오늘 오전(WAIT) → 방금(PARTIAL)' 배치 묶음을 만든다. dev · local 전용. */
 @Log4j2
 @Tag(name = "9-1. E2E 데이터 주입 (dev·local)", description = "긴급 재처리 체인 E2E 용 — 옛 더미 정리 + 상태별 더미 원본 · 실제 배치")
 @RestController

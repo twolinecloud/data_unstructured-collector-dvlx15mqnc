@@ -31,24 +31,12 @@ public final class AudioInspector {
     private AudioInspector() {
     }
 
-    /**
-     * 파일에서 읽은 것.
-     *
-     * @param format       내용(매직 넘버)으로 본 포맷 — wav · mp3 · m4a · mp4 · ogg · unknown
-     * @param extension    파일 이름의 확장자(소문자 · 점 없이). 이름을 안 받았으면 null, 확장자가 없으면 빈 문자열
-     * @param mime         넘어온 MIME(소문자 · 매개변수 뗌). 없으면 null
-     * @param sizeBytes    파일 크기. 못 읽었으면 -1
-     * @param durationSec  재생 시간(초). 못 쟀으면 null
-     * @param durationFrom 무엇으로 쟀는지 — wav:data · wav:fact · mp3:xing · mp3:vbri · mp3:cbr · mp4:mvhd
-     * @param sampleRate   표본 빈도(Hz). 모르면 null
-     * @param channels     채널 수. 모르면 null
-     * @param codec        코덱 표기(pcm_s16le · mp3 · …). 모르면 null
-     */
+    /** 파일에서 읽은 것. */
     public record Info(
             String format,        // 내용(매직 넘버)으로 본 포맷 — wav · mp3 · m4a · mp4 · ogg · unknown
-            String extension,     // 파일 이름의 확장자(소문자 · 점 없이)
+            String extension,     // 파일 이름의 확장자(소문자 · 점 없이) · 이름이 없으면 null · 확장자가 없으면 빈 문자열
             String mime,          // 넘어온 MIME(소문자 · 매개변수 뗌)
-            long sizeBytes,       // 파일 크기
+            long sizeBytes,       // 파일 크기 · 못 읽었으면 -1
             Double durationSec,   // 재생 시간(초)
             String durationFrom,  // 무엇으로 쟀는지
             Integer sampleRate,   // 표본 빈도(Hz)
@@ -61,13 +49,7 @@ public final class AudioInspector {
     public record Issue(String code, String message) {
     }
 
-    /**
-     * 검사 결과.
-     *
-     * @param violations 하나라도 있으면 보내지 않는다 — EMPTY_FILE · FILE_UNREADABLE · UNSUPPORTED_FORMAT ·
-     *                   SIZE_LIMIT_EXCEEDED · DURATION_LIMIT_EXCEEDED
-     * @param warnings   보내기는 한다 — FORMAT_MISMATCH · MIME_UNKNOWN · CONTAINER_BRAND · DURATION_UNKNOWN · HEADER_TRUNCATED
-     */
+    /** 검사 결과. */
     public record Check(
             Info info,
             List<Issue> violations,  // 하나라도 있으면 보내지 않는다

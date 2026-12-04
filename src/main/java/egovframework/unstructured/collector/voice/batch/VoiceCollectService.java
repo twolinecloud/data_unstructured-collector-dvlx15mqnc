@@ -671,9 +671,7 @@ public class VoiceCollectService {
         }
     }
 
-    /**
-     * T1 을 열어 EXEC_ID 를 받아 온다. 컬렉터가 없으면 null — 호출자가 로컬 임시 ID 를 만든다.
-     */
+    /** T1 을 열어 EXEC_ID 를 받아 온다. 컬렉터가 없으면 null — 호출자가 로컬 임시 ID 를 만든다. */
     private String openBatch(BatchWindow window, String triggerBy, boolean testRun) {
         String jobId = testRun ? props.batch().testJobId() : props.batch().jobId();
         // 훑을 구간을 T1 에 남긴다 — [바로 실행]의 워터마크(MAX(target_to_dtm))가 여기서 나온다.
@@ -733,12 +731,16 @@ public class VoiceCollectService {
         return finishStep(stepLogId, stepTypeCd, null, in, out, err, elapsedMs, errStack);
     }
 
-    /**
-     * @param forcedSts 건수로 정하지 않고 이 상태로 닫는다(전송 대기 WAIT). null 이면 건수로
-     * @param errStack  이 단계의 대표 실패 사유({@link #stepErrStack}) — 화면의 '실패 로그' 가 이것을 읽는다. 실패가 없으면 null
-     */
-    private VoiceBatchResult.StepLog finishStep(String stepLogId, String stepTypeCd, String forcedSts,
-                                                long in, long out, long err, long elapsedMs, String errStack) {
+    private VoiceBatchResult.StepLog finishStep(
+            String stepLogId,
+            String stepTypeCd,
+            String forcedSts,   // 건수로 정하지 않고 이 상태로 닫는다(전송 대기 WAIT). null 이면 건수로
+            long in,
+            long out,
+            long err,
+            long elapsedMs,
+            String errStack     // 이 단계의 대표 실패 사유({@link #stepErrStack}) — 화면의 '실패 로그' 가 이것을 읽는다. 실패가 없으면 null
+    ) {
         String sts = forcedSts != null ? forcedSts : err == 0 ? "SUCCESS" : (out == 0 ? "FAIL" : "PARTIAL");
         int sec = (int) (elapsedMs / 1000);
         boolean logged = stepLogId != null;
@@ -910,9 +912,7 @@ public class VoiceCollectService {
         return out;
     }
 
-    /**
-     * 확보까지 마친 한 건 — 확보 워커가 만들어 STT 워커에게 넘긴다. 순차에서는 한 스레드가 이어서 쓴다.
-     */
+    /** 확보까지 마친 한 건 — 확보 워커가 만들어 STT 워커에게 넘긴다. 순차에서는 한 스레드가 이어서 쓴다. */
     private static final class Staged {
         final VoiceTarget target;
         final int index;
@@ -941,9 +941,7 @@ public class VoiceCollectService {
         }
     }
 
-    /**
-     * 한 건을 끝까지 처리한다(순차) — 확보 단계와 STT 단계를 한 스레드가 잇는다. 실패해도 예외를 던지지 않는다.
-     */
+    /** 한 건을 끝까지 처리한다(순차) — 확보 단계와 STT 단계를 한 스레드가 잇는다. 실패해도 예외를 던지지 않는다. */
     private FileProcOutcome processOne(VoiceTarget target, RunContext ctx, ResumeMode resume) {
         Staged st = acquireStage(target, ctx, resume, -1);
         return st.done != null ? st.done : processStage(st, ctx);
@@ -1086,8 +1084,7 @@ public class VoiceCollectService {
             ctx.addAnalyze(tAnalyzed - tCollected);
 
             // ── DEIDENT — 전사 비식별(에이전트 커넥터, 건 단위) ─────────────────────────
-            //   돌려받은 텍스트 · 구간만 보낸다. 실패하면 원문을 보내지 않고 이 건을 DEIDENT 실패로 남긴다
-            //   (원문 전사는 임시 보관에 남아 FROM_SEND 재처리가 STT 없이 비식별부터 이어 간다).
+            //   돌려받은 텍스트 · 구간만 보낸다 — 실패하면 원문을 보내지 않고 이 건을 DEIDENT 실패로 남긴다(원문 전사는 임시 보관에 남아 FROM_SEND 재처리가 비식별부터 잇는다).
             String pid = pidGenerator.of(target.corrNo());
             long tDeidented = tAnalyzed;
             if (voiceDeident.enabled()) {
@@ -1402,8 +1399,7 @@ public class VoiceCollectService {
                 }
                 continue;   // 이번 배치가 처리한 건이 아니다 — 집계에 넣으면 대사가 어긋난다
             }
-            // 컬렉터 T4 스펙 순서대로: REC_FILE_ID · FILE_PATH · FILE_NM · INMATE_PID · FILE_SIZE · PROC_STS_CD · ERR_STACK
-            //   + STEP_TYPE_CD(끝난 단계 — 컬렉터에 컬럼이 생기면 적재된다. 그 전까지 실패 단계는 ERR_STACK 의 [단계])
+            // 컬렉터 T4 스펙 순서대로: REC_FILE_ID · FILE_PATH · FILE_NM · INMATE_PID · FILE_SIZE · PROC_STS_CD · ERR_STACK + STEP_TYPE_CD(끝난 단계 — 컬렉터에 컬럼이 생기면 적재 · 그 전까지 실패 단계는 ERR_STACK 의 [단계])
             StepType step = o.stepTypeForLog();
             rows.add(new LogCollectorClient.FileProcReq(
                     o.target().idempotencyKey(),          // 접견 TARE_FILE_NO / 전화 VRFC_ESTL_ID — NOT NULL

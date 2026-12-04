@@ -11,11 +11,10 @@ public class UserFacingRejection extends IllegalArgumentException {
 
     private final String detail;
 
-    /**
-     * @param message 화면 안내 — 공백 포함 {@value #MAX_MESSAGE_LEN}자 이내, 내부 변수 · 실행 ID 없이
-     * @param detail  서버 로그용 — 내부 값 · 구체적인 거절 사유
-     */
-    public UserFacingRejection(String message, String detail) {
+    public UserFacingRejection(
+            String message,  // 화면 안내 — 공백 포함 {@value #MAX_MESSAGE_LEN}자 이내, 내부 변수 · 실행 ID 없이
+            String detail    // 서버 로그용 — 내부 값 · 구체적인 거절 사유
+    ) {
         super(message);
         this.detail = detail;
     }

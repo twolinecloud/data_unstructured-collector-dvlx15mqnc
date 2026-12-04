@@ -70,16 +70,7 @@ public class InboundCleaner {
         this.age = age;
     }
 
-    /**
-     * 정리 결과.
-     *
-     * @param deleted      끝난 건의 파일을 지운 수(다른 날짜 폴더 사본 포함)
-     * @param deleteFailed 끝난 건의 파일을 지우지 못한 수
-     * @param purged       보관 기간 청소로 지운 파일 수
-     * @param purgeFailed  보관 기간 청소에서 지우지 못한 수
-     * @param purgedDirs   비게 되어 지운 지난 날짜 폴더 수
-     * @param note         정리를 하지 않았거나 일부를 못 한 사유 — {@code delete-after=NEVER} · 폴더를 못 읽음. 없으면 null
-     */
+    /** 정리 결과. */
     public record Report(
             int deleted,       // 끝난 건의 파일을 지운 수(다른 날짜 폴더 사본 포함)
             int deleteFailed,  // 끝난 건의 파일을 지우지 못한 수
@@ -104,13 +95,11 @@ public class InboundCleaner {
         }
     }
 
-    /**
-     * 배치 끝 정리.
-     *
-     * @param done 지워도 되는 건 — 호출자가 DOC_ID 단위로 고른다(그 DOC_ID 를 쓰는 건이 이 배치에서 모두 끝났을 때만).
-     *             비어 있으면 보관 기간 청소만 한다
-     */
-    public Report cleanUp(InboundKind kind, Collection<InboundKey> done) {
+    /** 배치 끝 정리. */
+    public Report cleanUp(
+            InboundKind kind,
+            Collection<InboundKey> done  // 지워도 되는 건 — 호출자가 DOC_ID 단위로 고른다(그 DOC_ID 를 쓰는 건이 이 배치에서 모두 끝났을 때만). 비어 있으면 보관 기간 청소만 한다
+    ) {
         VoiceProperties.Inbound in = props.inbound();
         if (in.deleteAfter() == DeleteAfter.NEVER) {
             Report r = new Report(0, 0, 0, 0, 0, "지우지 않음 — delete-after=NEVER");

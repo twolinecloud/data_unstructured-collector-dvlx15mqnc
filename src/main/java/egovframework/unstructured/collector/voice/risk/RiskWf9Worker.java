@@ -34,11 +34,7 @@ public class RiskWf9Worker {
     /** 전송 확인을 하지 않는 시험용 — 늘 SUCCESS. */
     static final Function<String, String> ALWAYS_SENT = execId -> Wf9SendGate.SUCCESS;
 
-    /**
-     * 한 번 순회한 결과.
-     *
-     * @param waitingSend 그 배치의 클라우드 전송이 끝나지 않아 기다린 작업 수
-     */
+    /** 한 번 순회한 결과. */
     public record Report(
             int succeeded,
             int retried,

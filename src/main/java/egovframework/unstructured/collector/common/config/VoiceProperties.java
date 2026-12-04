@@ -244,9 +244,7 @@ public record VoiceProperties(
         REAL   // 실제 복호화
     }
 
-    /**
-     * MOCK(고정 대본) / NPU(온프레미스 · 사양 미확정) / GENON(제논 GenOS 음성 API — 실호출 여부는 {@code genon.stt.mode}) / PROCESS(온프레미스 전처리 {@code /audio/process}).
-     */
+    /** MOCK(고정 대본) / NPU(온프레미스 · 사양 미확정) / GENON(제논 GenOS 음성 API — 실호출 여부는 {@code genon.stt.mode}) / PROCESS(온프레미스 전처리 {@code /audio/process}). */
     public enum SttMode {
         MOCK,    // 고정 대본
         NPU,     // 온프레미스(사양 미확정)

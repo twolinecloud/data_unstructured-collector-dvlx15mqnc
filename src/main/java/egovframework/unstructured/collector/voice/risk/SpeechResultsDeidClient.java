@@ -65,11 +65,7 @@ public class SpeechResultsDeidClient {
         return null;
     }
 
-    /**
-     * 한 건 비식별 — 가린 문서만 돌려준다.
-     *
-     * @throws Wf9Failure DEID — 400 · 422(잔존 개인정보) 는 다시 하지 않는다 · 메시지엔 상태 · 규격 코드만(본문 · 원문 없음)
-     */
+    /** 한 건 비식별 — 가린 문서만 돌려준다 · 실패는 Wf9Failure(DEID — 400 · 422 는 다시 하지 않음 · 메시지엔 상태 · 규격 코드만). */
     public JsonNode deidentify(String recFileId, String execId, JsonNode document) {
         String why = blocker();
         if (why != null) {

@@ -166,7 +166,7 @@ class MockApiBlockFilterTest {
         @Test
         @DisplayName("막지 않는 API 는 그대로 동작한다 — 필터가 전체를 막는 것이 아니다")
         void otherApisStillWork() throws Exception {
-            assertThat(send("GET", "/api/v1/voice/batches/preserved").statusCode()).isEqualTo(200);
+            assertThat(send("GET", "/api/v1/image/status").statusCode()).isEqualTo(200);
             assertThat(send("GET", "/api/v1/image/progress").statusCode()).isEqualTo(200);
         }
     }

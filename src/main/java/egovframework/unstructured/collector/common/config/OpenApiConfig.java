@@ -43,13 +43,11 @@ public class OpenApiConfig {
                         챗봇 백엔드는 이 서비스의 PV 를 마운트하지 못하므로 `GET /api/v1/image/photos/{corrNo}/file` 로 수용자 사진을
                         파일 그대로 받습니다(스트리밍 · `Cache-Control: private, max-age=3600` · ETag). 클러스터 안에서만 부릅니다.
 
-                        ### 시연 순서
+                        ### 확인 순서
                         1. `GET /api/v1/voice/status` — 5개 스위치(source·phone·decrypt·stt·commonFile)가 어느 모드인지 확인
                            · 파일 확보 방식은 `modes.acquire` · 동기화 폴더 상태(폴더 · 파일 수 · 가장 오래된 나이 — 이름 없이)는 `inbound`
-                        2. `GET /api/v1/mock/targets` — 이번에 처리될 대상 미리보기
-                        3. `POST /api/v1/voice/batches/daily` — 배치 실행
-                        4. 같은 배치를 한 번 더 실행 — `skippedCnt` 로 멱등 동작 확인
-                        5. `POST /api/v1/mock/reset` — 초기화 후 반복
+                        2. `GET /api/v1/voice/batches/pending?type=daily` — 배치를 열지 않고 이번 창에 처리할 건수
+                        3. 배치는 관리 화면(admin-api) 스케줄과 운영 실행 API 로 돈다 — 결과는 관리 화면 배치 목록에서 본다
 
                         ### 확인 포인트
                         배치 결과의 `transfer` — STT 결과를 보낸 곳(모드·주소·건수). `steps` — 컬렉터에 남긴 T2 단계
@@ -63,7 +61,6 @@ public class OpenApiConfig {
                         시뮬레이션 · 더미 데이터는 보라미가 모르는 가상 행이라, 만들 때 **보라미 동기화 흉내**가 그 파일을 동기화 폴더에 넣어 줍니다
                         (`POST /api/v1/mock/inbound-sync` — 다시 넣기 · 장애 흉내: 없음 · 크기 0 · 쓰는 중 이름 · 같은 이름 둘 · 늦은 도착).
 
-                        > 시뮬레이터 화면: [/unstructured_collector_simulator.html](/unstructured_collector_simulator.html)
                         """)
                 .license(new License().name("내부 프로젝트 (KCAIS)")));
     }

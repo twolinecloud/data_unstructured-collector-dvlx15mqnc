@@ -3,6 +3,7 @@ package egovframework.unstructured.collector.voice.batch;
 import egovframework.unstructured.collector.common.inbound.InboundKind;
 import egovframework.unstructured.collector.mock.DummyTarget;
 import egovframework.unstructured.collector.mock.SimInboundSync;
+import egovframework.unstructured.collector.common.model.BatchWindow;
 import egovframework.unstructured.collector.voice.controller.VoiceBatchController;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -15,6 +16,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 import java.nio.file.Path;
+import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.Set;
 
@@ -55,6 +57,8 @@ class PagingStarvationTest {
     @Autowired
     private VoiceBatchController batches;
     @Autowired
+    private VoiceCollectService service;
+    @Autowired
     private egovframework.unstructured.collector.voice.source.SimulationDataService sim;
     @Autowired
     private IdempotencyGuard idempotency;
@@ -75,7 +79,7 @@ class PagingStarvationTest {
         int total = 0;
         int runs = 0;
         while (runs < 10) {
-            VoiceBatchResult r = batches.onDemand(null, true, null);
+            VoiceBatchResult r = onDemand();
             runs++;
             assertThat(r.failCnt()).isZero();
             if (r.successCnt() == 0) {
@@ -93,12 +97,17 @@ class PagingStarvationTest {
     @Test
     @DisplayName("미처리 건수도 뒤쪽을 본다 — 앞쪽 3건이 끝났다고 '0건 · 생성할까요?' 를 묻지 않는다")
     void pendingCountLooksPastProcessedRows() {
-        batches.onDemand(null, true, null);   // 앞쪽 3건 처리
+        onDemand();   // 앞쪽 3건 처리
 
         Map<String, Object> p = batches.pending("on-demand", null, null, true);
 
         // 이 값은 '다음 실행이 처리할 건수' 라 상한(3)으로 잘린다. 요점은 0 이 아니라는 것 —
         //   고치기 전에는 앞쪽 3건(처리 끝)만 읽어 0 이 나왔고, 화면이 데이터를 다시 만들자고 물었다.
         assertThat(((Number) p.get("pending")).longValue()).isEqualTo(3);
+    }
+
+    /** [바로 실행]과 같은 창 — 로그 컬렉터를 꺼 워터마크가 없으니 최근 30일 ~ 지금. */
+    private VoiceBatchResult onDemand() {
+        return service.run(BatchWindow.onDemand(LocalDateTime.now(), null, 30), null, "ON_DEMAND", true, ResumeMode.FULL, null, 1);
     }
 }

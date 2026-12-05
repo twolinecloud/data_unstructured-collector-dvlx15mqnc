@@ -1,8 +1,5 @@
 package egovframework.unstructured.collector.voice.controller;
 
-import egovframework.unstructured.collector.voice.batch.IdempotencyGuard;
-import egovframework.unstructured.collector.voice.batch.ResumeMode;
-import egovframework.unstructured.collector.voice.batch.VoiceBatchResult;
 import egovframework.unstructured.collector.voice.batch.VoiceCollectService;
 import egovframework.unstructured.collector.common.config.VoiceDirState;
 import egovframework.unstructured.collector.common.config.VoiceProperties;
@@ -18,7 +15,6 @@ import egovframework.unstructured.collector.voice.stt.SttClient;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
-import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -42,10 +38,6 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class VoiceBatchController {
 
-    /** 화면·API 로 돌리는 배치의 워커 수 — 스케줄 배치와 같은 설정({@code voice.batch.concurrency}, 운영 1). */
-    @org.springframework.beans.factory.annotation.Value("${voice.batch.concurrency:1}")
-    private int batchConcurrency;
-
     private final VoiceCollectService service;
     /** 비정형 스케줄(admin 연동) — 상태에 지금 적용된 스케줄을 싣는다. */
     private final egovframework.unstructured.collector.batch.schedule.UnstructuredBatchScheduler scheduler;
@@ -53,8 +45,6 @@ public class VoiceBatchController {
     private final egovframework.unstructured.collector.voice.batch.BatchProgress progress;
     private final egovframework.unstructured.collector.common.health.HealthProbeService healthProbe;
     private final egovframework.unstructured.collector.voice.batch.StageFaultState stageFault;
-    private final egovframework.unstructured.collector.voice.stt.SttTempStore sttTemp;
-    private final IdempotencyGuard idempotency;
     private final VoiceProperties props;
     private final VoiceDirState dirs;
     private final BoramiSourceClient source;
@@ -73,45 +63,11 @@ public class VoiceBatchController {
     private final egovframework.unstructured.collector.common.config.DbKindDetector db;
     private final egovframework.unstructured.collector.common.config.BoramiTableNames tables;
     private final egovframework.unstructured.collector.common.config.DeployEnvPreset deployEnv;
-    private final egovframework.unstructured.collector.voice.batch.VerificationService verification;
     private final egovframework.unstructured.collector.common.config.SourceTestFilter testFilter;
 
     /** [바로 실행]이 기본으로 되짚어 보는 기간(일). */
     @org.springframework.beans.factory.annotation.Value("${voice.batch.catchup-lookback-days:30}")
     private int catchupLookbackDays;
-
-    @Operation(summary = "일배치 실행",
-            description = """
-                    전날 00시 ~ 오늘 00시 구간을 처리한다. 스케줄과 무관하게 즉시 실행한다.
-
-                    - `kinds` 를 비우면 접견·전화 둘 다. `MEET` / `PHONE` 로 한 트랙만
-                    - `test=true` 면 EXEC_ID 가 `…TST…` 로 채번되어 [테스트 데이터 초기화] 로 지울 수 있다
-                    - 로그 컬렉터에 T1(배치) · T2(COLLECT·ANALYZE·SEND — 3단계) · T4(파일별) 를 남기고,
-                      STT 결과는 에이전트 커넥터(bypass → 제논)로 보낸다(응답의 `transfer` — 모드·주소·보낸 건수). PV 에는 남기지 않는다
-                    """)
-    @PostMapping("/batches/daily")
-    public VoiceBatchResult daily(@RequestParam(required = false) List<VoiceKind> kinds,
-                                  @RequestParam(defaultValue = "false") boolean test) {
-        return service.run(BatchWindow.daily(LocalDateTime.now()), kinds, "MANUAL", test, ResumeMode.FULL, null,
-                batchConcurrency);
-    }
-
-    @Operation(summary = "주기배치 실행",
-            description = """
-                    **당일 00:00 ~ 지금**을 처리한다(자정 직후에는 periodic-lag-min 만큼 어제로 넓힌다).
-                    최근 20분만 보면 스케줄러가 멈췄던 구간의 건이 다음 창에도 들어오지 않아 영영 빠진다.
-                    이미 성공한 건은 멱등 표식이 건너뛴다.
-
-                    - `kinds=MEET` 접견만 · `kinds=PHONE` 전화만 · 비우면 둘 다
-                    - `test=true` 면 EXEC_ID 가 `…TST…` 로 채번된다(시뮬레이터 기본)
-                    - 실패한 건은 멱등 표식이 남지 않아 **다음 실행에서 다시 처리된다**(재처리 시나리오)
-                    """)
-    @PostMapping("/batches/periodic")
-    public VoiceBatchResult periodic(@RequestParam(required = false) List<VoiceKind> kinds,
-                                     @RequestParam(defaultValue = "false") boolean test) {
-        return service.run(BatchWindow.periodic(LocalDateTime.now(), props.batch().periodicLagMin()),
-                kinds, "MANUAL", test, ResumeMode.FULL, null, batchConcurrency);
-    }
 
     // /faults 3종은 개발 · 로컬이 아닌 프로필에서 MockApiBlockFilter 가 404 로 막는다
     @Operation(summary = "단계별 장애 주입 설정",
@@ -147,60 +103,6 @@ public class VoiceBatchController {
         return stageFault.snapshot();
     }
 
-    @Operation(summary = "재처리 — 이어서 하기(Resume)",
-            description = """
-                    보존된 중간 산출물로 **끊긴 단계부터** 다시 돌립니다.
-
-                    | resume | 시작 단계 | 쓰는 보존물 |
-                    |---|---|---|
-                    | `FULL` | 수집부터 전부 | 없음 |
-                    | `FROM_ANALYZE` | STT 부터 | `{ROOT}/decoding/decrypted_*` |
-                    | `FROM_SEND` | 에이전트 커넥터 전송부터(STT 생략) | `{ROOT}/stt_temp/{execId}/*.json` |
-
-                    **에이전트 커넥터 전송에서 깨진 건**은 `FROM_SEND` 로 잇습니다 — 보존된 전사를 STT 없이 다시 보냅니다.
-                    전송이 성공하면 그 건의 임시 파일(받은 원본 · 복호화 오디오 · 전사 보존물)을 지웁니다.
-
-                    **보존물이 없으면 앞 단계로 내려갑니다.** 이어서 하기는 빠른 길이지 유일한 길이 아니라,
-                    `voice.resume.keep-on-failure=false` 인 환경에서도 재처리가 그대로 동작합니다.
-
-                    이미 성공한 건은 멱등 표식 때문에 `건너뜀` 이 되므로, 실패했던 건만 다시 처리됩니다.
-                    `fromExecId` 를 주면 그 배치의 보존물만 봅니다(비우면 가장 최근 것).
-
-                    `from`·`to` 를 주면 그 구간만 다시 봅니다(`lookbackMin` 무시) — 더미 데이터의 시나리오별 구간
-                    (`POST /api/v1/mock/sim-data/generate` 응답의 `windows`)을 그 시나리오의 기대 모드로 재처리할 때 씁니다.
-                    """)
-    /** 구간 없이 — 최근 {@code lookbackMin} 분(종전 시그니처). */
-    public VoiceBatchResult resume(ResumeMode resume, String fromExecId, List<VoiceKind> kinds, boolean test, int lookbackMin) {
-        return resume(resume, fromExecId, kinds, test, lookbackMin, null, null);
-    }
-
-    @PostMapping("/batches/resume")
-    public VoiceBatchResult resume(
-            @RequestParam(defaultValue = "FROM_ANALYZE") ResumeMode resume,
-            @RequestParam(required = false) String fromExecId,
-            @RequestParam(required = false) List<VoiceKind> kinds,
-            @RequestParam(defaultValue = "false") boolean test,
-            @RequestParam(defaultValue = "2880") int lookbackMin,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime from,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime to) {
-        LocalDateTime now = LocalDateTime.now();
-        // 재처리는 실패한 건을 다시 잡아야 하므로 창을 넉넉히 연다.
-        BatchWindow window = (from != null && to != null)
-                ? BatchWindow.manual(from, to)
-                : BatchWindow.manual(now.minusMinutes(Math.max(1, lookbackMin)), now.plusMinutes(1));
-        log.info("[Batch] 재처리 — resume={} fromExecId={} 창=[{} ~ {})", resume, fromExecId, window.from(), window.to());
-        return service.run(window, kinds, "RESUME", test, resume, fromExecId, batchConcurrency);
-    }
-
-    @Operation(summary = "중간 산출물 현황",
-            description = "지금 보존된 전사 결과가 어느 배치에 몇 건 남아 있는지. 재처리가 무엇을 집어 갈지 미리 봅니다.")
-    @GetMapping("/batches/preserved")
-    public Map<String, Object> preserved() {
-        Map<String, Object> out = new LinkedHashMap<>(sttTemp.status());
-        out.put("decryptedAudioDir", dirs.work());
-        return out;
-    }
-
     @Operation(summary = "연계 5종 헬스체크",
             description = """
                     DB · ESB · 동기화 폴더 · 로그 컬렉터 · 에이전트 커넥터를 **서버가 대신 찔러 봅니다**.
@@ -215,33 +117,6 @@ public class VoiceBatchController {
     @GetMapping("/health")
     public Map<String, Object> health(@RequestParam(defaultValue = "false") boolean force) {
         return healthProbe.health(force);
-    }
-
-    @Operation(summary = "바로 실행 (온디맨드 · DB 워터마크 ~ 지금)",
-            description = """
-                    **마지막으로 성공한 수집 구간의 끝 ~ 지금**을 처리합니다. 기획서 배치 스케줄 목록의 [바로 실행] 버튼이 부르는 API 입니다.
-
-                    - 시작점(워터마크) = 로그 컬렉터 T1(`kcais.tb_batch_exec_log`)에서
-                      `exec_sts_cd = 'SUCCESS'` 인 이 작업 배치의 **`MAX(target_to_dtm)`** — `GET /api/v1/logs/batches/watermark`
-                    - 성공한 배치가 아직 없으면 **최근 `lookbackDays` 일**(기본 `voice.batch.catchup-lookback-days`=30)을 되짚습니다
-                    - `test=true`(시뮬레이터)는 `TEST_BATCH` 이력으로, 운영은 `VOICE_ANALYSIS` 이력으로 워터마크를 셉니다 —
-                      시뮬레이터가 운영 기준점을 밀지 않게
-                    - PARTIAL·FAIL·CANCELED 배치는 워터마크를 밀지 않습니다. 빠진 건이 있는 구간이 '다 수집했다' 로 둔갑하지 않게
-                    - 이미 성공한 건은 멱등 표식이 건너뜁니다
-
-                    예전에는 기준점을 파일(`{ROOT}/state/last_success.txt`)에 따로 적었습니다. 파드가 PV 를 잃으면 기준점도 잃고,
-                    같은 사실이 T1 과 파일 두 군데에 있어 어긋날 수 있어 T1 에서 바로 읽도록 바꿨습니다.
-                    """)
-    @PostMapping("/batches/on-demand")
-    public VoiceBatchResult onDemand(@RequestParam(required = false) List<VoiceKind> kinds,
-                                     @RequestParam(defaultValue = "false") boolean test,
-                                     @RequestParam(required = false) Integer lookbackDays) {
-        LogCollectorClient.Watermark wm = watermark(test);
-        BatchWindow w = BatchWindow.onDemand(LocalDateTime.now(), wm == null ? null : wm.at(), lookbackOr(lookbackDays));
-        log.info("[Batch] 바로 실행 — 구간 {} (시작점: {})", w, wm != null
-                ? "DB 워터마크 " + wm.at() + " · " + wm.execId()
-                : "워터마크 없음 → 최근 " + lookbackOr(lookbackDays) + "일");
-        return service.run(w, kinds, "ON_DEMAND", test, ResumeMode.FULL, null, batchConcurrency);
     }
 
     /** [바로 실행]의 창 — DB 워터마크 ~ 지금. */
@@ -291,63 +166,6 @@ public class VoiceBatchController {
         return out;
     }
 
-    @Operation(summary = "검증 패널 — DB·PV 현황과 수동 확인 명령",
-            description = """
-                    한 배치(EXEC_ID)의 결과가 **로그 테이블과 PV 에 실제로 어떻게 남았는지**를 한 장으로 돌려줍니다.
-
-                    - `db` — 로그 컬렉터를 통해 T1(`kcais.tb_batch_exec_log`) · T2(`tb_batch_step_log`) ·
-                      T4(`tb_file_proc_log`, 상태별). 이 서비스는 로그 DB 에 직접 붙지 않습니다.
-                      비정형은 3단계(COLLECT · ANALYZE · SEND) — T5(비식별·전송 로그)는 남지 않습니다
-                    - `files` — 복호화 보존물(`{ROOT}/decoding/decrypted_*`) · 전사 보존물(`{ROOT}/stt_temp/{execId}`).
-                      파일 이름은 처음 2개(`head`)·마지막 2개(`tail`)만 싣습니다
-                    - `transfer` — 이 배치가 에이전트 커넥터에 보낸 수신증(최근 것부터, 메모리에 남은 만큼)
-                    - `sql` · `cli` — 위를 **손으로** 확인할 때 그대로 복사해 쓰는 SQL 과 `ls`/`cat` 명령.
-                      배포 환경이면 `kubectl exec` 접두가 붙습니다
-                    """)
-    @GetMapping("/verify")
-    public Map<String, Object> verify(@RequestParam(required = false) String execId) {
-        return verification.verify(execId);
-    }
-
-    @Operation(summary = "T4 단계별 이력 (로그 컬렉터 STEP_TYPE_CD)",
-            description = """
-                    한 배치(EXEC_ID)의 T4 행을 로그 컬렉터에서 읽어 **파일마다 끝난 단계**(`STEP_TYPE_CD` · C05)와 상태를 돌려준다.
-                    시뮬레이터 검증 패널 · ⑤ 키 표식 시나리오 · 6번 탭이 단계별 이력을 그린다. admin-api 를 거치지 않는다.
-
-                    - `byStep` — 단계 × 상태 건수(`{COLLECT:{FAIL:1}, SEND:{SUCCESS:3}}`) · `byStatus` — 상태별 건수
-                    - `rows` — 최대 300행(`truncated`). 실패는 실패한 단계, 성공은 마지막 단계 `SEND`
-                    - `source=COLUMN` — 컬럼값 그대로. `ERR_STACK` — DB 에 V16 이 아직 없어 ERR_STACK 의 `[단계]` 로 추정(`stepColumn=false`)
-                    - `available=false` — 로그 컬렉터 미연동 · EXEC_ID 없음 · T4 조회 API 이전 컬렉터
-                    """)
-    @GetMapping("/verify/file-procs")
-    public Map<String, Object> verifyFileProcs(@RequestParam String execId) {
-        return verification.t4Steps(execId);
-    }
-
-    @Operation(summary = "[바로 실행] 워터마크 (DB)",
-            description = """
-                    [바로 실행]이 어디서부터 볼지 — 로그 컬렉터 T1 의 `exec_sts_cd='SUCCESS'` 배치 `MAX(target_to_dtm)`.
-                    없으면 `watermark` 가 null 이고 `from` 은 최근 30일 전입니다. `test=true` 면 시험 이력(`TEST_BATCH`) 기준.
-                    """)
-    @GetMapping("/batches/watermark")
-    public Map<String, Object> watermarkInfo(@RequestParam(defaultValue = "false") boolean test,
-                                             @RequestParam(required = false) Integer lookbackDays) {
-        LocalDateTime now = LocalDateTime.now();
-        LogCollectorClient.Watermark w = watermark(test);
-        BatchWindow win = BatchWindow.onDemand(now, w == null ? null : w.at(), lookbackOr(lookbackDays));
-        Map<String, Object> out = new java.util.LinkedHashMap<>();
-        out.put("jobId", test ? props.batch().testJobId() : props.batch().jobId());
-        out.put("dataTypeCd", props.batch().dataTypeCd());
-        out.put("watermark", w == null ? null : w.at().toString());
-        out.put("watermarkExecId", w == null ? null : w.execId());
-        out.put("source", w != null ? "DB — kcais.tb_batch_exec_log MAX(target_to_dtm) WHERE exec_sts_cd='SUCCESS'"
-                : (logCollector.isEnabled() ? "성공 배치 없음 → 최근 " + lookbackOr(lookbackDays) + "일"
-                                             : "로그 컬렉터 미연동 → 최근 " + lookbackOr(lookbackDays) + "일"));
-        out.put("from", win.from().toString());
-        out.put("to", win.to().toString());
-        return out;
-    }
-
     @Operation(summary = "배치 중단",
             description = """
                     돌고 있는 배치를 멈춥니다.
@@ -369,38 +187,6 @@ public class VoiceBatchController {
         out.put("message", accepted ? "중단을 요청했습니다 — 처리 중인 건이 끝나면 멈춥니다"
                                     : "돌고 있는 배치가 없습니다");
         return out;
-    }
-
-    @Operation(summary = "배치 진행률",
-            description = """
-                    지금 도는 배치가 **몇 건 중 몇 번째**인지. 화면 진행률 바가 짧은 주기로 폴링합니다.
-
-                    배치 REST 는 동기라 전건이 끝나야 응답이 옵니다. 그동안 무엇을 하고 있는지 보려면
-                    이 엔드포인트를 따로 읽어야 합니다. 배치가 끝나도 **마지막 상태를 지우지 않습니다** —
-                    화면이 100% 를 한 번은 봐야 하고, 끝난 뒤에도 직전 배치 요약을 읽을 수 있어야 합니다.
-
-                    `running=false` 이고 `total=0` 이면 이 프로세스에서 아직 배치가 돈 적이 없습니다.
-                    """)
-    @GetMapping("/batches/progress")
-    public Map<String, Object> progress() {
-        return progress.snapshot();
-    }
-
-    @Operation(summary = "구간 지정 실행 (재처리)",
-            description = """
-                    임의 시간창을 처리한다. Mock 모드에서는 시간창과 무관하게 고정 대상이 나온다.
-
-                    실패 이력이 있는 구간을 다시 돌릴 때 쓴다 — 앞선 배치에서 실패한 건은 멱등 표식이 없어
-                    다시 처리되고, 성공했던 건은 `건너뜀` 으로 잡힌다. 새 EXEC_ID 로 T1·T2·T4 가 따로 남는다.
-                    """)
-    @PostMapping("/batches/manual")
-    public VoiceBatchResult manual(
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime from,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime to,
-            @RequestParam(required = false) List<VoiceKind> kinds,
-            @RequestParam(defaultValue = "false") boolean test) {
-        return service.run(BatchWindow.manual(from, to), kinds, "MANUAL", test, ResumeMode.FULL, null,
-                batchConcurrency);
     }
 
     @Operation(summary = "현재 구성 조회",
@@ -473,45 +259,6 @@ public class VoiceBatchController {
         out.put("dataset", dataset.snapshot());
         // 환경 자동 감지(OS · profile) 결과 — 화면이 이 값으로 경로·컬렉터를 자동으로 맞춘다
         out.put("env", deployEnv.snapshot());
-        return out;
-    }
-
-    @Operation(summary = "환경 설정 조회 (자동 프리셋)",
-            description = """
-                    서버가 기동 시 **OS 와 active profile 로 감지한 환경 프리셋**과 지금 적용 중인 값을 돌려줍니다.
-                    시뮬레이터가 로드될 때 이 값으로 상단 디렉터리 input · 로그 컬렉터 카드 · DB 정보를 맞춥니다.
-
-                    | | Windows / 로컬(local 프로파일) | Linux / 배포(K8s) |
-                    |---|---|---|
-                    | ROOT_DIR | `C:/k8s/unstructured_collector` | `/k8s/unstructured_collector` (prod 프로파일은 `/kcais/unstructured_collector` · 개발계 차트는 `VOICE_BASE_DIR=/kcais/unstructured_collector`) |
-                    | 로그 컬렉터 | `http://localhost:8090/logc` | `http://log-collector-a2z96kgyrm:8080/logc` |
-
-                    설정(환경변수 `VOICE_BASE_DIR` · `LOG_COLLECTOR_BASE_URL`)이 있으면 그것이 이깁니다.
-                    표준 디렉터리 5종은 `{ROOT_DIR}/sim/original_voice_files`(개발 · 로컬) · `esb/meet` · `esb/phone` · `decoding` 이고
-                    없으면 자동 생성됩니다. STT 결과는 PV 에 남기지 않고 에이전트 커넥터(bypass → 제논)로 보냅니다.
-                    """)
-    @GetMapping("/config")
-    public Map<String, Object> config() {
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("env", deployEnv.snapshot());
-        Map<String, Object> dirMap = new LinkedHashMap<>(dirs.snapshot());
-        dirMap.put("configured", dirs.configured());
-        dirMap.put("presets", dirs.presets());
-        dirMap.put("labels", VoiceDirState.LABELS);
-        out.put("dirs", dirMap);
-        Map<String, Object> logc = new LinkedHashMap<>();
-        logc.put("enabled", logCollector.isEnabled());
-        logc.put("baseUrl", blankToNull(logCollector.baseUrl()));
-        out.put("logCollector", logc);
-        Map<String, Object> dbInfo = new LinkedHashMap<>();
-        dbInfo.put("target", db.target().name());
-        dbInfo.put("kind", db.kind().name());
-        dbInfo.put("label", db.label());
-        dbInfo.put("url", db.url());
-        dbInfo.put("commonFileMode", modeState.commonFile().name());
-        dbInfo.put("lastProbe", db.lastProbe());
-        out.put("db", dbInfo);
-        out.put("modes", modeState.snapshot());
         return out;
     }
 
@@ -672,14 +419,6 @@ public class VoiceBatchController {
         }
         String base = blankToNull(props.stt().baseUrl());
         return base == null ? "NPU STT 주소 미설정" : base;
-    }
-
-    @Operation(summary = "멱등 표식 초기화",
-            description = "처리 완료 표식을 지워 같은 대상을 다시 처리할 수 있게 한다. 시연 반복용.")
-    @DeleteMapping("/idempotency")
-    public Map<String, Object> clearIdempotency() {
-        int cleared = idempotency.clearAll();
-        return Map.of("cleared", cleared);
     }
 
     private static String blankToNull(String s) {

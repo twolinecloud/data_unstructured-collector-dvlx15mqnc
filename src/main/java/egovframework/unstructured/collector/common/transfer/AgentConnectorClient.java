@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.extern.log4j.Log4j2;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
@@ -134,12 +135,31 @@ public class AgentConnectorClient {
         }
     }
 
+    /** MOCK 전송을 받는 곳 — 시험 전용 내장 수신기가 구현한다. 운영 빌드에는 구현이 없다(기본 REST). */
+    public interface Loopback {
+
+        /** 수신 결과 — HTTP 상태와 응답 본문. */
+        record Ack(int status, Map<String, Object> body) {
+            public boolean ok() {
+                return status >= 200 && status < 300;
+            }
+        }
+
+        /** 청크 하나를 받는다 — 요청 헤더 조회(대소문자 무시) · 네트워크 바이트 그대로 · gzip 여부. */
+        Ack receive(java.util.function.Function<String, String> header, java.io.InputStream body, boolean gzipped);
+
+        /** 상태 — 화면용. */
+        Map<String, Object> status();
+
+        /** 장부를 비운다 — 런 ID 에 이 글자가 든 것만(null 이면 전부). 지운 수. */
+        int clear(String containing);
+    }
+
     private final AgentConnectorProperties props;
     private final ObjectMapper objectMapper;
-    private final AgentConnectorMockReceiver receiver;
+    /** MOCK 전송을 받는 곳 — 시험 전용(운영 빌드에는 없어 null). */
+    private final Loopback loopback;
     private final TransferRuns runs;
-    /** 더미 키 표식(SF) 장애 — 이 레코드를 한 번만 거부한다(그 건만 실패 · 청크는 멈추지 않는다). */
-    private final egovframework.unstructured.collector.mock.ScenarioFaults scenarioFaults;
     private final Clock clock;
     private final Deque<Receipt> receipts = new ConcurrentLinkedDeque<>();
     /** 시뮬레이터가 덮어쓴 청크 레코드 수(전송 재처리 시나리오 — 6건을 2건씩 3청크로). null 이면 설정값. */
@@ -150,20 +170,21 @@ public class AgentConnectorClient {
     private volatile Report lastReport;
 
     @Autowired
-    public AgentConnectorClient(AgentConnectorProperties props, ObjectMapper objectMapper, AgentConnectorMockReceiver receiver,
-                       TransferRuns runs, egovframework.unstructured.collector.mock.ScenarioFaults scenarioFaults) {
-        this(props, objectMapper, receiver, runs, scenarioFaults, Clock.systemDefaultZone());
+    public AgentConnectorClient(AgentConnectorProperties props, ObjectMapper objectMapper, ObjectProvider<Loopback> loopback,
+                       TransferRuns runs) {
+        this(props, objectMapper, loopback.getIfAvailable(), runs, Clock.systemDefaultZone());
     }
 
-    AgentConnectorClient(AgentConnectorProperties props, ObjectMapper objectMapper, AgentConnectorMockReceiver receiver, TransferRuns runs,
-                egovframework.unstructured.collector.mock.ScenarioFaults scenarioFaults, Clock clock) {
+    AgentConnectorClient(AgentConnectorProperties props, ObjectMapper objectMapper, Loopback loopback, TransferRuns runs, Clock clock) {
         this.props = props;
         this.objectMapper = objectMapper;
-        this.receiver = receiver;
+        this.loopback = loopback;
         this.runs = runs;
-        this.scenarioFaults = scenarioFaults;
         this.clock = clock;
         log.info("[Transfer] 전송 모드 {} · {} · gzip={} · 청크 {}건", props.mode(), endpoint(), props.gzip(), chunkRecords());
+        if (props.mode() == AgentConnectorProperties.Mode.MOCK && loopback == null) {
+            log.warn("[Transfer] agent-connector.mode=MOCK 인데 내장 수신기가 없다(시험 전용) — 전송이 모두 실패한다 · AGENT_CONNECTOR_MODE=REST");
+        }
     }
 
     // ══════════════════════════════════════════════════════════════════════
@@ -231,8 +252,8 @@ public class AgentConnectorClient {
         m.put("configMode", props.mode().name());
         m.put("modeOverridden", modeOverride != null);
         m.put("receiptsKept", receipts.size());
-        if (effectiveMode() == AgentConnectorProperties.Mode.MOCK) {
-            m.put("receiver", receiver.status());
+        if (effectiveMode() == AgentConnectorProperties.Mode.MOCK && loopback != null) {
+            m.put("receiver", loopback.status());
         }
         m.put("runsFile", runs.filePath());
         Report r = lastReport;
@@ -246,13 +267,6 @@ public class AgentConnectorClient {
     // ══════════════════════════════════════════════════════════════════════
     //  전송 세션 — 배치 1회
     // ══════════════════════════════════════════════════════════════════════
-
-    /** 키 표식(SF) 장애 — 이 레코드가 표식을 달았고 아직 실패한 적이 없으면 거부한다. */
-    public void precheck(Record r) {
-        if (scenarioFaults.failOnce(egovframework.unstructured.collector.mock.FailureScenario.SEND_FAIL, r.key())) {
-            throw new TransferSendException("에이전트 커넥터 HTTP 503 — (MOCK) 수신 거부 [더미 시나리오 SEND_FAIL · 1회]");
-        }
-    }
 
     /** 배치 하나의 전송 세션을 연다. */
     /** 다시 보내는 런의 ID 꼬리 — {@code <실행 ID>-R<MMddHHmmss>}(커넥터 drop 경로에 그대로 쓰여 경로 안전 문자만). */
@@ -488,15 +502,18 @@ public class AgentConnectorClient {
         return rest(headers, body);
     }
 
-    /** MOCK — 네트워크 없이 내장 수신기에 같은 바이트 · 같은 헤더를 넘긴다. */
+    /** MOCK — 네트워크 없이 내장 수신기(시험 전용)에 같은 바이트 · 같은 헤더를 넘긴다. */
     private Sent mock(Map<String, String> headers, byte[] body) {
+        if (loopback == null) {
+            return new Sent(false, false, -1, "MOCK 내장 수신기가 없다(시험 전용) — agent-connector.mode=REST 로 둘 것", 0L);
+        }
         byte[] wire = props.gzip() ? gzip(body) : body;
         Map<String, String> ci = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         ci.putAll(headers);
         if (props.gzip()) {
             ci.put("Content-Encoding", "gzip");
         }
-        AgentConnectorMockReceiver.Ack ack = receiver.receive(ci::get, new ByteArrayInputStream(wire), props.gzip());
+        Loopback.Ack ack = loopback.receive(ci::get, new ByteArrayInputStream(wire), props.gzip());
         boolean dup = Boolean.TRUE.equals(ack.body().get("duplicate"));
         boolean held = Boolean.TRUE.equals(ack.body().get("held"));
         String msg = ack.ok() ? "MOCK " + ack.status() + (dup ? " duplicate" : "") + (held ? " held" : "")
@@ -595,7 +612,9 @@ public class AgentConnectorClient {
         int before = receipts.size();
         receipts.removeIf(r -> r.execId() != null && r.execId().toUpperCase().contains("TST"));
         runs.clear("TST");
-        receiver.clear("TST");
+        if (loopback != null) {
+            loopback.clear("TST");
+        }
         return before - receipts.size();
     }
 }

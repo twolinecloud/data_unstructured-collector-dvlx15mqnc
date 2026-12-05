@@ -125,6 +125,11 @@ public class DbKindDetector {
         }
         long t0 = System.currentTimeMillis();
         DataSource ds = router.dataSourceOf(t);
+        if (ds == null) {
+            out.put("reachable", false);
+            out.put("error", "H2 모의 보라미 없음 — voice.source.mode=MOCK 으로 떴을 때만 만든다");
+            return out;
+        }
         try (Connection c = ds.getConnection()) {
             out.put("reachable", c.isValid(2));
             out.put("product", c.getMetaData().getDatabaseProductName() + " " + c.getMetaData().getDatabaseProductVersion());

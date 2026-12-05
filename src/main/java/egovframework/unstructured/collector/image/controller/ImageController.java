@@ -5,7 +5,6 @@ import egovframework.unstructured.collector.common.config.VoiceModeState;
 import egovframework.unstructured.collector.image.batch.ImageCollectService;
 import egovframework.unstructured.collector.image.config.AdminDb;
 import egovframework.unstructured.collector.image.config.ImageProperties;
-import egovframework.unstructured.collector.image.sim.ImageSimulationService;
 import egovframework.unstructured.collector.image.source.ImageSourceService;
 import egovframework.unstructured.collector.image.store.ImageFileStore;
 import egovframework.unstructured.collector.image.store.InmatePhotoRepository;
@@ -44,7 +43,6 @@ public class ImageController {
     private final ImageProperties props;
     private final VoiceModeState modes;
     private final DbKindDetector dbKind;
-    private final ImageSimulationService sim;
 
     @Operation(summary = "지금 구성 · Admin DB 상태",
             description = "원천(보라미) DB · 조회 테이블 · 파일 확보(사진 동기화 폴더) · 복호화 모드 · 저장소 · Admin DB 연결과 매핑 테이블 존재 여부. "
@@ -70,7 +68,6 @@ public class ImageController {
         m.put("admin", admin);
         m.put("mapTable", adminDb.table(AdminDb.PHOTO_TABLE));
         m.put("upsertMode", photos.upsertMode());
-        m.put("sim", sim.residual());
         m.put("running", collect.isRunning());
         return m;
     }

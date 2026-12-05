@@ -19,8 +19,6 @@ public record BoramiQueryParams(
         List<String> speclCodes,  // 특별관리구분코드 목록
         List<String> adncCodes,   // 접견구분코드 목록(접견만 · 수집쿼리 v5)
         int limit,                // 상한
-        int offset,               // 건너뛸 행 수
-        List<String> insttCds,    // 운영 테스트 조건 — 교정기관코드(비면 거르지 않음 · {@code SourceTestFilter})
-        List<String> corrNos      // 운영 테스트 조건 — 교정번호(비면 거르지 않음)
+        int offset                // 건너뛸 행 수
 ) {
 }

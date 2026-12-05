@@ -18,8 +18,6 @@ import egovframework.unstructured.collector.common.model.SttResult;
 import egovframework.unstructured.collector.common.model.VoiceFile;
 import egovframework.unstructured.collector.common.model.VoiceKind;
 import egovframework.unstructured.collector.common.model.VoiceTarget;
-import egovframework.unstructured.collector.voice.perf.PerfStage;
-import egovframework.unstructured.collector.voice.perf.PerfStageMeter;
 import egovframework.unstructured.collector.voice.source.BoramiSourceClient;
 import egovframework.unstructured.collector.voice.stt.ProcessSttClient;
 import egovframework.unstructured.collector.voice.stt.SttClient;
@@ -80,17 +78,11 @@ public class VoiceCollectService {
     private final IdempotencyGuard idempotency;
     private final InmatePidGenerator pidGenerator;
     private final BatchProgress progress;
-    private final StageFaultState stageFault;
     private final egovframework.unstructured.collector.voice.stt.SttTempStore sttTemp;
     /** 전사 비식별(T2 DEIDENT) — 에이전트 커넥터. 돌려받은 텍스트만 보낸다. */
     private final egovframework.unstructured.collector.voice.transfer.VoiceDeidentClient voiceDeident;
-    private final PerfStageMeter meter;
-    /** 더미 키 표식(CF) 장애 — 접견 수집에서 한 번만 실패시킨다. 운영 프로필에서는 아무 일도 하지 않는다. */
-    private final egovframework.unstructured.collector.mock.ScenarioFaults scenarioFaults;
     /** 접견·전화 위험 신호(제논 WF9) 스풀 — 복호화 직후 사본만 넣는다. 꺼져 있으면(기본) 아무 일도 하지 않는다. */
     private final egovframework.unstructured.collector.voice.risk.Wf9Spool wf9Spool;
-    /** 운영 선별 테스트 조건(환경 변수 SOURCE_TEST_*) — 비어 있으면 기존 기준 */
-    private final egovframework.unstructured.collector.common.config.SourceTestFilter testFilter;
     /** 운영 보호 — 운영 프로필에서 시험 실행(TEST_BATCH)을 거절한다. */
     private final egovframework.unstructured.collector.common.config.TestRunGuard testRunGuard;
 
@@ -163,20 +155,7 @@ public class VoiceCollectService {
                                 ResumeMode resume, String fromExecId, Workers workers,
                                 java.util.function.BiConsumer<String, Boolean> onExecId, Reopened reopened) {
         testRunGuard.requireNotTest(testRun, "음성 배치 · triggerBy=" + triggerBy + (reopened == null ? "" : " · reopen=" + reopened.execId()));
-        return runInWindow(testWindow(window, reopened),kinds, triggerBy, testRun, resume, fromExecId, workers, onExecId, reopened);
-    }
-
-    /** 운영 선별 테스트 기간({@code SOURCE_TEST_FROM/TO})이 있으면 시간창을 그것으로 바꾼다 — T1 구간 기록도 바뀐 창으로 남는다. */
-    private BatchWindow testWindow(BatchWindow window, Reopened reopened) {
-        if (reopened != null || !testFilter.hasPeriod()) {
-            if (reopened != null && testFilter.hasPeriod()) {
-                log.warn("[운영 테스트 조건] 다시 연 배치 {} — 기간 조건은 적용하지 않고 원배치 구간 {} 그대로", reopened.execId(), window);
-            }
-            return window;
-        }
-        BatchWindow w = testFilter.apply(window);
-        log.warn("[운영 테스트 조건] 시간창 교체 — 기본 {} → 테스트 {}", window, w);
-        return w;
+        return runInWindow(window, kinds, triggerBy, testRun, resume, fromExecId, workers, onExecId, reopened);
     }
 
     private VoiceBatchResult runInWindow(BatchWindow window, List<VoiceKind> kinds, String triggerBy, boolean testRun,
@@ -219,7 +198,7 @@ public class VoiceCollectService {
 
         List<VoiceTarget> found;
         try {
-            found = scopeForRun(findTargets(window, targets), testRun);
+            found = findTargets(window, targets);
         } catch (RuntimeException e) {
             // 원천 조회가 깨졌다 — 건을 하나도 만들지 못했다.
             String err = LogCollectorClient.FileProcReq.errStackOf(StepType.COLLECT,
@@ -243,9 +222,6 @@ public class VoiceCollectService {
         // 화면 진행률 — 대상 수가 확정된 지금부터 센다.
         boolean pipelined = w.pipelined() && found.size() > 1;
         progress.begin(execId, window.toString(), found.size(), w, pipelined);
-        // 부분 성공은 확률이 아니라 건수다 — 대상 수가 정해진 지금 몇 건을 떨어뜨릴지 확정한다.
-        stageFault.beginBatch(!stageFault.anyOn() ? found.size()
-                : (int) found.stream().filter(t -> !idempotency.isProcessed(t)).count());
         boolean canceled = false;
         long loopStartedAt = System.currentTimeMillis();
         try {
@@ -408,7 +384,6 @@ public class VoiceCollectService {
             return AgentConnectorClient.Report.empty(ctx.execId, connector.mode(), connector.endpoint());
         }
         long t0 = System.currentTimeMillis();
-        long mSend = meter.start();
         AgentConnectorClient.Report rep;
         try {
             rep = ctx.transfer.flush();
@@ -422,8 +397,6 @@ public class VoiceCollectService {
                 }
             }
             rep = AgentConnectorClient.Report.empty(ctx.execId, connector.mode(), connector.endpoint());
-        } finally {
-            meter.add(PerfStage.SEND, mSend);
         }
         ctx.addSend(System.currentTimeMillis() - t0);
         for (int i = 0; i < outcomes.size(); i++) {
@@ -437,9 +410,6 @@ public class VoiceCollectService {
                 outcomes.set(i, FileProcOutcome.success(o.target(), o.fileSize(), o.sttChars(), rc.location(), o.elapsedMs()));
             } else {
                 String why = ctx.sendFailed.getOrDefault(key, "전송 결과 없음");
-                if (!progress.isCancelRequested()) {
-                    meter.error(PerfStage.SEND);
-                }
                 log.warn("[Batch] 처리 실패 [{}] — {} ({})", FileProcOutcome.STEP_SEND, o.target().shortId(), why);
                 outcomes.set(i, FileProcOutcome.fail(o.target(), FileProcOutcome.STEP_SEND,
                         "TransferSendException: " + shorten(why), o.elapsedMs()));
@@ -462,7 +432,6 @@ public class VoiceCollectService {
         AtomicInteger next = new AtomicInteger();
         AtomicInteger liveConsumers = new AtomicInteger(sttWorkers);
         AtomicBoolean canceled = new AtomicBoolean();
-        long loopStart = System.nanoTime();
 
         ExecutorService acquirePool = daemonPool("voice-acquire-", acquirers);
         ExecutorService sttPool = daemonPool("voice-stt-", sttWorkers);
@@ -474,7 +443,7 @@ public class VoiceCollectService {
             }
             for (int i = 0; i < acquirers; i++) {
                 producers.add(acquirePool.submit(() ->
-                        produce(found, next, queue, ctx, resume, results, canceled, liveConsumers, loopStart)));
+                        produce(found, next, queue, ctx, resume, results, canceled, liveConsumers)));
             }
             producers.forEach(VoiceCollectService::join);
             // 확보가 모두 끝났다 — STT 워커마다 끝 표시 하나. 대기열이 차 있으면 STT 워커가 비울 때까지 기다린다.
@@ -488,7 +457,6 @@ public class VoiceCollectService {
             acquirePool.shutdownNow();
             sttPool.shutdownNow();
         }
-        meter.pipelineLoop(elapsedMs(loopStart));
 
         for (int i = 0; i < n; i++) {
             FileProcOutcome o = results[i];
@@ -507,7 +475,7 @@ public class VoiceCollectService {
     /** 확보 워커 — 대상을 앞에서부터 하나씩 가져가 확보하고 대기열에 넣는다. */
     private void produce(List<VoiceTarget> found, AtomicInteger next, BlockingQueue<Staged> queue, RunContext ctx,
                          ResumeMode resume, FileProcOutcome[] results, AtomicBoolean canceled,
-                         AtomicInteger liveConsumers, long loopStart) {
+                         AtomicInteger liveConsumers) {
         for (int i = next.getAndIncrement(); i < found.size(); i = next.getAndIncrement()) {
             VoiceTarget t = found.get(i);
             if (progress.isCancelRequested()) {
@@ -519,8 +487,6 @@ public class VoiceCollectService {
             progress.startFile(t);
             progress.move(null, BatchProgress.Zone.ACQUIRE);
             Staged st = acquireStage(t, ctx, resume, i);
-            st.readyMs = elapsedMs(loopStart);
-            meter.acquireDone(st.readyMs);
             if (st.done != null) {
                 // 이미 처리된 건 · 확보 실패 — STT 워커에 넘길 것이 없다
                 progress.move(BatchProgress.Zone.ACQUIRE, null);
@@ -558,10 +524,7 @@ public class VoiceCollectService {
                     release(st);
                     o = FileProcOutcome.skipped(st.target, CANCELED);
                 } else {
-                    meter.beginItem();
-                    long c0 = System.nanoTime();
                     o = processStage(st, ctx);
-                    meter.pipelineItem(st.readyMs, elapsedMs(c0), meter.endItem());
                 }
                 progress.move(BatchProgress.Zone.STT, null);
                 progress.finishFile(o.status());
@@ -608,10 +571,6 @@ public class VoiceCollectService {
             th.setDaemon(true);
             return th;
         });
-    }
-
-    private static long elapsedMs(long startNanos) {
-        return (System.nanoTime() - startNanos) / 1_000_000L;
     }
 
     // ── 단계별 ────────────────────────────────────────────────────────────
@@ -778,16 +737,15 @@ public class VoiceCollectService {
         if (ownKeys == null || ownKeys.isEmpty()) {
             return false;
         }
-        List<VoiceTarget> found = scopeForRun(findTargets(window, List.of(VoiceKind.MEET, VoiceKind.PHONE), true), testRun);
+        List<VoiceTarget> found = findTargets(window, List.of(VoiceKind.MEET, VoiceKind.PHONE), true);
         return found.stream().noneMatch(t -> ownKeys.contains(t.idempotencyKey()));
     }
 
-    /** 처리할 건수를 실행 종류에 맞춰 센다 — 시험 실행은 {@code DMY-…} 더미를, 실제 실행은 {@code SIM-…} 데이터를 뺀다. */
-    public Map<String, Object> pending(BatchWindow requested, List<VoiceKind> kinds, boolean testRun) {
-        BatchWindow window = testFilter.apply(requested);   // 실행이 실제로 볼 창과 같게(운영 테스트 기간)
+    /** 처리할 건수를 센다 — 배치를 열지 않고 보라미 조회와 멱등 표식만 본다. */
+    public Map<String, Object> pending(BatchWindow window, List<VoiceKind> kinds, boolean testRun) {
         List<VoiceKind> targets = (kinds == null || kinds.isEmpty())
                 ? List.of(VoiceKind.MEET, VoiceKind.PHONE) : kinds;
-        List<VoiceTarget> found = scopeForRun(findTargets(window, targets, true), testRun);
+        List<VoiceTarget> found = findTargets(window, targets, true);
         long processed = found.stream().filter(idempotency::isProcessed).count();
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("window", window.toString());
@@ -803,29 +761,9 @@ public class VoiceCollectService {
         return findTargets(window, kinds, false);
     }
 
-    /** 실행 종류에 따라 더미 데이터를 가른다(2026-10-02 결정) — 시뮬레이터 데이터와 대시보드 데이터가 서로를 선점하지 않게. */
-    private static List<VoiceTarget> scopeForRun(List<VoiceTarget> found, boolean testRun) {
-        egovframework.unstructured.collector.mock.DummyTarget other = testRun
-                ? egovframework.unstructured.collector.mock.DummyTarget.DASHBOARD
-                : egovframework.unstructured.collector.mock.DummyTarget.SIMULATOR;
-        List<VoiceTarget> out = found.stream().filter(t -> !other.ownsKey(t.idempotencyKey())).toList();
-        if (out.size() < found.size()) {
-            log.info("[Batch] {} — {} {}건은 {} 몫이라 건너뛴다", testRun ? "시험 실행" : "실제 실행",
-                    testRun ? "대시보드 더미(DMY)" : "시뮬레이터 데이터(SIM)", found.size() - out.size(),
-                    testRun ? "실제 배치" : "시뮬레이터 시험 실행");
-        }
-        return out;
-    }
-
     private List<VoiceTarget> findTargets(BatchWindow window, List<VoiceKind> kinds, boolean quiet) {
-        // 운영 테스트 조건 값이 틀렸으면 조회하지 않는다 — 기본 기준으로 돌아가 전체를 처리하는 일이 없게(배치는 FAIL 로 닫힌다)
-        testFilter.requireValid();
-        int limit = testFilter.limitOr(props.batch().maxFilesPerRun());
+        int limit = props.batch().maxFilesPerRun();
         List<String> codes = props.batch().speclMngSeCd();
-        if (!quiet && testFilter.active()) {
-            log.warn("[운영 테스트 조건] 음성 최종 조회 조건 — 창 {} · 특별관리 {} · {} · 1회 상한 {}건 (기본 상한 {}건)",
-                    window, codes, testFilter.describe(), limit, props.batch().maxFilesPerRun());
-        }
         java.util.function.Predicate<VoiceTarget> done = idempotency.snapshot();
         List<VoiceTarget> all = new ArrayList<>();
         if (kinds.contains(VoiceKind.MEET)) {
@@ -929,8 +867,6 @@ public class VoiceCollectService {
         long fileSize;
         /** 워커가 이 건에 실제로 쓴 시간(ms) — 대기열에서 기다린 시간은 넣지 않는다. */
         long activeMs;
-        /** 확보가 끝난 시각(생산자-소비자 루프 시작 기준 ms) — 고속 모드 파이프라인 모의에 쓴다. */
-        long readyMs;
         /** 확보 단계에서 끝났다(이미 처리됨 · 확보 실패) — STT 워커에 넘기지 않는다. */
         FileProcOutcome done;
 
@@ -983,18 +919,9 @@ public class VoiceCollectService {
 
             // ── COLLECT — 파일 확보 ──────────────────────────────────────────
             if (st.stt == null && st.plain == null) {
-                if (stageFault.shouldFail(StageFaultState.Stage.COLLECT)) {
-                    throw StageFaultState.fault(StageFaultState.Stage.COLLECT, "수집 단계 장애 주입");
-                }
                 SttResult reused = target.hasSourceStt() ? tryReadSourceStt(target) : null;
                 if (reused == null) {
-                    // 확보 대기는 끝나기 전에도 잰다 — 임계 성능 시험이 '파일 확보 대기 N초 초과' 로 멈춘다
-                    long mAcq = meter.start(PerfStage.ACQUIRE);
-                    try {
-                        st.acquired = acquire(target, ctx);
-                    } finally {
-                        meter.add(PerfStage.ACQUIRE, mAcq);
-                    }
+                    st.acquired = acquire(target, ctx);
                     // 받은 사본만 건이 끝날 때 지운다(전화). 접견 동기화 파일은 보라미 원본이라 배치 끝 정리에서 지운다.
                     if (target.kind() != VoiceKind.MEET) {
                         st.toClean.add(st.acquired.path());
@@ -1053,32 +980,15 @@ public class VoiceCollectService {
             ProcessSttClient.Processed processed = null;
             if (stt == null) {
                 beginAnalyze(ctx);
-                if (stageFault.shouldFail(StageFaultState.Stage.ANALYZE)) {
-                    throw StageFaultState.fault(StageFaultState.Stage.ANALYZE,
-                            "STT 호출 실패(500/Timeout) 주입");
-                }
-                long mStt = meter.start();
-                try {
-                    processed = sttClient instanceof SttRouter router ? router.processed(plain) : null;
-                    stt = processed != null ? processed.stt() : sttClient.transcribe(plain);
-                } catch (RuntimeException e) {
-                    // 중단 요청으로 깬 가상 지연은 STT 에러가 아니다
-                    if (!progress.isCancelRequested()) {
-                        meter.error(PerfStage.STT);
-                    }
-                    throw e;
-                } finally {
-                    meter.add(PerfStage.STT, mStt);   // 타임아웃도 기다린 만큼이 STT 시간이다
-                }
+                processed = sttClient instanceof SttRouter router ? router.processed(plain) : null;
+                stt = processed != null ? processed.stt() : sttClient.transcribe(plain);
                 if (stt.isEmpty()) {
                     ctx.addAnalyze(System.currentTimeMillis() - tCollected);
                     return FileProcOutcome.fail(target, step, "STT 결과가 비어 있음",
                             st.activeMs + System.currentTimeMillis() - t0);
                 }
                 // 전사 결과를 남긴다 — SEND 가 깨져도 STT 를 다시 돌리지 않게.
-                long mTemp = meter.start();
                 sttTemp.save(ctx.execId, target, stt, fileSize);
-                meter.add(PerfStage.TEMP, mTemp);
             }
             long tAnalyzed = System.currentTimeMillis();
             ctx.addAnalyze(tAnalyzed - tCollected);
@@ -1090,14 +1000,6 @@ public class VoiceCollectService {
             if (voiceDeident.enabled()) {
                 step = FileProcOutcome.STEP_DEIDENT;
                 beginDeident(ctx);
-                if (stageFault.shouldFail(StageFaultState.Stage.DEIDENT)) {
-                    throw StageFaultState.fault(StageFaultState.Stage.DEIDENT, "에이전트 커넥터 비식별 호출 실패(500/Timeout) 주입");
-                }
-                // 더미 시나리오 DEIDENT_FAIL — 표식 건만 · 한 번만 · 운영 제외. 커넥터에 닿기 전에 끊어 원문 전사를 보내지 않는다.
-                if (scenarioFaults.failOnce(egovframework.unstructured.collector.mock.FailureScenario.DEIDENT_FAIL,
-                        target.idempotencyKey())) {
-                    throw new IllegalStateException("에이전트 커넥터 비식별 HTTP 500 (MOCK) [더미 시나리오 DEIDENT_FAIL · 1회]");
-                }
                 egovframework.unstructured.collector.voice.transfer.VoiceDeidentClient.Result d =
                         voiceDeident.deident(ctx.execId, target, pid, stt);
                 stt = stt.withDeidentified(d.text(), d.segments());
@@ -1110,19 +1012,8 @@ public class VoiceCollectService {
             // ── SEND — 에이전트 커넥터 전송 ───────────────────────────────────────
             step = FileProcOutcome.STEP_SEND;
             beginSend(ctx);
-            if (stageFault.shouldFail(StageFaultState.Stage.SEND)) {
-                throw StageFaultState.fault(StageFaultState.Stage.SEND, "에이전트 커넥터 전송 실패(500/Timeout) 주입");
-            }
             AgentConnectorClient.Record record = VoiceTransferDocument.of(ctx.execId, target, stt, fileSize,
                     pid, objectMapper);
-            try {
-                connector.precheck(record);   // 키 표식(SF) — 그 건만 한 번 거부(청크는 멈추지 않는다)
-            } catch (RuntimeException e) {
-                if (!progress.isCancelRequested()) {
-                    meter.error(PerfStage.SEND);
-                }
-                throw e;
-            }
             // 전송 런에 쌓는다 — 보내는 것은 배치 끝(flushTransfer).
             ctx.transfer.stage(record, receipt -> {
                 ctx.delivered.put(target.idempotencyKey(), receipt);
@@ -1327,12 +1218,6 @@ public class VoiceCollectService {
     /** 파일을 우리 스토리지까지 가져온다. */
     private VoiceFile acquire(VoiceTarget target, RunContext ctx) {
         if (target.kind() == VoiceKind.MEET) {
-            // 더미 시나리오 COLLECT_FAIL — 원천에서 받기 전에 끊는다.
-            if (scenarioFaults.failOnce(egovframework.unstructured.collector.mock.FailureScenario.COLLECT_FAIL,
-                    target.idempotencyKey())) {
-                throw new IllegalStateException(
-                        "동기화 폴더에 파일이 없다 — " + target.docId() + ".* [더미 시나리오 COLLECT_FAIL · 1회]");
-            }
             // 중단 요청은 대기 중에도 곧바로 먹는다 — 파일이 끝내 오지 않는 건에서 대기 제한(300초)까지 멈춰 있지 않게
             return acquirer.acquireMeet(target, ctx.execId, ctx.meetInbound, progress::isCancelRequested);
         }

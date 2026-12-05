@@ -63,8 +63,7 @@ class ImageSourceCursorTest {
 
     private ImageSourceService service() {
         ImageProperties props = new ImageProperties("1", "", 4, 2000, statusCodes, false, null, "IMAGE_COLLECT", ImageProperties.Decrypt.SKIP);
-        return new ImageSourceService(jdbc, tables, ImageSourceQuery1201Test.voiceProps(), props, mock(ImageTrace.class),
-                egovframework.unstructured.collector.common.config.SourceTestFilter.none());
+        return new ImageSourceService(jdbc, tables, ImageSourceQuery1201Test.voiceProps(), props, mock(ImageTrace.class));
     }
 
     /** 수용자 n명 — 각자 사진 1장(순번 1) · 수용상태는 status(i). status 가 null 이면 수용자기본 행이 없다. */
@@ -211,15 +210,15 @@ class ImageSourceCursorTest {
     }
 
     @Test
-    @DisplayName("합성 데이터 — 실제 수집은 DMYIMG 를 상태 없이 받고 SIMIMG 는 뺀다 · SIM 접두 실행은 상태로 거르지 않는다")
-    void syntheticRows() {
+    @DisplayName("접두 실행은 시험 데이터 전용 — 그 접두만 · 수용상태로 거르지 않는다 · 실제 수집은 수용자기본에 없는 합성 행을 받지 않는다")
+    void prefixRunIsTestData() {
         inmates(2, i -> "DMYIMG261123000" + i, i -> null);
         inmates(2, i -> "SIMIMG261123000" + i, i -> null);
         inmates(2, ImageSourceCursorTest::corr, i -> i == 1 ? "Y" : "N");
 
         List<String> real = drain(service().open(ImageSourceService.Selection.all(null), 10)).stream().flatMap(List::stream)
                 .map(ImageTarget::corrNo).toList();
-        assertThat(real).containsExactly(corr(1), "DMYIMG2611230001", "DMYIMG2611230002");
+        assertThat(real).containsExactly(corr(1));
 
         List<String> simRun = drain(service().open(new ImageSourceService.Selection(null, "SIMIMG", null), 1)).stream()
                 .flatMap(List::stream).map(ImageTarget::corrNo).toList();
@@ -227,7 +226,7 @@ class ImageSourceCursorTest {
 
         List<String> realPrefix = drain(service().open(new ImageSourceService.Selection(null, "2026", null), 10)).stream()
                 .flatMap(List::stream).map(ImageTarget::corrNo).toList();
-        assertThat(realPrefix).as("합성 아닌 접두는 상태로 거른다").containsExactly(corr(1));
+        assertThat(realPrefix).as("접두 실행은 수용상태로 거르지 않는다").containsExactly(corr(1), corr(2));
     }
 
     @Test

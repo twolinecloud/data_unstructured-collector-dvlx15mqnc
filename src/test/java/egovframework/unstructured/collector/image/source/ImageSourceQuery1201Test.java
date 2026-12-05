@@ -1,7 +1,6 @@
 package egovframework.unstructured.collector.image.source;
 
 import egovframework.unstructured.collector.common.config.BoramiTableNames;
-import egovframework.unstructured.collector.common.config.SourceTestFilter;
 import egovframework.unstructured.collector.common.config.VoiceProperties;
 import egovframework.unstructured.collector.common.model.BatchWindow;
 import egovframework.unstructured.collector.image.batch.ImageTrace;
@@ -69,7 +68,7 @@ class ImageSourceQuery1201Test {
     private ImageSourceService service() {
         ImageProperties props = new ImageProperties("1", "", 4, 2000, List.of("Y", "I", "C"), false, null, "IMAGE_COLLECT",
                 ImageProperties.Decrypt.SKIP);
-        return new ImageSourceService(jdbc, tables, voiceProps(), props, mock(ImageTrace.class), SourceTestFilter.none());
+        return new ImageSourceService(jdbc, tables, voiceProps(), props, mock(ImageTrace.class));
     }
 
     /** 사진 한 장(수용 중) — 공통파일 DEL_YN 은 delYn(null 이면 공통파일 행이 없다). */

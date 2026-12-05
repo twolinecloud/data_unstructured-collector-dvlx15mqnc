@@ -6,7 +6,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 /** 에이전트 커넥터 전송 설정 — 파이프라인 마지막 단계 SEND 가 STT 결과를 넘기는 곳. */
 @ConfigurationProperties(prefix = "agent-connector")
 public record AgentConnectorProperties(
-        @DefaultValue("MOCK") Mode mode,                              // MOCK · REST
+        @DefaultValue("REST") Mode mode,                              // REST · MOCK(시험 전용 내장 수신기)
         @DefaultValue("") String baseUrl,                             // REST 일 때 수신 서버 주소(경로 접두가 있으면 포함)
         @DefaultValue("/api/v1/learn/transfer") String transferPath,  // 수신 경로 — data-collector {@code collector.admin-integration.transfer-path} 와 같은 기본값
         @DefaultValue("true") boolean gzip,                           // 본문 gzip(Content-Encoding) — data-collector 와 같은 토글
@@ -22,7 +22,7 @@ public record AgentConnectorProperties(
 ) {
 
     public enum Mode {
-        MOCK,  // 내부 Mock 수신
+        MOCK,  // 내부 Mock 수신 — 시험 전용(운영 빌드에는 수신기가 없다)
         REST   // 실 커넥터 REST 호출
     }
 }

@@ -1,12 +1,9 @@
 package egovframework.unstructured.collector.batch;
 
 import egovframework.unstructured.collector.image.batch.ImageCollectService;
-import egovframework.unstructured.collector.image.perf.ImagePerfService;
 import egovframework.unstructured.collector.voice.batch.BatchProgress;
-import egovframework.unstructured.collector.voice.perf.PerfRunService;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.log4j.Log4j2;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -76,7 +73,6 @@ public class UnstructuredJobRunner {
 
     @Autowired
     public UnstructuredJobRunner(BatchProgress voiceProgress, ImageCollectService image,
-                                 ObjectProvider<PerfRunService> voicePerf, ObjectProvider<ImagePerfService> imagePerf,
                                  BatchLock lock) {
         this(() -> {
             if (voiceProgress.isRunning()) {
@@ -84,14 +80,6 @@ public class UnstructuredJobRunner {
             }
             if (image.isRunning()) {
                 return "수용자 이미지 수집";
-            }
-            PerfRunService vp = voicePerf.getIfAvailable();
-            if (vp != null && vp.isActive()) {
-                return "음성 성능 시험";
-            }
-            ImagePerfService ip = imagePerf.getIfAvailable();
-            if (ip != null && ip.isActive()) {
-                return "수용자 이미지 검증";
             }
             return null;
         }, lock);

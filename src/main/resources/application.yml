@@ -397,12 +397,11 @@ unstructured:
 #     헤더 X-Run-Id(실행 ID) · X-Seq(1부터) · X-Is-Last · X-Target-Cnt(런 전체 레코드) · X-Chunk-Cnt(이 청크 레코드) · X-Data-Type
 #     본문 {header:{runId,dataTypeCd,collectDtm(+09:00),setTypeCd}, payload:[{managementNo(교정번호), rawDataset(메타+전사)}]}
 #     성공 = 2xx · 순서대로 · 실패하면 뒤 청크를 멈추고, FROM_SEND 재처리가 원배치 런을 이어 받아 다음 순번부터 보낸다
-#   MOCK — 수집기 내장 수신기(AgentConnectorMockReceiver)로 — 네트워크 없음. 장부(순번·중복·유실)·장애 흉내. 개발계 기본
-#   REST — 실제 에이전트 커넥터 bypass API(또는 tools/agent-connector-mock · 이 수집기의 /api/v1/mock/agent-connector/transfer)
-#          개발계: AGENT_CONNECTOR_MODE=REST 만 주면 된다(dev 프로필이 base-url 을 커넥터 서비스로 둔다)
-#          로컬 시험: tools/agent-connector-mock 를 띄우고 AGENT_CONNECTOR_MODE=REST AGENT_CONNECTOR_BASE_URL=http://localhost:8000
+#   REST — 실제 에이전트 커넥터 bypass API(기본). 개발계는 dev 프로필이 base-url 을 커넥터 서비스로 둔다
+#          로컬 시험: tools/agent-connector-mock 를 띄우고 AGENT_CONNECTOR_BASE_URL=http://localhost:8000
+#   MOCK — 시험 전용 내장 수신기(src/test) — 운영 빌드에는 없어 전송이 모두 실패한다
 agent-connector:
-  mode: ${AGENT_CONNECTOR_MODE:MOCK}
+  mode: ${AGENT_CONNECTOR_MODE:REST}
   base-url: ${AGENT_CONNECTOR_BASE_URL:}
   transfer-path: ${AGENT_CONNECTOR_TRANSFER_PATH:/api/v1/learn/transfer}
   gzip: ${AGENT_CONNECTOR_GZIP:true}

@@ -79,8 +79,6 @@ public class ImageCollectService {
     private final AdminDb adminDb;
     /** 단계별 실행 기록(6번 탭) — 조회 첫 페이지 · 첫 건(표본)의 실제 SQL · cURL · 파일 명령과 결과. */
     private final ImageTrace trace;
-    /** 더미 키 표식 장애 — 교정번호에 표식(CF·AF·SF)을 단 건을 그 단계에서 한 번만 실패시킨다(수신 · 복호화 · 매핑). */
-    private final egovframework.unstructured.collector.mock.ScenarioFaults scenarioFaults;
     /** 처리 이력 T1 · T2 · T4 — 음성과 같은 로그 컬렉터 API. */
     private final LogCollectorClient logCollector;
     /** T4 INMATE_PID — 교정번호를 그대로 남기지 않는다(음성과 같은 가명화). */
@@ -109,7 +107,7 @@ public class ImageCollectService {
     @Schema(description = "수용자 이미지 수집 조건")
     public record ImageRunRequest(
             @Schema(description = "이 수용자들만(비우면 전체)", example = "[\"2023000001\"]") List<String> corrNos,
-            @Schema(description = "이 접두의 수용자만 — 시뮬레이션(SIMIMG)", example = "") String corrNoPrefix,
+            @Schema(description = "이 접두의 수용자만 — 시험 데이터 전용(운영 거절 · 늘 시험 실행)", example = "") String corrNoPrefix,
             @Schema(description = "최대 수용자 수(비우면 전체 — image.chunk-size 씩 끝까지)", example = "100") Integer limit,
             @Schema(description = "워커 수(비우면 image.workers)", example = "4") Integer workers,
             @Schema(description = "변경 없는 건도 다시 받는다", example = "false") Boolean force,
@@ -286,8 +284,8 @@ public class ImageCollectService {
     private ImageRunResult runInternal(ImageRunRequest req, BiConsumer<String, Boolean> onExecId, Reopen reopen,
                                        BatchWindow window) {
         long t0 = System.currentTimeMillis();
-        // SIM(SIMIMG…)은 시뮬레이터 시험 전용이다(2026-10-02 결정) — 그 접두로 돌리면 늘 시험 실행(TST 이력)으로 남긴다
-        boolean test = Boolean.TRUE.equals(req.testRun()) || isSimPrefix(req.corrNoPrefix());
+        // 접두 실행(corrNoPrefix)은 시험 데이터 전용 옵션이다(운영 거절) — 늘 시험 실행(TST 이력)으로 남긴다
+        boolean test = Boolean.TRUE.equals(req.testRun()) || hasPrefix(req.corrNoPrefix());
         String trigger = req.triggerBy() == null ? "MANUAL" : req.triggerBy();
         int workers = Math.max(1, Math.min(64, req.workers() != null ? req.workers() : props.workers()));
         long virtualMs = req.virtualLatencyMs() == null ? 0L : Math.max(0L, Math.min(600_000L, req.virtualLatencyMs()));
@@ -468,8 +466,9 @@ public class ImageCollectService {
 
         // ── 동기화 폴더 정리 — 미도착 장부 · 며칠째 없는 건 묶기 · 끝난 DOC_ID 의 파일 삭제 · 보관 기간 청소 ─────
         //   다른 수용자가 같은 사진(DOC_ID)을 쓸 수 있어, 이 실행이 그 DOC_ID 를 쓰는 건을 모두 봤을 때만 지운다(계획서 2.3.3)
+        //   접두 실행은 시험 데이터만 보므로 그 DOC_ID 를 쓰는 건을 모두 본 것으로 친다
         boolean wholeScope = !canceled && queryError == null && (req.corrNos() == null || req.corrNos().isEmpty())
-                && req.limit() == null && (req.corrNoPrefix() == null || req.corrNoPrefix().isBlank() || isSimPrefix(req.corrNoPrefix()));
+                && req.limit() == null;
         String inboundSummary = sync.finish(targets, outcomes, wholeScope);
 
         long elapsed = System.currentTimeMillis() - t0;
@@ -484,9 +483,9 @@ public class ImageCollectService {
                 sourceLabel, (int) inj, byStage, (int) dup, repo.upsertMode(), inboundSummary);
     }
 
-    /** SIM 사진 접두({@code SIMIMG…})로만 도는 실행인가. */
-    private static boolean isSimPrefix(String prefix) {
-        return prefix != null && prefix.trim().startsWith(egovframework.unstructured.collector.image.sim.ImageSimulationService.PREFIX);
+    /** 접두 실행(시험 데이터 전용 옵션)인가. */
+    private static boolean hasPrefix(String prefix) {
+        return prefix != null && !prefix.isBlank();
     }
 
     /** T1 EXEC_TYPE_CD — 스케줄러가 부른 것만 SCHEDULED, 나머지(바로 실행 · API · 시뮬레이터 · 재처리)는 MANUAL. */
@@ -700,11 +699,6 @@ public class ImageCollectService {
         try {
             // ── 파일 확보(동기화 폴더) ──
             long s = ImageMetrics.start();
-            if (scenarioFaults.failOnce(egovframework.unstructured.collector.mock.FailureScenario.COLLECT_FAIL, t.corrNo())) {
-                // '찾지 못함' 으로 흉내 낸다(계획서 2.3.4 — 시뮬레이터 장애 시험 유지)
-                throw new IllegalStateException(
-                        "동기화 폴더에 파일이 없다 — " + t.docId() + ".* [더미 시나리오 COLLECT_FAIL · 1회]");
-            }
             Path received = acquirer.acquirePhoto(photoKey(t), inbound,
                     () -> cancelRequested,
                     sample ? (title, kind, command, result) -> trace.add(ImageTrace.Step.RECEIVE, title, kind, command, result)
@@ -731,9 +725,6 @@ public class ImageCollectService {
             byte[] cipher = Files.readAllBytes(received);
             String skip = store.skipReason(t);
             byte[] plain = store.decrypt(t, cipher);
-            if (scenarioFaults.failOnce(egovframework.unstructured.collector.mock.FailureScenario.ANALYZE_FAIL, t.corrNo())) {
-                throw new IllegalStateException("받은 사진이 이미지가 아닙니다 — 매직 넘버 불일치 [더미 시나리오 ANALYZE_FAIL · 1회]");
-            }
             m.add(ImageStage.DECRYPT, s);
             if (sample) {
                 String fmt = String.valueOf(egovframework.unstructured.collector.image.model.ImageFormat.detect(plain));
@@ -774,13 +765,8 @@ public class ImageCollectService {
                     t.corrNo(), t.imageSn(), t.imageCmmnFileId(), t.docId(), acquirer.photoSourcePath(received), path,
                     saved.size(), saved.ext(), execId);
             InmatePhotoRepository.MapResult mr;
-            // 커밋 전에 부른다 — 여기서 던지면 매핑이 롤백된다(의도적 실패 주입 · 더미 시나리오 SEND_FAIL)
-            Runnable beforeCommit = () -> {
-                injectIf(injectAt, ImageStage.MAP);
-                if (scenarioFaults.failOnce(egovframework.unstructured.collector.mock.FailureScenario.SEND_FAIL, t.corrNo())) {
-                    throw new IllegalStateException("Admin DB 매핑 실패 — 커밋 전 롤백 [더미 시나리오 SEND_FAIL · 1회]");
-                }
-            };
+            // 커밋 전에 부른다 — 여기서 던지면 매핑이 롤백된다(의도적 실패 주입)
+            Runnable beforeCommit = () -> injectIf(injectAt, ImageStage.MAP);
             try {
                 mr = repo.upsert(row, beforeCommit);
             } catch (RuntimeException e) {

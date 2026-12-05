@@ -3,8 +3,6 @@ package egovframework.unstructured.collector.common.decrypt;
 import egovframework.unstructured.collector.common.config.VoiceModeState;
 import egovframework.unstructured.collector.common.config.VoiceProperties.DecryptMode;
 import egovframework.unstructured.collector.common.model.VoiceFile;
-import egovframework.unstructured.collector.voice.perf.PerfStage;
-import egovframework.unstructured.collector.voice.perf.PerfStageMeter;
 import egovframework.unstructured.collector.common.util.AudioFormatDetector;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
@@ -22,7 +20,6 @@ public class DecryptService {
     private final VoiceModeState state;
     private final List<AudioDecryptor> decryptors;
     private final NoopDecryptor noop;
-    private final PerfStageMeter meter;
 
     public VoiceFile decrypt(VoiceFile file) {
         if (state.decrypt() == DecryptMode.SKIP) {
@@ -38,14 +35,7 @@ public class DecryptService {
                 .findFirst()
                 .orElse(noop);
         log.info("[Decrypt] {} 적용 — {}", chosen.name(), file.path().getFileName());
-        // 성능 테스트가 복호화와 포맷 판별을 따로 본다 — 꺼져 있으면 시계를 읽지 않는다.
-        long m = meter.start();
-        VoiceFile decrypted = chosen.decrypt(file);
-        meter.add(PerfStage.DECRYPT, m);
-        m = meter.start();
-        VoiceFile out = redetectFormat(decrypted);
-        meter.add(PerfStage.FORMAT, m);
-        return out;
+        return redetectFormat(chosen.decrypt(file));
     }
 
     /** 복호화한 파일의 포맷을 다시 판별한다. */

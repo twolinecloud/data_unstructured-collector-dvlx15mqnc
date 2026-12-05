@@ -16,11 +16,8 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -44,7 +41,6 @@ public class VoiceBatchController {
     private final egovframework.unstructured.collector.batch.UnstructuredJobRunner runner;
     private final egovframework.unstructured.collector.voice.batch.BatchProgress progress;
     private final egovframework.unstructured.collector.common.health.HealthProbeService healthProbe;
-    private final egovframework.unstructured.collector.voice.batch.StageFaultState stageFault;
     private final VoiceProperties props;
     private final VoiceDirState dirs;
     private final BoramiSourceClient source;
@@ -57,51 +53,14 @@ public class VoiceBatchController {
     private final egovframework.unstructured.collector.voice.stt.genon.GenonSttClient genonStt;
     private final LogCollectorClient logCollector;
     private final egovframework.unstructured.collector.common.config.VoiceModeState modeState;
-    private final egovframework.unstructured.collector.common.config.FaultInjector faultInjector;
-    private final egovframework.unstructured.collector.common.config.MockDatasetState dataset;
     private final egovframework.unstructured.collector.common.transfer.AgentConnectorClient connector;
     private final egovframework.unstructured.collector.common.config.DbKindDetector db;
     private final egovframework.unstructured.collector.common.config.BoramiTableNames tables;
     private final egovframework.unstructured.collector.common.config.DeployEnvPreset deployEnv;
-    private final egovframework.unstructured.collector.common.config.SourceTestFilter testFilter;
 
     /** [바로 실행]이 기본으로 되짚어 보는 기간(일). */
     @org.springframework.beans.factory.annotation.Value("${voice.batch.catchup-lookback-days:30}")
     private int catchupLookbackDays;
-
-    // /faults 3종은 개발 · 로컬이 아닌 프로필에서 MockApiBlockFilter 가 404 로 막는다
-    @Operation(summary = "단계별 장애 주입 설정",
-            description = """
-                    T4 `STEP_TYPE_CD`(C05)와 같은 단위로 **단계마다 따로** 장애를 켭니다.
-                    전역 스위치 하나가 모든 구간에 걸리던 방식을 대체합니다 —
-                    "STT 만 죽었을 때 이어서 처리되는가" 를 보려는데 수집까지 같이 깨지면 시나리오가 성립하지 않습니다.
-
-                    - `mode=OFF` 정상 · `ALL` 전건 실패 · `PARTIAL` 정해진 건수만 실패
-                    - `PARTIAL` 은 **확률이 아니라 건수**입니다. 10건 배치에 10% 면 정확히 1건이 실패해
-                      배치가 `PARTIAL` 로 끝납니다. 작은 배치에서도 최소 1건은 실패시킵니다.
-                    """)
-    @PutMapping("/faults/{stage}")
-    public Map<String, Object> setFault(
-            @PathVariable egovframework.unstructured.collector.voice.batch.StageFaultState.Stage stage,
-            @RequestParam egovframework.unstructured.collector.voice.batch.StageFaultState.Mode mode,
-            @RequestParam(required = false) Integer failPercent) {
-        stageFault.set(stage, mode, failPercent);
-        return stageFault.snapshot();
-    }
-
-    @Operation(summary = "단계별 장애 전체 해제",
-            description = "시나리오를 바꿀 때 앞 설정이 남아 간섭하지 않게 한 번에 끕니다.")
-    @DeleteMapping("/faults")
-    public Map<String, Object> clearFaults() {
-        stageFault.clear();
-        return stageFault.snapshot();
-    }
-
-    @Operation(summary = "단계별 장애 현황")
-    @GetMapping("/faults")
-    public Map<String, Object> faults() {
-        return stageFault.snapshot();
-    }
 
     @Operation(summary = "연계 5종 헬스체크",
             description = """
@@ -160,7 +119,6 @@ public class VoiceBatchController {
                     org.springframework.http.HttpStatus.BAD_REQUEST,
                     "type 은 daily · periodic · on-demand 중 하나입니다: " + type);
         };
-        // 시험 실행은 대시보드 더미(DMY)를 집지 않는다 — 실제로 집을 것과 같게 센다
         Map<String, Object> out = new java.util.LinkedHashMap<>(service.pending(w, kinds, test));
         out.put("type", type);
         return out;
@@ -215,8 +173,6 @@ public class VoiceBatchController {
         batch.put("maxFilesPerRun", props.batch().maxFilesPerRun());
         batch.put("speclMngSeCd", props.batch().speclMngSeCd());
         batch.put("retainSourceFile", props.batch().retainSourceFile());
-        // 운영 선별 테스트 조건(SOURCE_TEST_*) — OFF / ACTIVE / INVALID 와 최종 조건
-        batch.put("sourceTest", testFilter.snapshot());
 
         // 디렉터리 — 런타임 상태(시뮬레이터에서 바꾼 값)와 기동 설정값, 프리셋을 함께 내려준다.
         Map<String, Object> dirMap = new LinkedHashMap<>(dirs.snapshot());
@@ -252,11 +208,6 @@ public class VoiceBatchController {
         out.put("tracks", tracks());
         // "이 조합으로는 반드시 실패한다" 를 배치 전에 알린다.
         out.put("warnings", warnings(inbound));
-        // 장애 주입이 켜진 줄 모르고 시연하면 실패 건수를 버그로 오해한다 — 항상 노출한다.
-        out.put("chaos", faultInjector.snapshot());
-        // 단계별 장애(T4 STEP_TYPE_CD 단위) — 화면이 켜져 있는 단계를 알아야 경고를 띄운다
-        out.put("stageFaults", stageFault.snapshot());
-        out.put("dataset", dataset.snapshot());
         // 환경 자동 감지(OS · profile) 결과 — 화면이 이 값으로 경로·컬렉터를 자동으로 맞춘다
         out.put("env", deployEnv.snapshot());
         return out;

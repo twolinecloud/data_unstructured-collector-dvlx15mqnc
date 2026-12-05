@@ -30,8 +30,7 @@ public class UnstructuredJobRunner {
         SCHEDULE,    // 정기 실행
         RUN,         // 바로 실행
         REPROCESS,   // 긴급 재처리
-        CLOUD_SEND,  // 클라우드 전송
-        SIM_HOLD     // 보류 시뮬레이션
+        CLOUD_SEND   // 클라우드 전송
     }
 
     /** 배치가 log-collector 채번 execId 를 받자마자 알려 준다 — 접수 응답·상태에 실린다. */

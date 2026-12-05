@@ -3,6 +3,10 @@
 # 에이전트 커넥터 전송은 MOCK — 테스트에서 네트워크로 나가지 않는다(수집기 안에서 수신증만 만든다).
 agent-connector:
   mode: MOCK
+  # 내장 수신기(src/test 의 AgentConnectorMockReceiver) — 수신증 보관 수 · 해제 상한(넘으면 413) · 유실 판정(빈 순번이 이만큼 조용하면 INGEST-GAP)
+  keep-receipts: 500
+  mock-max-decompressed-bytes: 536870912
+  mock-gap-timeout-sec: 60
 
 # 파일 확보 — 동기화 폴더 방식 하나뿐이다(2026-12-04 XVARM 브로커 제거). 동기화 폴더에 파일이 없는 건이 대조 예산만큼
 #   기다리지 않게 예산 0 · 간격 1초로 둔다. 늦은 도착 · 기다림을 보는 시험은 시험마다 예산을 켠다.

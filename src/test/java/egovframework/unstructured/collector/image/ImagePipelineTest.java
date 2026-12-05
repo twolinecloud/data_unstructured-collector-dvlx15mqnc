@@ -10,7 +10,6 @@ import egovframework.unstructured.collector.image.config.AdminDb;
 import egovframework.unstructured.collector.image.controller.ImagePhotoFileController;
 import egovframework.unstructured.collector.image.model.ImageOutcome;
 import egovframework.unstructured.collector.image.model.ImageStage;
-import egovframework.unstructured.collector.image.perf.ImagePerfService;
 import egovframework.unstructured.collector.image.sim.ImageSimulationService;
 import egovframework.unstructured.collector.image.store.InmatePhotoRepository;
 import egovframework.unstructured.collector.image.store.PhotoFileLocator;
@@ -95,17 +94,11 @@ class ImagePipelineTest {
     @Autowired
     private AdminDb adminDb;
     @Autowired
-    private ImagePerfService perf;
-    @Autowired
     private SourcePoolPeak pools;
     @Autowired
     private JdbcTemplate boramiJdbc;
     @Autowired
     private BoramiTableNames tables;
-    @Autowired
-    private com.fasterxml.jackson.databind.ObjectMapper objectMapper;
-    @Autowired
-    private egovframework.unstructured.collector.voice.controller.VoiceMockController voiceMock;
     @Autowired
     private PhotoFileLocator photoFiles;
     @Autowired
@@ -313,7 +306,7 @@ class ImagePipelineTest {
     }
 
     @Test
-    @DisplayName("실제 수집(접두 없음)은 6번 탭이 남겨 둔 SIM 행을 집어가지 않는다")
+    @DisplayName("실제 수집(접두 없음)은 수용상태로 거른다 — 수용자기본에 없는 SIM 행은 집지 않는다")
     void realRunExcludesSimRows() {
         sim.seed(2);
 
@@ -338,165 +331,50 @@ class ImagePipelineTest {
     }
 
     @Test
-    @DisplayName("수용자 이미지 검증(6번 탭) 신규 실행 — 준비 → 측정 → 검증, 정합성 OK · SIM 은 재실행을 위해 남는다")
-    @SuppressWarnings("unchecked")
-    void perfRunEndToEnd() throws Exception {
-        perf.clearHistory();
-        perf.start(ImagePerfService.ImagePerfRequest.fresh(6, 3, 20L, 0, ImagePerfService.FailStage.RANDOM));
+    @DisplayName("멱등성 — 의도적 실패 3건(수신 · 복호화 · 저장) → 재실행(force · 전체 UPSERT) 으로 실패분은 신규 · 성공분은 갱신, 키 중복 0")
+    void rerunRecoversInjectedFailures() {
+        sim.seed(10);
+        Map<String, ImageStage> inject = Map.of(ImageSimulationService.corrNo(2), ImageStage.ACQUIRE,
+                ImageSimulationService.corrNo(5), ImageStage.DECRYPT, ImageSimulationService.corrNo(8), ImageStage.SAVE);
 
-        Map<String, Object> cur = waitDone();
-        assertThat(cur.get("phase")).as("오류: %s", cur.get("error")).isEqualTo("DONE");
-        Map<String, Object> r = (Map<String, Object>) cur.get("result");
-        assertThat(r.get("mode")).isEqualTo("NEW");
-        assertThat(r.get("success")).isEqualTo(6);
-        assertThat(r.get("inserted")).isEqualTo(6);
-        assertThat((Double) r.get("tps")).isPositive();
-        assertThat((Double) r.get("decryptAvgMs")).isGreaterThanOrEqualTo(0d);
-        Map<String, Object> checks = (Map<String, Object>) r.get("checks");
-        assertThat(checks.get("ok")).as("정합성: %s", checks).isEqualTo(true);
-        assertThat(checks.get("plainMatch")).isEqualTo(6L);
-        assertThat(((Map<String, Object>) r.get("env")).get("acquiredFrom")).as("파일은 보라미 동기화 흉내가 넣는다 · SIM 검증 표시")
-                .asString().startsWith("동기화 폴더(").contains("SIM 검증");
-        assertThat(((Map<String, Object>) r.get("env")).get("upsert")).asString().contains("H2");
-        Map<String, Object> hikari = (Map<String, Object>) r.get("hikari");
-        assertThat(((Map<String, Object>) hikari.get("after")).get("returned")).as("풀 반납").isEqualTo(true);
-        assertThat((List<Map<String, Object>>) hikari.get("pools")).as("풀별 지표")
-                .anySatisfy(p -> assertThat(p.get("pool")).isEqualTo("admin-db"));
-        // 가상 지연 20ms 가 단계에 잡힌다
-        List<Map<String, Object>> stages = (List<Map<String, Object>>) r.get("stages");
-        assertThat(stages).anySatisfy(s -> {
-            assertThat(s.get("key")).isEqualTo("VIRTUAL");
-            assertThat(((Number) s.get("avgMs")).doubleValue()).isGreaterThanOrEqualTo(20d);
-        });
-        // SIM 은 남는다(재실행용) — [SIM 데이터 정리] 가 지운다
-        assertThat(photos.stats(ImageSimulationService.PREFIX).get("sim")).isEqualTo(6L);
-        assertThat(((Map<String, Object>) r.get("simKept")).get("inmates")).isEqualTo(6L);
-        assertThat(perf.history().get("total")).isEqualTo(1);
-        assertThat(pools.state().get("returned")).isEqualTo(true);
+        ImageCollectService.ImageRunResult first = collect.run(new ImageCollectService.ImageRunRequest(
+                null, ImageSimulationService.PREFIX, null, 4, false, 0L, "TEST", true, null, inject));
+        assertThat(first.fail()).isEqualTo(3);
+        assertThat(first.injectedFail()).isEqualTo(3);
+        assertThat(first.inserted()).isEqualTo(7);
+        assertThat(first.failByStage()).containsOnlyKeys("ACQUIRE", "DECRYPT", "SAVE");
+        assertThat(photos.stats(ImageSimulationService.PREFIX).get("sim")).isEqualTo(7L);
 
-        // 단계별 실행 기록 — ①~⑤ 와 사후 검증이 실제 명령(값을 채운 SQL · cURL · 셸)과 결과로 남는다
-        List<Map<String, Object>> trace = objectMapper.convertValue(r.get("trace"), List.class);
-        assertThat(trace).extracting(e -> e.get("step")).contains("QUERY", "DOC_ID", "RECEIVE", "MAP", "VERIFY");
-        assertThat(trace).filteredOn(e -> "QUERY".equals(e.get("step"))).first()
-                .satisfies(e -> {
-                    assertThat(e.get("kind")).isEqualTo("SQL");
-                    assertThat((String) e.get("command")).contains("IMAGE_SE_CD").contains("'SIMIMG%'").doesNotContain(":prefix");
-                    assertThat((String) e.get("output")).contains("CORR_NO").contains("(6행");
-                });
-        assertThat(trace).filteredOn(e -> "RECEIVE".equals(e.get("step")))
-                .anySatisfy(e -> assertThat((String) e.get("command")).contains("ls -la").contains("simimgd"));
-        assertThat(trace).filteredOn(e -> "MAP".equals(e.get("step")))
-                .anySatisfy(e -> {
-                    assertThat((String) e.get("command")).contains("INSERT INTO").contains("SIMIMG");
-                    assertThat((String) e.get("output")).contains("INSERTED");
-                });
-        assertThat(trace).filteredOn(e -> "VERIFY".equals(e.get("step"))).first()
-                .satisfies(e -> assertThat((String) e.get("output")).contains("6 | 6 | 6"));
-        // 폴링 — 마지막 seq 뒤로는 새 줄이 없다
-        int last = ((Number) trace.get(trace.size() - 1).get("seq")).intValue();
-        assertThat((List<?>) perf.current(last).get("trace")).isEmpty();
-        assertThat((List<?>) perf.current(0).get("trace")).hasSize(trace.size());
+        placePhotos();   // 성공 건 파일은 배치 끝에 지워졌다 — 다시 받으려면 동기화 폴더에 있어야 한다
+        ImageCollectService.ImageRunResult again = runSim(true);
 
-        perf.cleanSim();
-        assertThat(photos.stats(ImageSimulationService.PREFIX).get("sim")).isEqualTo(0L);
-        assertThat(boramiJdbc.queryForObject("SELECT COUNT(*) FROM " + tables.irimBsifDs() + " WHERE CORR_NO LIKE 'SIMIMG%'",
-                Integer.class)).isZero();
+        assertThat(again.inserted()).as("실패했던 3건은 신규").isEqualTo(3);
+        assertThat(again.updated()).as("성공했던 7건은 키 중복 없이 UPSERT").isEqualTo(7);
+        assertThat(again.fail()).isZero();
+        assertThat(again.dupKeyFail()).isZero();
+        assertThat(photos.stats(ImageSimulationService.PREFIX).get("sim")).isEqualTo(10L);
     }
 
     @Test
-    @DisplayName("멱등성 — 신규 실행 30% 의도적 실패 → 재실행(전체 UPSERT) 으로 실패분은 신규 · 성공분은 갱신, 최종 100%")
-    @SuppressWarnings("unchecked")
-    void rerunRecoversInjectedFailures() throws Exception {
-        perf.clearHistory();
-        perf.start(ImagePerfService.ImagePerfRequest.fresh(10, 4, 0L, 30, ImagePerfService.FailStage.RANDOM));
-        Map<String, Object> first = (Map<String, Object>) waitDone().get("result");
+    @DisplayName("DB 매핑 단계 의도적 실패는 커밋 전 롤백 — 매핑 없음 · 풀 반납, 재실행은 실패분만 신규 · 나머지는 변경 없음으로 건너뛴다")
+    void mapFailureRollsBackAndRerunSkipsRest() {
+        sim.seed(6);
+        Map<String, ImageStage> inject = Map.of(ImageSimulationService.corrNo(1), ImageStage.MAP,
+                ImageSimulationService.corrNo(3), ImageStage.MAP, ImageSimulationService.corrNo(5), ImageStage.MAP);
 
-        assertThat(first.get("fail")).isEqualTo(3);
-        assertThat(first.get("injectedFail")).isEqualTo(3);
-        assertThat(first.get("realFail")).isEqualTo(0);
-        assertThat(first.get("inserted")).isEqualTo(7);
-        assertThat((Map<String, Object>) first.get("injectedByStage")).as("고르게 — 수신·복호화·저장")
-                .containsOnlyKeys("ACQUIRE", "DECRYPT", "SAVE");
-        Map<String, Object> c1 = (Map<String, Object>) first.get("checks");
-        assertThat(c1.get("ok")).as("신규 실행 정합성(주입 반영): %s", c1).isEqualTo(true);
-        assertThat(c1.get("mappedRows")).isEqualTo(7);
-
-        perf.start(ImagePerfService.ImagePerfRequest.rerun(4, 0L, ImagePerfService.Scope.ALL, 0, ImagePerfService.FailStage.RANDOM));
-        Map<String, Object> cur = waitDone();
-        assertThat(cur.get("phase")).as("오류: %s", cur.get("error")).isEqualTo("DONE");
-        Map<String, Object> again = (Map<String, Object>) cur.get("result");
-
-        assertThat(again.get("mode")).isEqualTo("RERUN");
-        assertThat(again.get("inserted")).as("실패했던 3건은 신규").isEqualTo(3);
-        assertThat(again.get("updated")).as("성공했던 7건은 키 중복 없이 UPSERT").isEqualTo(7);
-        assertThat(again.get("fail")).isEqualTo(0);
-        assertThat(again.get("dupKeyFail")).isEqualTo(0);
-        assertThat(((Map<String, Object>) again.get("coverage")).get("pct")).isEqualTo(100.0);
-        Map<String, Object> c2 = (Map<String, Object>) again.get("checks");
-        assertThat(c2.get("ok")).as("재실행 정합성: %s", c2).isEqualTo(true);
-        assertThat(c2.get("mappedRows")).isEqualTo(10);
-        assertThat(c2.get("plainMatch")).isEqualTo(10L);
-        // 이력은 마지막 실행만 남는다(덮어쓰기 — PV 용량) — 방금 돈 재실행 한 줄
-        assertThat(perf.history().get("total")).isEqualTo(1);
-        assertThat(((List<Map<String, Object>>) perf.history().get("items")).get(0).get("mode")).isEqualTo("RERUN");
-    }
-
-    @Test
-    @DisplayName("DB 매핑 단계 의도적 실패는 커밋 전 롤백 — 매핑 없음 · 풀 반납, 재실행(실패·누락분만)은 나머지를 건너뛴다")
-    @SuppressWarnings("unchecked")
-    void mapFailureRollsBackAndMissingRerunSkipsRest() throws Exception {
-        perf.clearHistory();
-        perf.start(ImagePerfService.ImagePerfRequest.fresh(6, 3, 0L, 50, ImagePerfService.FailStage.MAP));
-        Map<String, Object> first = (Map<String, Object>) waitDone().get("result");
-
-        assertThat(first.get("injectedFail")).isEqualTo(3);
-        assertThat((Map<String, Object>) first.get("failByStage")).containsEntry("MAP", 3);
-        Map<String, Object> c1 = (Map<String, Object>) first.get("checks");
-        assertThat(c1.get("ok")).as("정합성: %s", c1).isEqualTo(true);
-        assertThat(c1.get("mappedRows")).as("롤백 — 주입 3건은 매핑이 없다").isEqualTo(3);
-        assertThat(c1.get("injectedTouched")).isEqualTo(0L);
+        ImageCollectService.ImageRunResult first = collect.run(new ImageCollectService.ImageRunRequest(
+                null, ImageSimulationService.PREFIX, null, 3, false, 0L, "TEST", true, null, inject));
+        assertThat(first.injectedFail()).isEqualTo(3);
+        assertThat(first.failByStage()).containsEntry("MAP", 3);
+        assertThat(photos.stats(ImageSimulationService.PREFIX).get("sim")).as("롤백 — 주입 3건은 매핑이 없다").isEqualTo(3L);
         assertThat(pools.state().get("returned")).as("롤백 뒤에도 커넥션 반납").isEqualTo(true);
 
-        perf.start(ImagePerfService.ImagePerfRequest.rerun(3, 0L, ImagePerfService.Scope.MISSING, 0, ImagePerfService.FailStage.RANDOM));
-        Map<String, Object> again = (Map<String, Object>) waitDone().get("result");
+        placePhotos();
+        ImageCollectService.ImageRunResult again = runSim(false);
 
-        assertThat(again.get("inserted")).isEqualTo(3);
-        assertThat(again.get("skipped")).as("이미 매핑된 3건은 변경 없음으로 건너뜀").isEqualTo(3);
-        assertThat(again.get("updated")).isEqualTo(0);
-        Map<String, Object> c2 = (Map<String, Object>) again.get("checks");
-        assertThat(c2.get("ok")).as("정합성: %s", c2).isEqualTo(true);
-        assertThat(c2.get("mappedRows")).isEqualTo(6);
-    }
-
-    @Test
-    @DisplayName("상단 [시뮬레이션 데이터 초기화] 가 6번 탭 [SIM 데이터 정리] 까지 한다 — 이미지 SIM 행 · 매핑 · 사진")
-    @SuppressWarnings("unchecked")
-    void topResetAlsoCleansImageSim() throws Exception {
-        sim.seed(3);
-        runSim(false);
-        assertThat(photos.stats(ImageSimulationService.PREFIX).get("sim")).isEqualTo(3L);
-
-        Map<String, Object> out = voiceMock.deleteTestData();
-
-        Map<String, Object> image = (Map<String, Object>) out.get("imageSim");
-        assertThat(((Map<String, Object>) image.get("counts")).get("photoRows")).isEqualTo(3);
-        assertThat(photos.stats(ImageSimulationService.PREFIX).get("sim")).isEqualTo(0L);
-        assertThat(sim.residual().get("inmates")).isEqualTo(0L);
-        try (var files = Files.walk(root.resolve("image"))) {
-            assertThat(files.filter(Files::isRegularFile).toList()).as("저장 사진도 지운다").isEmpty();
-        }
-    }
-
-    private Map<String, Object> waitDone() throws InterruptedException {
-        long until = System.currentTimeMillis() + 60_000;
-        Map<String, Object> cur = perf.current();
-        while (System.currentTimeMillis() < until) {
-            cur = perf.current();
-            if (Boolean.FALSE.equals(cur.get("active"))) {
-                return cur;
-            }
-            Thread.sleep(100);
-        }
-        throw new AssertionError("수용자 이미지 검증이 60초 안에 끝나지 않았다 — " + cur);
+        assertThat(again.inserted()).isEqualTo(3);
+        assertThat(again.skipped()).as("이미 매핑된 3건은 변경 없음으로 건너뜀").isEqualTo(3);
+        assertThat(again.updated()).isZero();
+        assertThat(photos.stats(ImageSimulationService.PREFIX).get("sim")).isEqualTo(6L);
     }
 }

@@ -86,9 +86,8 @@ voice:
     wait-timeout-sec: ${VOICE_WAIT_TIMEOUT_SEC:300}
     naming-policy: ${VOICE_NAMING_POLICY:ORIGINAL}   # ORIGINAL | ESB_DAT (Q7)
 
-  # ── 동기화 폴더 대조 (개발계) — 보라미 배치가 없어 01:30 더미 생성 끝에 [보라미 동기화 흉내]가 DMY 파일을 넣는다 ──
-  #   일배치 앞에 파일이 이미 있으므로 기다릴 일이 없다. 시뮬레이터 장애 흉내(없음 · 크기 0 · 쓰는 중)가 오래 걸리지 않게
-  #   운영 기본(300초 간격 · 예산 30분)보다 짧게 둔다. 주기 배치는 예산과 무관하게 한 번만 본다
+  # ── 동기화 폴더 대조 (개발계) — 운영 기본(300초 간격 · 예산 30분)보다 짧게 둔다 ──
+  #   주기 배치는 예산과 무관하게 한 번만 본다
   inbound:
     reconcile:
       interval-sec: ${VOICE_INBOUND_RECONCILE_INTERVAL_SEC:60}
@@ -104,15 +103,9 @@ voice:
     receive-phone: ${VOICE_PHONE_DIR:}
     work: ${VOICE_WORK_DIR:}
 
-  # 개발계는 기동 시 자동 생성하지 않는다 — 시뮬레이터 [시뮬레이션 데이터 생성] 으로만 만든다(남의 시험 보호).
-  sim:
-    seed-on-startup: ${VOICE_SIM_SEED_ON_STARTUP:false}
-
   batch:
-    # 스케줄 — 개발계 기본 켬(2026-10-13 사용자 지시). 매일 01:30 일 단위 자동 생성이 어제 날짜 DMY 를 만들고,
-    #   관리 화면(admin-api) UNSTRUCTURED 설정(사용 Y · 02:00 FIXED_TIME)대로 일배치가 그것을 읽어 대시보드에 남긴다.
-    #   전에는 꺼 두었다 — 예고 없이 배치가 돌면 대상이 소진되어 다른 사람의 시험을 방해할 수 있어서다. 실제 배치는 DMY · 실데이터만
-    #   집고 시뮬레이터 SIM 은 집지 않는다. 끌 때는 VOICE_SCHEDULE_ENABLED=false(또는 관리 화면에서 사용 N).
+    # 스케줄 — 개발계 기본 켬(2026-10-13 사용자 지시). 관리 화면(admin-api) UNSTRUCTURED 설정(사용 Y · 02:00 FIXED_TIME)대로
+    #   일배치가 돈다. 끌 때는 VOICE_SCHEDULE_ENABLED=false(또는 관리 화면에서 사용 N).
     schedule-enabled: ${VOICE_SCHEDULE_ENABLED:true}
     periodic-lag-min: ${VOICE_PERIODIC_LAG_MIN:20}
     periodic-margin-min: ${VOICE_PERIODIC_MARGIN_MIN:10}
@@ -140,26 +133,13 @@ logging:
 unstructured:
   admin:
     base-url: ${ADMIN_API_BASE_URL:http://admin-api-yo38xf9iff.service-core.svc.cluster.local:8080}
-  # 대시보드 더미(DMY) — 개발계는 생성을 허용한다. 실제 borami-db 에 쓰는 생성은 사람이 시뮬레이터에서 누른다.
-  #   매일 자동 생성(daily)은 2026-10-11 사용자 지시로 개발계 기본 켬 — 01:30 에 어제 날짜로 추가하고
-  #   7일(retain-days) 지난 DMY 를 지운다. 대시보드가 늘 최근 7일치를 들고 있게 하려는 것이다.
-  #   이 값은 <기동 시 처음 값>일 뿐이다 — 시뮬레이터 상단 스위치로 끄면 PV 의 mock/auto_generator.json 이
-  #   이기고 재기동 뒤에도 꺼진 채로 간다(설정과 같은 쪽으로 되돌리면 그 파일을 지운다).
-  #   운영(prod)은 application-prod.yml 에서 명시적으로 false 라 영향 없다.
-  mock:
-    dashboard:
-      enabled: ${UNSTRUCTURED_MOCK_DASHBOARD_ENABLED:true}
-    daily:
-      enabled: ${UNSTRUCTURED_MOCK_DAILY_ENABLED:true}
-  # 2026-10-02 결정 — 개발계는 스케줄 · 바로 실행이 음성 뒤에 이미지 수집도 돈다(대시보드 더미 이미지 DMYIMG 포함).
+  # 2026-10-02 결정 — 개발계는 스케줄 · 바로 실행이 음성 뒤에 이미지 수집도 돈다.
   #   운영(prod)은 base 기본 false 그대로 — 정형 수집기 PHOTO_REF 반영 순서가 정해진 뒤 켠다
   batch:
     include-image: ${UNSTRUCTURED_INCLUDE_IMAGE:true}
 
 # ── 에이전트 커넥터 전송(SEND) — 개발계 커넥터 서비스(data-pipeline). data-collector 의 COLLECTOR_TRANSFER_BASE_URL 과 같은 곳 ──
 #   2026-10-06: 개발계는 REST — 실제 커넥터 bypass API(/api/v1/learn/transfer · 커넥터 acbfc57)로 보낸다(사용자 지시).
-#   커넥터는 지금 받은 본문을 세기만 하고 제논 중계는 TODO 다. 내장 수신기로 되돌리려면 AGENT_CONNECTOR_MODE=MOCK.
-#   시뮬레이터 7번 탭 '전송 재처리' 시나리오는 장애 흉내가 내장 수신기에만 걸리므로 그 시나리오 동안만 MOCK 으로 보낸다(끝나면 되돌림).
 agent-connector:
   mode: ${AGENT_CONNECTOR_MODE:REST}
   base-url: ${AGENT_CONNECTOR_BASE_URL:http://agent-connector-dp8qbi7xqh:8080}

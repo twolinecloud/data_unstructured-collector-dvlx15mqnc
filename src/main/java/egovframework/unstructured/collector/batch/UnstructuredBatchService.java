@@ -438,7 +438,7 @@ public class UnstructuredBatchService {
             }
             try {
                 ImageCollectService.ImageRunResult r = image.runReopened(new ImageCollectService.ImageRunRequest(
-                        null, p.testRun() ? egovframework.unstructured.collector.image.sim.ImageSimulationService.PREFIX : null,
+                        null, null,
                         null, null, false, 0L, p.triggerBy(), p.testRun(), p.testRun(), null), id, failedRows, imageWindowOf(b));
                 lines.add("%s 이미지 대상%d 성공%d 실패%d 건너뜀%d · 원래 실패 %d".formatted(
                         id, r.total(), r.success(), r.fail(), r.skipped(), failedRows.size()));

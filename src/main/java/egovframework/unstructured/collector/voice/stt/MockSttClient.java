@@ -1,6 +1,5 @@
 package egovframework.unstructured.collector.voice.stt;
 
-import egovframework.unstructured.collector.common.config.FaultInjector;
 import egovframework.unstructured.collector.common.model.SttResult;
 import egovframework.unstructured.collector.common.model.VoiceFile;
 import egovframework.unstructured.collector.common.model.VoiceKind;
@@ -17,16 +16,9 @@ import java.util.List;
 @RequiredArgsConstructor
 public class MockSttClient implements SttClient {
 
-    private final FaultInjector faultInjector;
     private final MockSttLatency latency;
     /** 중단 요청을 본다 — 가상 지연은 수 분이라, 다 기다리면 [중지]가 먹지 않는 것처럼 보인다. */
     private final egovframework.unstructured.collector.voice.batch.BatchProgress progress;
-    /** 고속 모드에서 기다리지 않은 처리 시간을 적어 두는 곳 — 성능 시험 리포트가 합산한다. */
-    private final egovframework.unstructured.collector.voice.perf.PerfStageMeter meter;
-    /** 더미 키 표식(AF) 장애 — 이 건의 STT 를 한 번만 실패시킨다. 운영 프로필에서는 아무 일도 하지 않는다. */
-    private final egovframework.unstructured.collector.mock.ScenarioFaults scenarioFaults;
-    /** 잔존 주입(시뮬레이터) — 표시된 키의 전사에 가상 번호를 한글로 읽은 줄을 덧붙인다. 표식이 꺼진 환경(운영)에서는 보지 않는다. */
-    private final egovframework.unstructured.collector.mock.ResidualInjection residualInjection;
 
     /** 가상 지연을 이 간격으로 잘라 자면서 중단 요청을 본다. */
     private static final long PAUSE_SLICE_MS = 200L;
@@ -54,13 +46,6 @@ public class MockSttClient implements SttClient {
 
     @Override
     public SttResult transcribe(VoiceFile file) {
-        // 장애 시뮬레이션이 켜져 있으면 여기서 지연·예외가 난다.
-        faultInjector.maybeInject(FaultInjector.Stage.STT);
-        // 더미 시나리오 ANALYZE_FAIL — 손상 파일로는 재현되지 않는다(Mock 은 내용을 보지 않고, 복호화 실패는 COLLECT 로 집계된다).
-        if (scenarioFaults.failOnce(egovframework.unstructured.collector.mock.FailureScenario.ANALYZE_FAIL,
-                file.target().idempotencyKey())) {
-            throw new IllegalStateException("STT 호출 실패 — HTTP 500 (MOCK) [더미 시나리오 ANALYZE_FAIL · 1회]");
-        }
         // NPU 응답 시간 흉내 — 기본 0ms. 성능 테스트가 도는 동안만 지연·타임아웃이 걸린다.
         simulateLatency(file);
 
@@ -68,11 +53,6 @@ public class MockSttClient implements SttClient {
         // 대본을 줄 단위로 끊어 구간을 만든다 — 실물 엔진이 segments 를 줄 때와 같은 모양이라야 구간을 쓰는 쪽(산출물 transcript)을 Mock 으로도 검증할 수 있다.
         List<String> lines = new ArrayList<>(script.strip().lines()
                 .map(String::strip).filter(l -> !l.isEmpty()).toList());
-        // 잔존 주입(시뮬레이터 · 2026-11-26) — 커넥터 잔존 재검증이 이 건을 격리하는지 개발계에서 끝까지 보려고.
-        if (scenarioFaults.isActive() && residualInjection.isMarked(file.target().idempotencyKey())) {
-            lines.add(egovframework.unstructured.collector.mock.ResidualInjection.LINE);
-            log.info("[STT:MOCK] 잔존 주입 줄 추가 — {}", file.target().shortId());
-        }
         // 건마다 구분되도록 식별자를 덧붙인다 — 로그에서 어느 건의 텍스트인지 추적할 수 있다.
         lines.add("(테스트 데이터 / " + file.target().shortId() + ")");
 
@@ -94,10 +74,8 @@ public class MockSttClient implements SttClient {
         long delay = latency.draw(file.target().kind());
         long timeout = latency.timeoutMs();
         if (latency.fastForward()) {
-            // 고속 모드 — 기다리지 않는다. 기다렸을 시간(타임아웃이면 타임아웃까지)만 적는다
-            boolean timedOut = timeout > 0 && delay > timeout;
-            meter.addVirtual(timedOut ? timeout : delay);
-            if (timedOut) {
+            // 고속 모드 — 기다리지 않는다
+            if (timeout > 0 && delay > timeout) {
                 throw new SttTimeoutException("STT 응답 없음 — %dms 초과 (건당 처리 시간 %dms · 고속 모드: 기다리지 않음 · %s)"
                         .formatted(timeout, delay, file.target().shortId()));
             }

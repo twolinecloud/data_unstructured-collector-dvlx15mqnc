@@ -1,6 +1,5 @@
 package egovframework.unstructured.collector.common.config;
 
-import egovframework.unstructured.collector.voice.batch.StageFaultState;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -113,9 +112,6 @@ class MockApiBlockFilterTest {
         @LocalServerPort
         int port;
 
-        @Autowired
-        StageFaultState stageFault;
-
         private final HttpClient http = HttpClient.newHttpClient();
 
         private HttpResponse<String> send(String method, String rawPath) throws Exception {
@@ -144,7 +140,6 @@ class MockApiBlockFilterTest {
                 assertThat(r.statusCode()).as(c[0] + " " + c[1]).isEqualTo(404);
                 assertThat(r.body()).as(c[1]).contains("운영 환경에서는 제공하지 않는 API 입니다");
             }
-            assertThat(stageFault.snapshot().get("anyOn")).isEqualTo(false);
         }
 
         @ParameterizedTest
@@ -156,17 +151,16 @@ class MockApiBlockFilterTest {
                 "/api/v1/./voice/faults/SEND?mode=ALL",
                 "/api/v1/mock/../voice/faults/SEND?mode=ALL",
                 "/api/v1/voice/faults/SEND/?mode=ALL"})
-        @DisplayName("경로를 꼬아 불러도 장애 스위치가 켜지지 않는다")
+        @DisplayName("경로를 꼬아 불러도 막힌 경로에 닿지 않는다(4xx)")
         void trickyPathsCannotTurnFaultOn(String rawPath) throws Exception {
             HttpResponse<String> r = send("PUT", rawPath);
             assertThat(r.statusCode()).as(rawPath).isBetween(400, 499);
-            assertThat(stageFault.snapshot().get("anyOn")).as(rawPath).isEqualTo(false);
         }
 
         @Test
         @DisplayName("막지 않는 API 는 그대로 동작한다 — 필터가 전체를 막는 것이 아니다")
         void otherApisStillWork() throws Exception {
-            assertThat(send("GET", "/api/v1/voice/batches/preserved").statusCode()).isEqualTo(200);
+            assertThat(send("GET", "/api/v1/image/status").statusCode()).isEqualTo(200);
             assertThat(send("GET", "/api/v1/image/progress").statusCode()).isEqualTo(200);
         }
     }

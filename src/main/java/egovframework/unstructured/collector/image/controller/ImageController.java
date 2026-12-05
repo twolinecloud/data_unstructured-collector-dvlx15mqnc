@@ -3,10 +3,8 @@ package egovframework.unstructured.collector.image.controller;
 import egovframework.unstructured.collector.common.config.DbKindDetector;
 import egovframework.unstructured.collector.common.config.VoiceModeState;
 import egovframework.unstructured.collector.image.batch.ImageCollectService;
-import egovframework.unstructured.collector.image.batch.ImageTrace;
 import egovframework.unstructured.collector.image.config.AdminDb;
 import egovframework.unstructured.collector.image.config.ImageProperties;
-import egovframework.unstructured.collector.image.sim.ImageSimulationService;
 import egovframework.unstructured.collector.image.source.ImageSourceService;
 import egovframework.unstructured.collector.image.store.ImageFileStore;
 import egovframework.unstructured.collector.image.store.InmatePhotoRepository;
@@ -45,8 +43,6 @@ public class ImageController {
     private final ImageProperties props;
     private final VoiceModeState modes;
     private final DbKindDetector dbKind;
-    private final ImageSimulationService sim;
-    private final ImageTrace trace;
 
     @Operation(summary = "지금 구성 · Admin DB 상태",
             description = "원천(보라미) DB · 조회 테이블 · 파일 확보(사진 동기화 폴더) · 복호화 모드 · 저장소 · Admin DB 연결과 매핑 테이블 존재 여부. "
@@ -72,7 +68,6 @@ public class ImageController {
         m.put("admin", admin);
         m.put("mapTable", adminDb.table(AdminDb.PHOTO_TABLE));
         m.put("upsertMode", photos.upsertMode());
-        m.put("sim", sim.residual());
         m.put("running", collect.isRunning());
         return m;
     }
@@ -101,18 +96,6 @@ public class ImageController {
     @GetMapping("/progress")
     public Map<String, Object> progress() {
         return collect.progress();
-    }
-
-    @Operation(summary = "단계별 실행 기록",
-            description = "마지막(또는 진행 중) 수집이 실제로 수행한 명령과 결과 — ① 최신 이미지 조회 SQL(첫 페이지) · ② DOC_ID 조회 SQL · "
-                    + "③ 동기화 폴더 확보 · 받은 파일 · 복호화 · ④ 저장 파일 · UPSERT SQL · 매핑 확인(첫 건 표본). "
-                    + "SQL 은 값을 채운 형태라 그대로 복사해 DB 에서 돌려 대조할 수 있다. `after` 뒤의 seq 만 돌려준다.")
-    @GetMapping("/trace")
-    public Map<String, Object> trace(@RequestParam(defaultValue = "0") int after) {
-        Map<String, Object> m = new LinkedHashMap<>();
-        m.put("execId", trace.execId());
-        m.put("entries", trace.since(Math.max(0, after)));
-        return m;
     }
 
     @Operation(summary = "중단", description = "처리 중인 건은 끝까지, 시작하지 않은 건은 '건너뜀'.")

@@ -6,7 +6,6 @@ import egovframework.unstructured.collector.common.model.BatchWindow;
 import egovframework.unstructured.collector.image.batch.ImageTrace;
 import egovframework.unstructured.collector.image.config.ImageProperties;
 import egovframework.unstructured.collector.image.model.ImageTarget;
-import egovframework.unstructured.collector.image.sim.ImageSimulationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -31,13 +30,11 @@ public class ImageSourceService {
     private final VoiceProperties voiceProps;
     private final ImageProperties props;
     private final ImageTrace trace;
-    /** 운영 선별 테스트 조건(환경 변수 SOURCE_TEST_*) — 비어 있으면 기존 기준 */
-    private final egovframework.unstructured.collector.common.config.SourceTestFilter testFilter;
 
     /** 조회 조건. */
     public record Selection(
             List<String> corrNos,  // 이 수용자들만(비우면 전체)
-            String corrNoPrefix,   // 이 접두의 수용자만 — 시뮬레이션 데이터({@code SIMIMG…}) · 비우면 실제 수집이라 SIM 행을 뺀다
+            String corrNoPrefix,   // 이 접두의 수용자만 — 시험 데이터 전용(운영 거절 · 수용상태로 거르지 않음) · 비우면 실제 수집
             Integer limit,         // 이번 실행의 최대 수용자 수 — 비우면(또는 0 이하) 상한 없이 끝까지
             BatchWindow window     // 최신 사진의 생성·수정 일시 창 — 비우면 창 없이 전원
     ) {
@@ -55,45 +52,9 @@ public class ImageSourceService {
     /** IN 목록 한 묶음 — Oracle IN 1,000개 제한보다 작게. */
     static final int IN_BATCH = 500;
 
-    /** 수용상태로 거르지 않는 합성 데이터 접두 — 6번 탭 SIM({@code SIMIMG}) · 대시보드 더미({@code DMYIMG}). */
-    static final List<String> SYNTHETIC_PREFIXES = java.util.Arrays.stream(egovframework.unstructured.collector.mock.DummyTarget.values())
-            .map(egovframework.unstructured.collector.mock.DummyTarget::imagePrefix).distinct().toList();
-
     /** 1단계 — 수용자별 최신 사진을 청크로 읽는 커서. */
     public Cursor open(Selection sel, int chunkSize) {
-        Selection eff = applyTestFilter(sel);
-        Cursor c = new Cursor(eff, Math.max(1, chunkSize));
-        if (!testFilter.corrNos().isEmpty() && c.corrNos == null) {
-            c.exhausted = true;   // 교정번호 교집합이 비었다 — '목록 없음(=전체)' 으로 넘어가지 않게 0건으로 끝낸다
-        }
-        return c;
-    }
-
-    /** 운영 선별 테스트 조건을 조회 조건에 겹친다. */
-    Selection applyTestFilter(Selection sel) {
-        testFilter.requireValid();
-        if (!testFilter.active()) {
-            return sel;
-        }
-        if (!testFilter.narrowsWithoutPeriod()) {
-            throw new IllegalStateException("운영 테스트 조건이 기간(SOURCE_TEST_FROM/TO)뿐이다 — 사진은 기간 조건이 없어 전원 조회가 된다. "
-                    + "사진도 선별하려면 SOURCE_TEST_CORR_NO · SOURCE_TEST_INSTT_CD · SOURCE_TEST_MAX_ROWS 중 하나를 함께 지정");
-        }
-        List<String> corr = sel.corrNos();
-        List<String> test = testFilter.corrNos();
-        if (!test.isEmpty()) {
-            corr = corr == null || corr.isEmpty() ? test : corr.stream().filter(test::contains).toList();
-        }
-        Integer limit = sel.limit() != null && sel.limit() > 0 ? sel.limit() : null;
-        Integer max = testFilter.maxRows();
-        if (max != null) {
-            limit = limit == null ? max : Math.min(limit, max);
-        }
-        Selection out = new Selection(corr, sel.corrNoPrefix(), limit, sel.window());
-        log.warn("[운영 테스트 조건] 사진 최종 조회 조건 — {} · 교정번호 {} · 상한 {} (요청: 교정번호 {} · 상한 {}) · 기간 조건은 사진에 미적용",
-                testFilter.describe(), corr == null ? "전체" : corr.size() + "명", limit == null ? "없음" : limit + "명",
-                sel.corrNos() == null ? "전체" : sel.corrNos().size() + "명", sel.limit());
-        return out;
+        return new Cursor(sel, Math.max(1, chunkSize));
     }
 
     /** {@code CORR_NO} 키셋 커서 — {@code CORR_NO > 마지막 교정번호} 오름차순으로 청크 크기만큼씩. */
@@ -187,10 +148,6 @@ public class ImageSourceService {
         return codes.stream().filter(java.util.Objects::nonNull).map(String::trim).filter(s -> !s.isEmpty()).distinct().toList();
     }
 
-    private static boolean isSynthetic(String prefix) {
-        return prefix != null && SYNTHETIC_PREFIXES.stream().anyMatch(s -> prefix.trim().startsWith(s));
-    }
-
     private List<ImageTarget> queryLatest(List<String> corrNos, String prefix, BatchWindow window, String afterCorrNo, int limit,
                                           boolean record) {
         // 최신 1장 = 생성·수정 일시가 가장 늦은 사진(같으면 생성 일시 · 순번) — ref/1201_수집쿼리.sql 과 같은 정렬(NVL 대신 COALESCE)
@@ -205,12 +162,9 @@ public class ImageSourceService {
         MapSqlParameterSource p = new MapSqlParameterSource("seCd", props.imageSeCd());
         boolean prefixed = prefix != null && !prefix.isBlank();
         if (prefixed) {
+            // 접두 실행 — 시험 데이터 전용 옵션(운영 거절). 시험 데이터는 수용자기본에 없어 아래 수용상태로 거르지 않는다
             sql.append(" AND B.CORR_NO LIKE :prefix");
             p.addValue("prefix", prefix.trim() + "%");
-        } else {
-            // 실제 수집 — 6번 탭이 재실행(멱등성) 검증을 위해 남겨 둔 SIM 행을 집어가지 않는다
-            sql.append(" AND B.CORR_NO NOT LIKE :simPrefix");
-            p.addValue("simPrefix", ImageSimulationService.PREFIX + "%");
         }
         if (afterCorrNo != null) {
             // 키셋 커서 — 파티션 키와 같은 CORR_NO 라 수용자 단위로 갈린다(위 Cursor 설명)
@@ -223,30 +177,10 @@ public class ImageSourceService {
         }
         // 현재 수용자만 — 수용자기본(CORR_NO 1:1)의 수용상태.
         List<String> codes = activeStatusCodes();
-        if (!codes.isEmpty() && !(prefixed && isSynthetic(prefix))) {
-            String exists = "EXISTS (SELECT 1 FROM " + tables.irimPrbsBs() + " P"
-                    + " WHERE P.CORR_NO = B.CORR_NO AND P.ACMD_STTUS_CD IN (:acmdSttusCds))";
+        if (!codes.isEmpty() && !prefixed) {
+            sql.append(" AND EXISTS (SELECT 1 FROM ").append(tables.irimPrbsBs()).append(" P")
+                    .append(" WHERE P.CORR_NO = B.CORR_NO AND P.ACMD_STTUS_CD IN (:acmdSttusCds))");
             p.addValue("acmdSttusCds", codes);
-            if (prefixed) {
-                sql.append(" AND ").append(exists);
-            } else {
-                StringBuilder exempt = new StringBuilder();
-                for (int i = 0; i < SYNTHETIC_PREFIXES.size(); i++) {
-                    if (SYNTHETIC_PREFIXES.get(i).equals(ImageSimulationService.PREFIX)) {
-                        continue;   // SIM 은 위에서 이미 뺐다
-                    }
-                    exempt.append("B.CORR_NO LIKE :synthetic").append(i).append(" OR ");
-                    p.addValue("synthetic" + i, SYNTHETIC_PREFIXES.get(i) + "%");
-                }
-                sql.append(" AND (").append(exempt).append(exists).append(")");
-            }
-        }
-        List<String> testInstt = testFilter.insttCds();
-        if (!testInstt.isEmpty()) {
-            // 운영 테스트 조건 — 교정기관코드. 사진 표에는 기관 컬럼이 없어 수용자기본으로 건다(합성 데이터는 수용자기본에 없어 빠진다)
-            sql.append(" AND EXISTS (SELECT 1 FROM ").append(tables.irimPrbsBs()).append(" PI")
-                    .append(" WHERE PI.CORR_NO = B.CORR_NO AND PI.CORR_INSTT_CD IN (:testInsttCds))");
-            p.addValue("testInsttCds", testInstt);
         }
         sql.append(") T WHERE RN = 1");
         if (window != null) {

@@ -139,9 +139,6 @@ public class HealthProbeService {
 
     /** 에이전트 커넥터 — 파이프라인 3단계 SEND 의 전송 대상(bypass API → 제논). */
     private Map<String, Object> probeConnector() {
-        if (connectorProps.mode() == egovframework.unstructured.collector.common.transfer.AgentConnectorProperties.Mode.MOCK) {
-            return badge("transfer", "에이전트 커넥터 전송", State.UP, "MOCK", connector.endpoint(), "MOCK — 수집기 내장 수신기(data-collector 양식 · 장부 · 장애 흉내)");
-        }
         String base = connectorProps.baseUrl();
         if (!StringUtils.hasText(base)) {
             return badge("transfer", "에이전트 커넥터 전송", State.DOWN, "REST", "(주소 미설정)", "agent-connector.base-url 이 비어 있습니다");

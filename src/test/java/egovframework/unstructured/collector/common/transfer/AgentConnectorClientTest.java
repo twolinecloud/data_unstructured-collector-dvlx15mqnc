@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpServer;
-import egovframework.unstructured.collector.mock.ScenarioFaults;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -38,8 +37,8 @@ class AgentConnectorClientTest {
                 chunkRecords, 50L * 1024 * 1024, 1000, 5000, 100, maxDecompressed, 60);
     }
 
-    private AgentConnectorClient client(AgentConnectorProperties p, AgentConnectorMockReceiver receiver, TransferRuns runs, ScenarioFaults sf) {
-        return new AgentConnectorClient(p, om, receiver, runs, sf, java.time.Clock.systemDefaultZone());
+    private AgentConnectorClient client(AgentConnectorProperties p, AgentConnectorMockReceiver receiver, TransferRuns runs) {
+        return new AgentConnectorClient(p, om, receiver, runs, java.time.Clock.systemDefaultZone());
     }
 
     private AgentConnectorClient.Record rec(String execId, int i) {
@@ -69,7 +68,7 @@ class AgentConnectorClientTest {
     void mockSendsChunksInOrderAndCloses() {
         AgentConnectorMockReceiver recv = new AgentConnectorMockReceiver(props(AgentConnectorProperties.Mode.MOCK, "", 2, 512L << 20), om);
         TransferRuns runs = TransferRuns.inMemory();
-        AgentConnectorClient c = client(props(AgentConnectorProperties.Mode.MOCK, "", 2, 512L << 20), recv, runs, ScenarioFaults.inactive());
+        AgentConnectorClient c = client(props(AgentConnectorProperties.Mode.MOCK, "", 2, 512L << 20), recv, runs);
         List<String> ok = new ArrayList<>();
         Map<String, String> failed = new TreeMap<>();
 
@@ -102,7 +101,7 @@ class AgentConnectorClientTest {
     void partialFailureThenResumeContinuesOriginRun() {
         AgentConnectorMockReceiver recv = new AgentConnectorMockReceiver(props(AgentConnectorProperties.Mode.MOCK, "", 2, 512L << 20), om);
         TransferRuns runs = TransferRuns.inMemory();
-        AgentConnectorClient c = client(props(AgentConnectorProperties.Mode.MOCK, "", 2, 512L << 20), recv, runs, ScenarioFaults.inactive());
+        AgentConnectorClient c = client(props(AgentConnectorProperties.Mode.MOCK, "", 2, 512L << 20), recv, runs);
         recv.setFault(AgentConnectorMockReceiver.FaultMode.FAIL_FROM_SEQ, 3);
         List<String> ok = new ArrayList<>();
         Map<String, String> failed = new TreeMap<>();
@@ -144,7 +143,7 @@ class AgentConnectorClientTest {
     void downFailsAllThenResumeFromFirst() {
         AgentConnectorMockReceiver recv = new AgentConnectorMockReceiver(props(AgentConnectorProperties.Mode.MOCK, "", 2, 512L << 20), om);
         TransferRuns runs = TransferRuns.inMemory();
-        AgentConnectorClient c = client(props(AgentConnectorProperties.Mode.MOCK, "", 2, 512L << 20), recv, runs, ScenarioFaults.inactive());
+        AgentConnectorClient c = client(props(AgentConnectorProperties.Mode.MOCK, "", 2, 512L << 20), recv, runs);
         recv.setFault(AgentConnectorMockReceiver.FaultMode.DOWN, 0);
         Map<String, String> failed = new TreeMap<>();
 
@@ -167,7 +166,7 @@ class AgentConnectorClientTest {
     void closedOriginRunStartsNewRun() {
         AgentConnectorMockReceiver recv = new AgentConnectorMockReceiver(props(AgentConnectorProperties.Mode.MOCK, "", 50, 512L << 20), om);
         TransferRuns runs = TransferRuns.inMemory();
-        AgentConnectorClient c = client(props(AgentConnectorProperties.Mode.MOCK, "", 50, 512L << 20), recv, runs, ScenarioFaults.inactive());
+        AgentConnectorClient c = client(props(AgentConnectorProperties.Mode.MOCK, "", 50, 512L << 20), recv, runs);
         sendAll(c, "20261005UNS005", null, 2, new ArrayList<>(), new TreeMap<>());
 
         AgentConnectorClient.Report again = sendAll(c, "20261005UNS006", "20261005UNS005", 1, new ArrayList<>(), new TreeMap<>());
@@ -182,7 +181,7 @@ class AgentConnectorClientTest {
     void reopenedSameExecIdAfterClosedRunStartsNewRun() {
         AgentConnectorMockReceiver recv = new AgentConnectorMockReceiver(props(AgentConnectorProperties.Mode.MOCK, "", 50, 512L << 20), om);
         TransferRuns runs = TransferRuns.inMemory();
-        AgentConnectorClient c = client(props(AgentConnectorProperties.Mode.MOCK, "", 50, 512L << 20), recv, runs, ScenarioFaults.inactive());
+        AgentConnectorClient c = client(props(AgentConnectorProperties.Mode.MOCK, "", 50, 512L << 20), recv, runs);
         sendAll(c, "20261016UNS010", null, 2, new ArrayList<>(), new TreeMap<>());
         assertThat(runs.isOpen("20261016UNS010")).isFalse();
 
@@ -201,7 +200,7 @@ class AgentConnectorClientTest {
     void reopenedSameExecIdContinuesOpenRun() {
         AgentConnectorMockReceiver recv = new AgentConnectorMockReceiver(props(AgentConnectorProperties.Mode.MOCK, "", 2, 512L << 20), om);
         TransferRuns runs = TransferRuns.inMemory();
-        AgentConnectorClient c = client(props(AgentConnectorProperties.Mode.MOCK, "", 2, 512L << 20), recv, runs, ScenarioFaults.inactive());
+        AgentConnectorClient c = client(props(AgentConnectorProperties.Mode.MOCK, "", 2, 512L << 20), recv, runs);
         recv.setFault(AgentConnectorMockReceiver.FaultMode.FAIL_FROM_SEQ, 2);
         sendAll(c, "20261016UNS013", null, 4, new ArrayList<>(), new TreeMap<>());
         assertThat(runs.isOpen("20261016UNS013")).isTrue();
@@ -212,21 +211,6 @@ class AgentConnectorClientTest {
         assertThat(again.runId()).isEqualTo("20261016UNS013");
         assertThat(again.chunks()).extracting(AgentConnectorClient.Chunk::seq).containsExactly(2);
         assertThat(recv.ledger("20261016UNS013").get("state")).isEqualTo("COMPLETE");
-    }
-
-    @Test
-    @DisplayName("키 표식(SF) — 그 레코드만 한 번 거부(precheck) · 두 번째는 통과")
-    void scenarioMarkerRejectsOnce() {
-        AgentConnectorMockReceiver recv = new AgentConnectorMockReceiver(props(AgentConnectorProperties.Mode.MOCK, "", 50, 512L << 20), om);
-        AgentConnectorClient c = client(props(AgentConnectorProperties.Mode.MOCK, "", 50, 512L << 20), recv, TransferRuns.inMemory(),
-                ScenarioFaults.activeForTest());
-        AgentConnectorClient.Record sf = new AgentConnectorClient.Record("VOICE", "x", "DMY-MEET-20261005-SF-0001", "DMY1", "a.json",
-                om.createObjectNode(), Map.of(), "");
-
-        assertThatThrownBy(() -> c.precheck(sf)).isInstanceOf(AgentConnectorClient.TransferSendException.class)
-                .hasMessageContaining("SEND_FAIL");
-        c.precheck(sf);   // 두 번째는 통과
-        c.precheck(rec("x", 1));   // 표식 없는 키는 늘 통과
     }
 
     // ── 내장 수신기 ──────────────────────────────────────────────────────
@@ -340,7 +324,7 @@ class AgentConnectorClientTest {
         try {
             String base = "http://127.0.0.1:" + server.getAddress().getPort() + "/zen";
             AgentConnectorProperties p = props(AgentConnectorProperties.Mode.REST, base, 2, 512L << 20);
-            AgentConnectorClient c = client(p, new AgentConnectorMockReceiver(p, om), TransferRuns.inMemory(), ScenarioFaults.inactive());
+            AgentConnectorClient c = client(p, new AgentConnectorMockReceiver(p, om), TransferRuns.inMemory());
             Map<String, String> failed = new TreeMap<>();
 
             AgentConnectorClient.Report rep = sendAll(c, "20261005UNS009", null, 5, new ArrayList<>(), failed);
@@ -409,7 +393,7 @@ class AgentConnectorClientTest {
         try {
             String base = "http://127.0.0.1:" + server.getAddress().getPort();
             AgentConnectorProperties p = props(AgentConnectorProperties.Mode.REST, base, 2, 512L << 20);
-            AgentConnectorClient c = client(p, new AgentConnectorMockReceiver(p, om), TransferRuns.inMemory(), ScenarioFaults.inactive());
+            AgentConnectorClient c = client(p, new AgentConnectorMockReceiver(p, om), TransferRuns.inMemory());
             List<String> ok = new ArrayList<>();
             Map<String, String> failed = new TreeMap<>();
 
@@ -457,7 +441,7 @@ class AgentConnectorClientTest {
         try {
             AgentConnectorProperties p = props(AgentConnectorProperties.Mode.REST,
                     "http://127.0.0.1:" + server.getAddress().getPort(), 2, 512L << 20);
-            AgentConnectorClient c = client(p, new AgentConnectorMockReceiver(p, om), TransferRuns.inMemory(), ScenarioFaults.inactive());
+            AgentConnectorClient c = client(p, new AgentConnectorMockReceiver(p, om), TransferRuns.inMemory());
             List<String> ok = new ArrayList<>();
             Map<String, String> failed = new TreeMap<>();
 
@@ -483,32 +467,11 @@ class AgentConnectorClientTest {
     }
 
     @Test
-    @DisplayName("전송 런 장부 — 새 위치(transfer/)에 파일이 없으면 옛 위치(zenon/)를 읽어 이어달리기를 잇고, 다음 저장부터 새 위치에 쓴다")
-    void transferRunsReadLegacyFile(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) {
-        java.nio.file.Path legacy = dir.resolve(TransferRuns.LEGACY_FILE);
-        java.nio.file.Path now = dir.resolve(TransferRuns.FILE);
-        TransferRuns old = new TransferRuns(() -> legacy);   // 10-05 배포가 남긴 장부
-        old.attach("20261005UNS020", "20261005UNS020");
-        old.delivered("20261005UNS020", 1, 2, false);
-        old.failed("20261005UNS020", 2, "503");
-        assertThat(legacy).isRegularFile();
-
-        TransferRuns b = new TransferRuns(() -> now);   // 새 배포 기동
-
-        assertThat(b.isOpen("20261005UNS020")).isTrue();
-        assertThat(b.get("20261005UNS020").deliveredSeq).isEqualTo(1);
-        assertThat(now).doesNotExist();
-        b.delivered("20261005UNS020", 2, 2, true);
-        assertThat(now).isRegularFile();
-        assertThat(new TransferRuns(() -> now).isOpen("20261005UNS020")).isFalse();
-    }
-
-    @Test
     @DisplayName("전송 모드 덮어쓰기 — 설정이 REST 여도 시뮬레이터가 잠깐 MOCK 으로 보낼 수 있고, 되돌리면 설정값(REST)")
     void modeOverrideSendsToMockThenBack() {
         AgentConnectorProperties p = props(AgentConnectorProperties.Mode.REST, "", 50, 512L << 20);
         AgentConnectorMockReceiver receiver = new AgentConnectorMockReceiver(p, om);
-        AgentConnectorClient c = client(p, receiver, TransferRuns.inMemory(), ScenarioFaults.inactive());
+        AgentConnectorClient c = client(p, receiver, TransferRuns.inMemory());
 
         c.overrideMode(AgentConnectorProperties.Mode.MOCK);
         assertThat(c.mode()).isEqualTo("MOCK");
@@ -529,7 +492,7 @@ class AgentConnectorClientTest {
     @DisplayName("REST 인데 주소가 비면 보내지 않고 그 런의 레코드 전부 실패")
     void restWithoutBaseUrlFails() {
         AgentConnectorProperties p = props(AgentConnectorProperties.Mode.REST, "", 50, 512L << 20);
-        AgentConnectorClient c = client(p, new AgentConnectorMockReceiver(p, om), TransferRuns.inMemory(), ScenarioFaults.inactive());
+        AgentConnectorClient c = client(p, new AgentConnectorMockReceiver(p, om), TransferRuns.inMemory());
         Map<String, String> failed = new TreeMap<>();
 
         AgentConnectorClient.Report rep = sendAll(c, "20261005UNS010", null, 2, new ArrayList<>(), failed);

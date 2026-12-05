@@ -27,20 +27,13 @@ import java.util.zip.GZIPInputStream;
 /** 에이전트 커넥터 bypass 수신기 흉내(MOCK) — 커넥터 없이도(로컬 · 시연) 전송 규약을 끝까지 검증하는 수신단. */
 @Log4j2
 @Component
-public class AgentConnectorMockReceiver {
+public class AgentConnectorMockReceiver implements AgentConnectorClient.Loopback {
 
     /** 장애 흉내. */
     public enum FaultMode {
         UP,             // 정상
         DOWN,           // 전부 503
         FAIL_FROM_SEQ   // 지정한 순번부터 503
-    }
-
-    /** 수신 결과 — HTTP 상태와 응답 본문. */
-    public record Ack(int status, Map<String, Object> body) {
-        public boolean ok() {
-            return status >= 200 && status < 300;
-        }
     }
 
     /** 장부에 남기는 레코드 요약 수(런마다). */
@@ -70,6 +63,7 @@ public class AgentConnectorMockReceiver {
     // ══════════════════════════════════════════════════════════════════════
 
     /** 청크 하나를 받는다. */
+    @Override
     public Ack receive(
             java.util.function.Function<String, String> header,  // 요청 헤더 조회(대소문자 무시) — 없으면 null
             InputStream body,                                    // 요청 본문(네트워크 바이트 그대로 — gzip 이면 압축된 채)
@@ -436,6 +430,7 @@ public class AgentConnectorMockReceiver {
     }
 
     /** 장부를 비운다 — runId 접두(예: TST)만 지우거나, null 이면 전부. */
+    @Override
     public int clear(String containing) {
         int before = runs.size();
         if (containing == null) {
@@ -482,6 +477,7 @@ public class AgentConnectorMockReceiver {
     }
 
     /** 상태 — 화면 · 헬스용. */
+    @Override
     public Map<String, Object> status() {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("fault", fault());

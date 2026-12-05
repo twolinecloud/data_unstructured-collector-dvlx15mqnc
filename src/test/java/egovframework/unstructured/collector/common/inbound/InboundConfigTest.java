@@ -119,8 +119,7 @@ class InboundConfigTest {
         assertThat(base.get("voice.dirs.sim-original")).isEqualTo("${VOICE_SIM_ORIGINAL_DIR:}");
         assertThat(yaml("application-prod.yml").get("voice.source.common-file-mode")).isEqualTo("${VOICE_COMMON_FILE_MODE:REAL}");
 
-        for (String f : List.of("application.yml", "application-local.yml", "application-dev.yml", "application-prod.yml",
-                "application-realdb.yml")) {
+        for (String f : List.of("application.yml", "application-local.yml", "application-dev.yml", "application-prod.yml")) {
             assertThat(yaml(f).keySet()).as(f).noneMatch(k -> k.startsWith("voice.acquire.") || k.startsWith("voice.broker.")
                     || k.contains("xvarm"));
         }

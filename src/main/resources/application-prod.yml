@@ -60,7 +60,7 @@ log-collector:
   enabled: true
   base-url: ${LOG_COLLECTOR_BASE_URL}
 
-# 에이전트 커넥터 — 운영은 실제 커넥터(비식별 · 전송). 기본값 MOCK(가짜 가림 · 내장 수신기)으로 떨어지지 않게 둔다
+# 에이전트 커넥터 — 운영은 실제 커넥터(비식별 · 전송). 모드를 명시해 둔다
 agent-connector:
   mode: ${AGENT_CONNECTOR_MODE:REST}
   base-url: ${AGENT_CONNECTOR_BASE_URL:http://agent-connector-dp8qbi7xqh:8080}
@@ -75,14 +75,6 @@ image:
     url: ${ADMIN_DB_URL:}
     username: ${ADMIN_DB_USERNAME:}
     password: ${ADMIN_DB_PASSWORD:}
-
-# ── 더미 데이터 — 운영은 강제로 끈다(환경변수로도 켜지 않는다). 생성 API · 스케줄러 빈도 운영 프로필에서는 생기지 않는다 ──
-unstructured:
-  mock:
-    dashboard:
-      enabled: false
-    daily:
-      enabled: false
 
 # 온프레미스 전처리(voice.stt.mode=PROCESS) 호출점 — 운영은 외부망 제논 기본 주소를 쓰지 않는다(비우면 실호출하지 않음 · 외부망이면 건마다 거부)
 genon:

@@ -5,8 +5,7 @@
 #
 #  ── 로컬 포트 배치 ────────────────────────────────────────────────────────
 #    8080  agent-connector       (SEND 전송 대상 — REST 로 붙이려면 AGENT_CONNECTOR_MODE=REST AGENT_CONNECTOR_BASE_URL=http://localhost:8080)
-#    8085  unstructured-collector (이 서비스)     ← 시뮬레이터 http://localhost:8085/unstructured_collector_simulator.html
-#          (이관 전 voice-collector 와 같은 포트 — 둘을 동시에 띄우지 않는다. 시뮬레이터가 8085 를 본다)
+#    8085  unstructured-collector (이 서비스)
 #    8090  log-collector         (context-path /logc)
 #
 #    8080·8090 은 각 프로젝트의 application-local.yml 에 이미 정해져 있다.
@@ -44,23 +43,18 @@ log-collector:
 #   | admin-db  | 15432| correction_ai  | kcais  | 로그 컬렉터(kcais 스키마)      |
 #   | borami-db | 15433| borami         | borami | 보라미 조회(DIRECT_JDBC)      |
 #
-#   borami-db 를 직접 조회하려면 <b>realdb 프로파일을 겹쳐서</b> 띄운다:
-#     mvn spring-boot:run -Dspring-boot.run.profiles=local,realdb
-#   (realdb 가 sql.init 을 끄고 스키마·플래그 값을 실DB 에 맞춘다.
-#    local 단독으로 datasource 만 바꾸면 Mock 스키마의 DROP TABLE 이 실DB 에서 실행된다)
+#   주의: local 에서 datasource 만 실DB 로 바꾸면 Mock 스키마의 DROP TABLE 이 실DB 에서 실행된다 — spring.sql.init.mode=never 를 같이 준다
 
 voice:
   # ── 5개 스위치 ────────────────────────────────────────────────────────────
   #   로컬 기본값: 보라미 조회 DIRECT_JDBC(개발계 DB) · 파일 확보 = 동기화 폴더 · 전화 MOCK · 복호화 REAL · STT MOCK.
-  #   기동 후 시뮬레이터 화면이나 PUT /api/v1/mock/modes/{name} 으로 재시작 없이 바꿀 수 있다.
   #
   #   조회를 [개발계 DB] 로 올리면 direct-db(기본 localhost:15433 = borami-db 포트포워딩)에 붙는다:
   #     kubectl port-forward -n data-pipeline svc/borami-db-gijoxearrw 15433:5432
   #   계정은 BORAMI_DB_USER / BORAMI_DB_PASSWORD 환경변수로 준다. 스키마(im/re/sm)는 개발계 DB 에만 붙고 H2 는 평평하다.
   #
   #   접견 · 사진 파일은 동기화 폴더(dirs.receive-meet · receive-photo)에서 읽는다(2026-11-28 · XVARM 브로커는 2026-12-04 지웠다).
-  #     로컬에는 보라미 배치가 없으니 시뮬레이션 · 더미 데이터를 만들면 [보라미 동기화 흉내]가 가상 행(SIM · DMY) 파일을 넣어 준다
-  #     (voice.sim.inbound-sync-auto · 시뮬레이터 [환경 → 연동 상태 → 동기화 폴더 → 넣기]). 개발계 DB 의 다른 행 파일은 오지 않는다.
+  #     로컬에는 보라미 배치가 없어 동기화 폴더에 파일을 직접 넣어야 한다(개발계 DB 의 행 파일은 오지 않는다).
   source:
     mode: ${VOICE_SOURCE_MODE:DIRECT_JDBC}          # MOCK(로컬 H2) | DIRECT_JDBC(개발계 DB) | ESB_HTTP2DB(메타빌드)
     direct-db:
@@ -83,12 +77,11 @@ voice:
   stt:
     mode: ${VOICE_STT_MODE:MOCK}
   decrypt:
-    # 접견 복호화를 상시 켠다. 시뮬레이션 데이터 생성 · 동기화 흉내가 이 모드를 보고 더미 원본을 실제로
-    #   암호화하므로(SimulationDataService.writeDummy · SimMediaBodies) 앞뒤가 맞는다.
+    # 접견 복호화를 상시 켠다 — 동기화 폴더에 넣는 접견 파일은 아래 키로 암호화돼 있어야 한다.
     #   ⚠ 전화는 실사양 미확정이라 phone.mode 를 MOCK 으로 두어야 한다(ESB 로 올리면 실패).
     mode: ${VOICE_DECRYPT_MODE:REAL}
     # 프로젝트 안의 테스트 키를 기본으로 둔다 — 복호화를 REAL 로 올렸을 때 "키 경로가 비어 있다"
-    #   로 곧바로 막히지 않게. 보라미 동기화 흉내(SimMediaBodies)가 같은 키로 암호화해 넣으므로 앞뒤가 맞는다.
+    #   로 곧바로 막히지 않게.
     #   ⚠ 실제 암호화 파일을 풀려면 실 키 경로를 VOICE_RVS_KEY_PATH 로 준다(이 파일은 테스트 값이다).
     rvs-key-path: ${VOICE_RVS_KEY_PATH:rvs_key.txt}
 
@@ -99,7 +92,7 @@ voice:
     wait-timeout-sec: ${VOICE_WAIT_TIMEOUT_SEC:20}
     naming-policy: ORIGINAL
 
-  # ── 동기화 폴더 대조 (로컬) — 시뮬레이터 장애 흉내(없음 · 크기 0 · 쓰는 중)를 오래 기다리지 않게 짧게 둔다 ──
+  # ── 동기화 폴더 대조 (로컬) — 로컬 시험이 오래 기다리지 않게 짧게 둔다 ──
   #   기본(운영)은 300초 간격 · 예산 30분이다. 주기 배치는 예산과 무관하게 한 번만 본다
   inbound:
     reconcile:
@@ -115,13 +108,8 @@ voice:
     receive-phone: ${VOICE_PHONE_DIR:}
     work: ${VOICE_WORK_DIR:}
 
-  # 로컬 H2 는 매 기동마다 비어 있으므로 시뮬레이션 데이터(접견 5·전화 5 + 더미 파일)를 기동 시 자동 생성한다.
-  sim:
-    seed-on-startup: ${VOICE_SIM_SEED_ON_STARTUP:true}
-
   batch:
-    # 로컬에서는 스케줄을 끈다. 원치 않는 시점에 배치가 돌아 대상을 소진하면
-    # 시연을 다시 준비해야 한다. 실행은 시뮬레이터 버튼이나 API 로 한다.
+    # 로컬에서는 스케줄을 끈다 — 원치 않는 시점에 배치가 돌아 대상을 소진하지 않게. 실행은 API 로 한다.
     schedule-enabled: ${VOICE_SCHEDULE_ENABLED:false}
     max-files-per-run: ${VOICE_MAX_FILES:20000}
     retain-source-file: false            # PII 즉시 삭제 정책 검증을 로컬에서도 그대로
@@ -135,11 +123,7 @@ logging:
 #     kubectl -n service-core port-forward svc/admin-db-fy9tjq4tsk 15434:5432
 #     ADMIN_DB_URL=jdbc:postgresql://localhost:15434/correction_ai  ADMIN_DB_USERNAME=…  ADMIN_DB_PASSWORD=…
 
-# ── 더미 데이터 — 로컬은 대시보드 더미(DMY) 생성을 허용한다(H2 · 로컬 파일). 매일 자동 생성은 끔 ──
 unstructured:
-  mock:
-    dashboard:
-      enabled: ${UNSTRUCTURED_MOCK_DASHBOARD_ENABLED:true}
   # 개발계와 같게 — 스케줄 · 바로 실행이 음성 뒤에 이미지 수집도 돈다
   batch:
     include-image: ${UNSTRUCTURED_INCLUDE_IMAGE:true}

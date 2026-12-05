@@ -29,8 +29,6 @@ public class TransferRuns {
 
     /** PV 파일 — ROOT 기준 상대 경로. */
     public static final String FILE = "transfer/transfer_runs.json";
-    /** 옛 위치(2026-10-05 ~ 10-06, '제논 직접' 시절) — 새 파일이 없을 때만 읽는다. */
-    public static final String LEGACY_FILE = "zenon/transfer_runs.json";
     /** 남기는 런 수 — 넘으면 오래된 마감 런부터 버린다. */
     private static final int MAX_RUNS = 500;
 
@@ -214,14 +212,7 @@ public class TransferRuns {
             return;
         }
         if (!Files.isRegularFile(f)) {
-            // 옛 위치(zenon/) — ROOT/transfer/transfer_runs.json 의 형제 ROOT/zenon/transfer_runs.json
-            Path legacy = f.getParent() == null || f.getParent().getParent() == null ? null
-                    : f.getParent().getParent().resolve(LEGACY_FILE);
-            if (legacy == null || !Files.isRegularFile(legacy)) {
-                return;
-            }
-            log.info("[Transfer] 새 장부가 없어 옛 위치에서 읽는다 — {} (다음 저장부터 {})", legacy, f);
-            f = legacy;
+            return;
         }
         try {
             Map<String, RunState> saved = JSON.readValue(f.toFile(), new TypeReference<Map<String, RunState>>() { });

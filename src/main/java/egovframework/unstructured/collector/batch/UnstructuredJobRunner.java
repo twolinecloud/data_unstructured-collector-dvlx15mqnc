@@ -1,12 +1,9 @@
 package egovframework.unstructured.collector.batch;
 
 import egovframework.unstructured.collector.image.batch.ImageCollectService;
-import egovframework.unstructured.collector.image.perf.ImagePerfService;
 import egovframework.unstructured.collector.voice.batch.BatchProgress;
-import egovframework.unstructured.collector.voice.perf.PerfRunService;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.log4j.Log4j2;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -33,8 +30,7 @@ public class UnstructuredJobRunner {
         SCHEDULE,    // 정기 실행
         RUN,         // 바로 실행
         REPROCESS,   // 긴급 재처리
-        CLOUD_SEND,  // 클라우드 전송
-        SIM_HOLD     // 보류 시뮬레이션
+        CLOUD_SEND   // 클라우드 전송
     }
 
     /** 배치가 log-collector 채번 execId 를 받자마자 알려 준다 — 접수 응답·상태에 실린다. */
@@ -76,7 +72,6 @@ public class UnstructuredJobRunner {
 
     @Autowired
     public UnstructuredJobRunner(BatchProgress voiceProgress, ImageCollectService image,
-                                 ObjectProvider<PerfRunService> voicePerf, ObjectProvider<ImagePerfService> imagePerf,
                                  BatchLock lock) {
         this(() -> {
             if (voiceProgress.isRunning()) {
@@ -84,14 +79,6 @@ public class UnstructuredJobRunner {
             }
             if (image.isRunning()) {
                 return "수용자 이미지 수집";
-            }
-            PerfRunService vp = voicePerf.getIfAvailable();
-            if (vp != null && vp.isActive()) {
-                return "음성 성능 시험";
-            }
-            ImagePerfService ip = imagePerf.getIfAvailable();
-            if (ip != null && ip.isActive()) {
-                return "수용자 이미지 검증";
             }
             return null;
         }, lock);

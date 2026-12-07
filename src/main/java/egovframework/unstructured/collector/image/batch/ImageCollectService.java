@@ -66,6 +66,9 @@ public class ImageCollectService {
     private static final String CANCELED = "중단됨 — 사용자가 배치를 멈췄습니다";
     /** 결과에 싣는 건별 목록 상한 — 수천 건 배치의 응답이 커지지 않게. */
     private static final int OUTCOME_LIMIT = 300;
+    /** 샘플 검증 — N차 초기 적재 기본 건수 · 요청 상한. */
+    static final int DEFAULT_SAMPLE_CHECK = 5;
+    static final int MAX_SAMPLE_CHECK = 50;
     /** 키 중복 오류 — PostgreSQL · H2 · 스프링 예외 이름. 멱등 UPSERT 면 나오지 않아야 한다. */
     private static final Pattern DUP_KEY = Pattern.compile(
             "duplicate key|DuplicateKey|primary key violation|unique constraint|Unique index", Pattern.CASE_INSENSITIVE);
@@ -117,7 +120,27 @@ public class ImageCollectService {
             /** SIM 검증 실행 — 결과의 '받은 곳' 끝에 SIM 검증 표시를 붙인다(시험용 옵션) */
             @Schema(hidden = true) Boolean simVerify,
             /** 의도적 실패(주입) — 교정번호 → 실패시킬 단계. 시험 실행({@code testRun})에서만 쓴다 */
-            @Schema(hidden = true) Map<String, ImageStage> injectFailures
+            @Schema(hidden = true) Map<String, ImageStage> injectFailures,
+            @Schema(description = "N차 초기 적재 — 동기화 폴더에 도착한 사진만 처리(기다리지 않음 · 안 온 수용자는 실패 · 미도착 장부로 남기지 않고 '아직 미도착' 으로만 센다)",
+                    example = "true") Boolean arrivedOnly,
+            @Schema(description = "샘플 검증 건수(0~50) — 이번에 성공한 건 중 고르게 골라 매핑 행 · 저장 파일 · 이미지 형식을 다시 확인한다. 비우면 arrivedOnly 일 때 5",
+                    example = "5") Integer sampleCheck
+    ) {
+        /** 예전 모양 — N차 초기 적재 · 샘플 검증 없음. */
+        public ImageRunRequest(List<String> corrNos, String corrNoPrefix, Integer limit, Integer workers, Boolean force,
+                               Long virtualLatencyMs, String triggerBy, Boolean testRun, Boolean simVerify,
+                               Map<String, ImageStage> injectFailures) {
+            this(corrNos, corrNoPrefix, limit, workers, force, virtualLatencyMs, triggerBy, testRun, simVerify, injectFailures,
+                    null, null);
+        }
+    }
+
+    /** 샘플 검증 결과 — 성공 건을 다시 읽어 매핑 행 · 저장 파일 · 이미지 형식이 맞는지 본다. */
+    public record SampleCheck(
+            int requested,   // 요청 건수
+            int checked,     // 실제로 본 건수(성공 건이 적으면 그만큼)
+            int ok,          // 문제 없는 건수
+            List<Map<String, Object>> items   // 건마다 — corrNo · ok · format · size · problems
     ) {}
 
     /** 한 번의 결과. */
@@ -137,7 +160,17 @@ public class ImageCollectService {
             /** 매핑 방식 — ON CONFLICT(PostgreSQL) 또는 행 잠금 + INSERT/UPDATE(H2) */
             String upsertMode,
             /** 동기화 폴더 — 대조 · 장부 · 정리 한 줄 */
-            String inbound
+            String inbound,
+            /** N차 초기 적재 실행이었나 */
+            boolean arrivedOnly,
+            /** 훑은 수용자 — 조회된 현재 수용자 전원(= total + notArrived + noDocId) */
+            int scanned,
+            /** 아직 미도착 — 받을 사진이 동기화 폴더에 없어 이번엔 빼 둔 수용자(arrivedOnly 일 때만 · 0 이면 초기 적재 끝) */
+            int notArrived,
+            /** 문서ID 없음 — 공통파일기본에 사진 파일이 없어 받을 수 없는 수용자(arrivedOnly 일 때만 따로 센다) */
+            int noDocId,
+            /** 샘플 검증 — 요청이 없으면 null */
+            SampleCheck sampleCheck
     ) {}
 
     // 진행 — 화면이 폴링한다({@link #progress()})
@@ -146,6 +179,8 @@ public class ImageCollectService {
     private final AtomicInteger fail = new AtomicInteger();
     private final AtomicInteger skipped = new AtomicInteger();
     private final AtomicInteger active = new AtomicInteger();
+    /** N차 초기 적재 — 이번 실행에서 아직 미도착으로 빼 둔 수용자. */
+    private final AtomicInteger notArrivedNow = new AtomicInteger();
     private volatile boolean cancelRequested;
     private volatile String current;
     private volatile int total;
@@ -184,6 +219,7 @@ public class ImageCollectService {
         m.put("success", success.get());
         m.put("fail", fail.get());
         m.put("skipped", skipped.get());
+        m.put("notArrived", notArrivedNow.get());
         m.put("active", active.get());
         m.put("current", current);
         m.put("inbound", inboundProgress);
@@ -272,7 +308,7 @@ public class ImageCollectService {
             throw new IllegalStateException("수용자 이미지 수집이 이미 돌고 있습니다 — " + execId);
         }
         try {
-            return runInternal(req == null ? new ImageRunRequest(null, null, null, null, null, null, null, null, null, null) : req,
+            return runInternal(req == null ? new ImageRunRequest(null, null, null, null, null, null, null, null, null, null, null, null) : req,
                     onExecId, reopen, window);
         } finally {
             running.set(false);
@@ -322,14 +358,22 @@ public class ImageCollectService {
         fail.set(0);
         skipped.set(0);
         active.set(0);
+        notArrivedNow.set(0);
         total = 0;
         inboundProgress = null;
         ImageMetrics m = new ImageMetrics();
-        // 동기화 폴더 — 기다리는 정도는 배치 종류로(재처리 = reopen-rounds 회 · 주기 창 = 한 번 · 그 밖 = 예산 안에서 다시)
-        PhotoSync sync = new PhotoSync(WaitPolicy.of(window == null ? null : window.label(), reopen != null));
-        log.info("[Image] 시작 — execId={} · 워커 {} · 확보 {} · 창 {} · 조건 corrNos={} prefix={} limit={} force={}{}{}", execId, workers,
+        // N차 초기 적재 — 전산과가 며칠에 나눠 떨군 사진을 그날그날 도착분만 처리한다(기다리지 않고 · 안 온 건은 실패 · 장부로 남기지 않음)
+        boolean arrivedOnly = Boolean.TRUE.equals(req.arrivedOnly());
+        // 동기화 폴더 — 기다리는 정도는 배치 종류로(재처리 = reopen-rounds 회 · 주기 창 = 한 번 · 그 밖 = 예산 안에서 다시 · N차 = 한 번)
+        PhotoSync sync = new PhotoSync(arrivedOnly ? WaitPolicy.LOOK_ONCE
+                : WaitPolicy.of(window == null ? null : window.label(), reopen != null), arrivedOnly);
+        int scanned = 0;
+        int notArrived = 0;
+        int noDocId = 0;
+        log.info("[Image] 시작 — execId={} · 워커 {} · 확보 {} · 창 {} · 조건 corrNos={} prefix={} limit={} force={}{}{}{}", execId, workers,
                 acquirer.mode() + (sim ? " — 받은 곳 " + sourceLabel : ""), window == null ? "없음(전원)" : window,
                 req.corrNos() == null ? "전체" : req.corrNos().size() + "명", req.corrNoPrefix(), req.limit(), force,
+                arrivedOnly ? " · N차 초기 적재(도착분만)" : "",
                 virtualMs > 0 ? " · 가상 지연 " + virtualMs + "ms" : "",
                 inject.isEmpty() ? "" : " · 의도적 실패 주입 " + inject.size() + "건");
 
@@ -378,7 +422,7 @@ public class ImageCollectService {
                             cursor.lastCorrNo(), e.toString());
                     break;
                 }
-                total += chunk.size();
+                scanned += chunk.size();
                 long docIds = chunk.stream().filter(t -> t.docId() != null).count();
                 withDocId += docIds;
 
@@ -402,8 +446,27 @@ public class ImageCollectService {
                 Map<String, InmatePhotoRepository.Mapped> mappedNow = known;
                 // 이 청크의 받을 건을 동기화 폴더와 한 번에 맞춘다 — 대기 예산은 배치 하나가 같이 쓴다(계획서 2.3.1).
                 Reconciled chunkInbound = sync.reconcile(cursor.chunks(), chunk, mappedNow, force, m);
-                List<Future<ImageOutcome>> futures = new ArrayList<>(chunk.size());
-                for (ImageTarget t : chunk) {
+                // N차 초기 적재 — 받을 사진이 아직 안 온 수용자 · 문서ID 가 없는 수용자는 이번 실행의 대상에서 뺀다(T4 · 실패로 남기지 않음)
+                List<ImageTarget> work = chunk;
+                int chunkNotArrived = 0;
+                if (arrivedOnly) {
+                    work = new ArrayList<>(chunk.size());
+                    for (ImageTarget t : chunk) {
+                        if (t.docId() == null) {
+                            noDocId++;
+                        } else if (decideBeforeAcquire(t, mappedNow.get(t.corrNo()), force) == null
+                                && notArrived(chunkInbound, t)) {
+                            chunkNotArrived++;
+                        } else {
+                            work.add(t);
+                        }
+                    }
+                    notArrived += chunkNotArrived;
+                    notArrivedNow.addAndGet(chunkNotArrived);
+                }
+                total += work.size();
+                List<Future<ImageOutcome>> futures = new ArrayList<>(work.size());
+                for (ImageTarget t : work) {
                     futures.add(pool.submit(() -> {
                         if (cancelRequested) {
                             return count(ImageOutcome.skipped(t, CANCELED));
@@ -423,15 +486,16 @@ public class ImageCollectService {
                         }
                     }));
                 }
-                List<ImageOutcome> chunkOut = new ArrayList<>(chunk.size());
+                List<ImageOutcome> chunkOut = new ArrayList<>(work.size());
                 for (int i = 0; i < futures.size(); i++) {
-                    chunkOut.add(await(futures.get(i), chunk.get(i)));
+                    chunkOut.add(await(futures.get(i), work.get(i)));
                 }
-                targets.addAll(chunk);
+                targets.addAll(work);
                 outcomes.addAll(chunkOut);
-                log.info("[Image] 청크 {} — 조회 {}명(문서ID {}){} · 성공 {} · 실패 {} · 건너뜀 {} | 누적 대상 {}명 · 성공 {} · 실패 {} · 건너뜀 {} · 커서 {}",
+                log.info("[Image] 청크 {} — 조회 {}명(문서ID {}){}{} · 성공 {} · 실패 {} · 건너뜀 {} | 누적 대상 {}명 · 성공 {} · 실패 {} · 건너뜀 {} · 커서 {}",
                         cursor.chunks(), chunk.size(), docIds,
                         chunkInbound.used() ? " · 동기화 폴더[" + chunkInbound.summary() + "]" : "",
+                        arrivedOnly ? " · 아직 미도착 " + chunkNotArrived + "명 제외" : "",
                         chunkOut.stream().filter(ImageOutcome::isSuccess).count(),
                         chunkOut.stream().filter(ImageOutcome::isFail).count(),
                         chunkOut.stream().filter(o -> "SKIPPED".equals(o.status())).count(),
@@ -471,16 +535,98 @@ public class ImageCollectService {
                 && req.limit() == null;
         String inboundSummary = sync.finish(targets, outcomes, wholeScope);
 
+        // ── 샘플 검증 — 성공 건 몇 개를 다시 읽어 매핑 행 · 저장 파일 · 이미지 형식을 확인한다(N차 초기 적재 기본 5건) ─────
+        int sampleN = req.sampleCheck() != null ? Math.max(0, Math.min(MAX_SAMPLE_CHECK, req.sampleCheck()))
+                : arrivedOnly ? DEFAULT_SAMPLE_CHECK : 0;
+        SampleCheck sampleCheck = req.sampleCheck() != null || arrivedOnly ? verifySamples(outcomes, sampleN) : null;
+
         long elapsed = System.currentTimeMillis() - t0;
-        log.info("[Image] 종료{} — execId={} · 대상 {} · 성공 {}(신규 {} · 갱신 {} · 옛 사진 {}) · 실패 {}{} · 건너뜀 {} · {}ms",
+        log.info("[Image] 종료{} — execId={} · 대상 {} · 성공 {}(신규 {} · 갱신 {} · 옛 사진 {}) · 실패 {}{} · 건너뜀 {}{}{} · {}ms",
                 canceled ? "(중단됨)" : "", execId, outcomes.size(), ok, ins, upd, stl, ng,
-                inj > 0 ? "(주입 " + inj + " · 실제 " + (ng - inj) + ")" : "", sk, elapsed);
+                inj > 0 ? "(주입 " + inj + " · 실제 " + (ng - inj) + ")" : "", sk,
+                arrivedOnly ? " · N차 초기 적재: 훑은 수용자 " + scanned + " · 아직 미도착 " + notArrived + " · 문서ID 없음 " + noDocId : "",
+                sampleCheck == null ? "" : " · 샘플 검증 " + sampleCheck.ok() + "/" + sampleCheck.checked() + " 정상", elapsed);
         boolean truncated = outcomes.size() > OUTCOME_LIMIT;
         return new ImageRunResult(execId, trigger, workers, outcomes.size(), (int) ok, (int) ng, (int) sk,
                 (int) ins, (int) upd, (int) stl, elapsed, canceled, m.snapshot(),
                 truncated ? List.copyOf(outcomes.subList(0, OUTCOME_LIMIT)) : outcomes, truncated,
                 store.outputRoot().toString().replace('\\', '/'), adminDb.table(AdminDb.PHOTO_TABLE), source.tables(),
-                sourceLabel, (int) inj, byStage, (int) dup, repo.upsertMode(), inboundSummary);
+                sourceLabel, (int) inj, byStage, (int) dup, repo.upsertMode(), inboundSummary,
+                arrivedOnly, scanned, notArrived, noDocId, sampleCheck);
+    }
+
+    /** 받을 사진이 아직 동기화 폴더에 없는가 — 대조가 '이름이 아예 없음' 으로 판정한 건만(같은 이름 둘 · 쓰기 안 끝남 · 폴더를 못 읽음은 처리해 실패로 드러낸다). */
+    private static boolean notArrived(Reconciled r, ImageTarget t) {
+        if (r == null || !r.used()) {
+            return false;
+        }
+        InboundKey k = photoKey(t);
+        return r.arrival(k).isEmpty() && r.failure(k).map(PollingArrivalReconciler::isMissing).orElse(false);
+    }
+
+    /** 샘플 검증 — 성공 건 중 고르게 n 건을 골라 매핑 행(경로 · 실행 ID · 크기) · 저장 파일 · 이미지 형식을 다시 본다. 읽기만 한다. */
+    public SampleCheck verifySamples(List<ImageOutcome> outcomes, int n) {
+        List<ImageOutcome> ok = outcomes.stream().filter(ImageOutcome::isSuccess).toList();
+        List<Map<String, Object>> items = new ArrayList<>();
+        if (n <= 0 || ok.isEmpty()) {
+            return new SampleCheck(n, 0, 0, items);
+        }
+        int pick = Math.min(n, ok.size());
+        int good = 0;
+        for (int i = 0; i < pick; i++) {
+            ImageOutcome o = ok.get((int) ((long) i * ok.size() / pick));   // 앞 · 가운데 · 뒤에서 고르게
+            List<String> problems = new ArrayList<>();
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("corrNo", o.corrNo());
+            try {
+                Map<String, Object> row = repo.find(o.corrNo());
+                if (row.isEmpty()) {
+                    problems.add("매핑 행 없음");
+                } else {
+                    if (!Objects.equals(String.valueOf(row.get("photo_path")), o.photoPath())) {
+                        problems.add("매핑 경로가 저장 경로와 다름");
+                    }
+                    if (!Objects.equals(String.valueOf(row.get("last_batch_exec_id")), execId)) {
+                        problems.add("매핑 실행 ID 가 이번 실행이 아님");
+                    }
+                    Object size = row.get("file_size");
+                    if (size instanceof Number num && num.longValue() != o.fileSize()) {
+                        problems.add("매핑 크기 " + num.longValue() + " ≠ 저장 크기 " + o.fileSize());
+                    }
+                }
+                Path p = o.photoPath() == null ? null : Path.of(o.photoPath());
+                if (p == null || !Files.isRegularFile(p)) {
+                    problems.add("저장 파일 없음");
+                } else {
+                    long actual = Files.size(p);
+                    item.put("size", actual);
+                    if (actual != o.fileSize()) {
+                        problems.add("저장 파일 크기 " + actual + " ≠ 처리 크기 " + o.fileSize());
+                    }
+                    byte[] head = new byte[16];
+                    int read;
+                    try (java.io.InputStream in = Files.newInputStream(p)) {
+                        read = in.readNBytes(head, 0, head.length);
+                    }
+                    egovframework.unstructured.collector.image.model.ImageFormat fmt =
+                            egovframework.unstructured.collector.image.model.ImageFormat.detect(java.util.Arrays.copyOf(head, read));
+                    item.put("format", fmt == null ? null : fmt.name());
+                    if (fmt == null) {
+                        problems.add("이미지가 아님(시작 바이트 " + hex(head, Math.min(4, read)) + ")");
+                    }
+                }
+            } catch (Exception e) {
+                problems.add("확인 중 오류 — " + e.getClass().getSimpleName() + ": " + shorten(rootMessage(e)));
+            }
+            item.put("ok", problems.isEmpty());
+            item.put("problems", problems);
+            items.add(item);
+            if (problems.isEmpty()) {
+                good++;
+            }
+        }
+        log.info("[Image] 샘플 검증 — {}건 중 {}건 정상{}", pick, good, good == pick ? "" : " · 문제 " + (pick - good) + "건(결과 sampleCheck.items)");
+        return new SampleCheck(n, pick, good, items);
     }
 
     /** 접두 실행(시험 데이터 전용 옵션)인가. */
@@ -849,9 +995,12 @@ public class ImageCollectService {
         private int lookedOnce;
         private Duration waited = Duration.ZERO;
         private boolean unreadable;
+        /** N차 초기 적재 — 안 온 건은 아직 떨구지 않은 회차라 미도착 장부에 적지 않는다(며칠째 없는 건 경고가 오지 않게). */
+        private final boolean arrivedOnly;
 
-        PhotoSync(WaitPolicy policy) {
+        PhotoSync(WaitPolicy policy, boolean arrivedOnly) {
             this.policy = policy;
+            this.arrivedOnly = arrivedOnly;
         }
 
         /** 이 청크의 받을 건을 폴더와 맞춘다 — 받을 건이 없으면 {@link Reconciled#notUsed()}. */
@@ -888,7 +1037,7 @@ public class ImageCollectService {
                 l.arrived(k.docId());
             }
             for (Map.Entry<InboundKey, String> f : r.failed().entrySet()) {
-                if (PollingArrivalReconciler.isMissing(f.getValue())) {
+                if (!arrivedOnly && PollingArrivalReconciler.isMissing(f.getValue())) {
                     l.missed(f.getKey().docId());
                     missedNow.add(f.getKey().docId());
                 }
@@ -936,6 +1085,7 @@ public class ImageCollectService {
             InboundCleaner.Report cleaned = acquirer.cleanUp(InboundKind.PHOTO, done);
             String head = reconciles == 0 ? "대조 안 함(받을 건 없음)"
                     : "대조 " + reconciles + "회(청크) · 기대 " + expected + " · 도착 " + arrived + " · 못 받음 " + failed
+                    + (arrivedOnly ? "(N차 초기 적재 — 아직 미도착은 대상에서 뺌 · 장부에 안 적음)" : "")
                     + (lookedOnce > 0 ? "(한 번만 본 " + lookedOnce + "건 포함)" : "") + " · " + WaitBudget.human(waited)
                     + (unreadable ? " · 폴더를 읽지 못함" : "");
             String line = head + ledgerNote + (wholeScope ? " · 끝난 사진 " + done.size() + "건" : " · 끝난 건 안 지움(일부만 본 실행)")

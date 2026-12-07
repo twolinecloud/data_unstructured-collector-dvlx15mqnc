@@ -337,10 +337,10 @@ unstructured:
       enabled: ${UNSTRUCTURED_DB_LOCK_ENABLED:true}
       key: ${UNSTRUCTURED_DB_LOCK_KEY:42120002}
 
-# ── 에이전트 커넥터 전송 — 파이프라인 3단계 SEND ────────────────────────────────
-#   [수집] COLLECT → [정제/분석] ANALYZE(STT) → [적재/전송] SEND — 에이전트 커넥터 bypass API → 제논.
-#   제논으로 가는 길은 늘 에이전트 커넥터를 거친다(2026-10-06 PL 확인). 비식별 파이프라인(/api/v1/deid/pipeline — gzip 을 풀어
-#   비식별화)이 아니라 비식별 없이 받은 그대로 제논으로 넘기는 bypass API(/api/v1/learn/transfer)를 부른다 — 그래서 T2 는 3단계다.
+# ── 에이전트 커넥터 전송 — 파이프라인 4단계 SEND ────────────────────────────────
+#   [수집] COLLECT → [정제/분석] ANALYZE(STT) → [비식별] DEIDENT → [적재/전송] SEND — 에이전트 커넥터 bypass API → 제논.
+#   제논으로 가는 길은 늘 에이전트 커넥터를 거친다(2026-10-06 PL 확인). 비식별은 앞 단계 DEIDENT(아래 voice-deident · 2026-10-13 복귀)가
+#   이미 했으므로, SEND 는 그 가린 전사를 그대로 넘기는 bypass API(/api/v1/learn/transfer)를 부른다 — 그래서 T2 는 4단계다.
 #   data-collector 가 개발계에서 부르는 것과 같은 주소 · 같은 양식(COLLECTOR_TRANSFER_BASE_URL=http://agent-connector-dp8qbi7xqh:8080):
 #     POST {base-url}{transfer-path} · application/json · gzip(Content-Encoding) + chunked
 #     헤더 X-Run-Id(실행 ID) · X-Seq(1부터) · X-Is-Last · X-Target-Cnt(런 전체 레코드) · X-Chunk-Cnt(이 청크 레코드) · X-Data-Type

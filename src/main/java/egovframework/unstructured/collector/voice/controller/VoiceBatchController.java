@@ -351,7 +351,7 @@ public class VoiceBatchController {
         return w;
     }
 
-    /** 3단계 SEND — 에이전트 커넥터 전송. 결과를 PV 에 남기지 않는다. */
+    /** 4단계 SEND — 에이전트 커넥터 전송. 결과를 PV 에 남기지 않는다. */
     private Map<String, Object> transferStep() {
         return step("에이전트 커넥터 전송", null, connector.mode(), connector.endpoint(),
                 "STT 결과(전사 JSON)를 에이전트 커넥터 bypass API 로 보내고, 성공하면 그 건의 임시 파일을 지운다(Purge). PV 에 남기지 않는다");

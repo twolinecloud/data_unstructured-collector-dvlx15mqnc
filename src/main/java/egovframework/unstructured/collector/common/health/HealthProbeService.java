@@ -137,7 +137,7 @@ public class HealthProbeService {
         return badge("logCollector", "로그 컬렉터", r.ok ? State.UP : State.DOWN, "", base, r.detail);
     }
 
-    /** 에이전트 커넥터 — 파이프라인 3단계 SEND 의 전송 대상(bypass API → 제논). */
+    /** 에이전트 커넥터 — 파이프라인 4단계 SEND 의 전송 대상(bypass API → 제논). */
     private Map<String, Object> probeConnector() {
         String base = connectorProps.baseUrl();
         if (!StringUtils.hasText(base)) {

@@ -1,4 +1,4 @@
-FROM registry.turacocloud.com/turaco-package/openjdk:17-alpine
+FROM registry.turacocloud.com/turaco-package/corretto:17.0.21.1-jre-alpine
 
 ARG JAR_FILE
 ARG SPRING_PROFILE

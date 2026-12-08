@@ -451,7 +451,7 @@ class SttValidationAndCallTest {
     void liveGenon() throws Exception {
         GenonSttClient live = new GenonSttClient(props(GenonSttProperties.Mode.REST,
                 System.getenv("GENON_STT_API_KEY"), 300,
-                "https://genos.genon.ai/api/gateway/code_serving/1007/9956"), om);   // 가이드 11-19판
+                "https://genos.genon.ai/api/gateway/code_serving/1007/11516"), om);   // 가이드 12-08판
         assertThat(live.probe().tokenValid()).as("GET /health 로 토큰 확인").isTrue();
 
         Path speech = AudioSampleGenerator.write(AudioSampleGenerator.Kind.SPEECH_22S, dir);

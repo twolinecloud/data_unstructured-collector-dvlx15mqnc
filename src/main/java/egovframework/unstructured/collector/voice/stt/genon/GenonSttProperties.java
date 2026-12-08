@@ -3,11 +3,11 @@ package egovframework.unstructured.collector.voice.stt.genon;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
-/** 제논(GenOS) 음성 STT — 외부망 호출 가이드(2026-11-19판) 기준 설정. */
+/** 제논(GenOS) 음성 STT — 외부망 호출 가이드(2026-12-08판) 기준 설정. */
 @ConfigurationProperties(prefix = "genon.stt")
 public record GenonSttProperties(
         @DefaultValue("MOCK") Mode mode,
-        @DefaultValue("https://genos.genon.ai/api/gateway/code_serving/1007/9956") String baseUrl,
+        @DefaultValue("https://genos.genon.ai/api/gateway/code_serving/1007/11516") String baseUrl,
         @DefaultValue("") String apiKey,
         @DefaultValue("") String keyExpiresOn,
         @DefaultValue("300") int timeoutSec,

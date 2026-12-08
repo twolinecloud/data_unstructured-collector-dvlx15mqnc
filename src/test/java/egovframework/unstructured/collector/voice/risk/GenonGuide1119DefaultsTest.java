@@ -20,7 +20,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 제논 음성 API 가이드 11-19판 기본값 — 코드 기본값({@code @DefaultValue})과 {@code application.yml} 기본값(환경변수가 없을 때)이
+ * 제논 음성 API 가이드 11-19판 기본값(주소만 12-08판 1007/11516) — 코드 기본값({@code @DefaultValue})과 {@code application.yml} 기본값(환경변수가 없을 때)이
  * 둘 다 같은 값을 가리키는지 본다. 이 PC · CI 의 {@code GENON_*} · {@code VOICE_RISK_WF9_*} 환경변수는 보지 않는다
  * (YAML 한 파일만 원천으로 두고 자리표시자를 그 안에서만 푼다 — 레포에 적힌 기본값만 본다).
  */
@@ -29,10 +29,10 @@ class GenonGuide1119DefaultsTest {
     private static final Path YML = Path.of("src/main/resources/application.yml");
 
     @Test
-    @DisplayName("음성 API — 주소 1007/9956 · audio/process 읽기 시한 300초 이상 · 한도 256MiB/3900초 · 차례 대기 > 시한 · 분할 조각 1800초")
+    @DisplayName("음성 API — 주소 1007/11516 · audio/process 읽기 시한 300초 이상 · 한도 256MiB/3900초 · 차례 대기 > 시한 · 분할 조각 1800초")
     void sttDefaults() throws IOException {
         for (GenonSttProperties g : List.of(code("genon.stt", GenonSttProperties.class), yml("genon.stt", GenonSttProperties.class))) {
-            assertThat(g.baseUrl()).isEqualTo("https://genos.genon.ai/api/gateway/code_serving/1007/9956");
+            assertThat(g.baseUrl()).isEqualTo("https://genos.genon.ai/api/gateway/code_serving/1007/11516");
             assertThat(g.timeoutSec()).as("30분 전처리 예상 약 133초(20분 실측 88.8초)").isGreaterThanOrEqualTo(300);
             assertThat(g.maxBytes()).isEqualTo(268_435_456L);
             assertThat(g.maxDurationSec()).isEqualTo(3900);

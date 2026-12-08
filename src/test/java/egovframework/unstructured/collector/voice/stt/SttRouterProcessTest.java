@@ -108,7 +108,7 @@ class SttRouterProcessTest {
     @DisplayName("운영 — 외부망 genon.ai 실호출은 원본 음성이 나가므로 거부 · 온프레미스 주소는 통과 조건")
     void prodRefusesExternalHost() throws Exception {
         GenonSttClient ext = genon(GenonSttProperties.Mode.REST,
-                "https://genos.genon.ai/api/gateway/code_serving/1007/9956", "test-key", true, om);
+                "https://genos.genon.ai/api/gateway/code_serving/1007/11516", "test-key", true, om);
         assertThat(ext.externalHost()).isTrue();
         SttRouter prod = router(SttMode.PROCESS, ext, mockStt(), "prod");
         assertThat(prod.externalNow()).isTrue();

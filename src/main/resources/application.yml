@@ -280,12 +280,12 @@ voice:
     content-fields: ${VOICE_RISK_WF9_CONTENT_FIELDS:content,주요사항,내용,description,summary,text,detail,reason,evidence,finding,review,message}
     risk-class-fields: ${VOICE_RISK_WF9_RISK_CLASS_FIELDS:risk_type,riskClassCode,risk_class_code,riskClassCd,risk_class_cd,위험분류,위험유형,riskType,riskClass,risk_class,category,code}
 
-# ── 제논(GenOS) 음성 STT — 외부망 호출 가이드(2026-11-19판) ──────────────────────────────────────
+# ── 제논(GenOS) 음성 STT — 외부망 호출 가이드(2026-12-08판) ──────────────────────────────────────
 #   voice.stt.mode=GENON 이면 배치 ANALYZE 가 쓴다.
 #   mode    : MOCK(외부망 안 부름 · 제논 모양 응답) | REST(실호출)
 #   api-key : ⚠ 레포에 적지 않는다 — 배포 Secret → 환경변수 GENON_STT_API_KEY 로만. 비어 있으면 REST 로 못 바꾼다
-#   base-url: 11-19판 음성 API — code_serving/1007/9956(옛 1007/8690 은 11-18~20 502 stt_unavailable). 키 · 계정 · 경로는 같다
-#   한도    : 11-19판(동시 1건 · 256MiB · 3900초 · WAV/MP3/M4A — 옛 20MiB · 600초). 넘는 파일은 보내지 않고 막는다
+#   base-url: 12-08판 음성 API — code_serving/1007/11516(11-19판 1007/9956 · 옛 1007/8690 은 11-18~20 502 stt_unavailable). 키 · 계정 · 경로는 같다
+#   한도    : 11-19판 · 12-08판 같음(동시 1건 · 256MiB · 3900초 · WAV/MP3/M4A — 옛 20MiB · 600초). 넘는 파일은 보내지 않고 막는다
 #   시한    : 응답 하나(audio/transcribe · audio/process 공통) 300초 — 운영 상한 30분 전처리 예상 약 133초(20분 실측 88.8초)의 2배 넘게.
 #             차례 대기는 앞 건 한 번(시한 300초 + 다시 보내기)을 넘게 기다리도록 360초
 #   분할    : 한도를 넘는 PCM WAV 만 조각내 차례로 보내고 이어 붙인다(chunk-max-sec 이하 · 개수 최소 · 경계는 앞뒤 chunk-search-sec
@@ -295,7 +295,7 @@ voice:
 genon:
   stt:
     mode: ${GENON_STT_MODE:MOCK}
-    base-url: ${GENON_STT_BASE_URL:https://genos.genon.ai/api/gateway/code_serving/1007/9956}
+    base-url: ${GENON_STT_BASE_URL:https://genos.genon.ai/api/gateway/code_serving/1007/11516}
     api-key: ${GENON_STT_API_KEY:}
     key-expires-on: ${GENON_STT_KEY_EXPIRES_ON:2026-12-11}
     timeout-sec: ${GENON_STT_TIMEOUT_SEC:300}

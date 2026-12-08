@@ -44,7 +44,7 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
-/** 제논(GenOS) 음성 STT — 외부망 호출 가이드(2026-11-05 · 11-19판) 연동. */
+/** 제논(GenOS) 음성 STT — 외부망 호출 가이드(2026-11-05 · 11-19 · 12-08판) 연동. */
 @Log4j2
 @Component
 public class GenonSttClient implements SttClient {

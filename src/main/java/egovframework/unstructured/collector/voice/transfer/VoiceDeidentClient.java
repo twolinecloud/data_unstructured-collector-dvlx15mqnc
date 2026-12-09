@@ -7,6 +7,7 @@ import egovframework.unstructured.collector.common.model.VoiceTarget;
 import egovframework.unstructured.collector.common.transfer.AgentConnectorClient;
 import egovframework.unstructured.collector.common.transfer.AgentConnectorProperties;
 import lombok.extern.log4j.Log4j2;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -57,21 +58,33 @@ public class VoiceDeidentClient {
     private final String path;
     private final RestTemplate rest;
 
+    @Autowired
     public VoiceDeidentClient(AgentConnectorClient connector, AgentConnectorProperties props, ObjectMapper objectMapper,
                               @Value("${agent-connector.voice-deident.enabled:true}") boolean enabled,
                               @Value("${agent-connector.voice-deident.mask:true}") boolean mask,
-                              @Value("${agent-connector.voice-deident.path:/api/v1/pipeline/deident/voice}") String path) {
+                              @Value("${agent-connector.voice-deident.path:/api/v1/pipeline/deident/voice}") String path,
+                              @Value("${agent-connector.voice-deident.read-timeout-ms:660000}") long readTimeoutMs) {
         this.connector = connector;
         this.props = props;
         this.objectMapper = objectMapper;
         this.enabled = enabled;
         this.mask = mask;
         this.path = path;
+        // 커넥터가 AI-R 로 가린다(12-09) — AI-R 관문 대기 + 검출이 커넥터 대기 한도(deid.air.read-timeout-ms 10분)까지 갈 수 있다.
+        // 전송 공통 한도(read-timeout-ms 60초)로 먼저 끊으면 커넥터는 끝까지 처리하는데 수집기만 실패로 남는다 → 음성 비식별만 따로 길게
+        long readMs = Math.max(Math.max(1000, props.readTimeoutMs()), readTimeoutMs);
         JdkClientHttpRequestFactory f = new JdkClientHttpRequestFactory(HttpClient.newBuilder()
                 .connectTimeout(Duration.ofMillis(Math.max(500, props.connectTimeoutMs()))).build());
-        f.setReadTimeout(Duration.ofMillis(Math.max(1000, props.readTimeoutMs())));
+        f.setReadTimeout(Duration.ofMillis(readMs));
         this.rest = new RestTemplate(f);
-        log.info("[Deident] 음성 비식별 단계 {} — mask={} 경로={}", enabled ? "켜짐" : "꺼짐(전사 그대로 전송)", mask, path);
+        log.info("[Deident] 음성 비식별 단계 {} — mask={} 경로={} 대기 한도 {}초", enabled ? "켜짐" : "꺼짐(전사 그대로 전송)",
+                mask, path, readMs / 1000);
+    }
+
+    /** 시험 — 음성 비식별 대기 한도는 전송 공통 한도 그대로. */
+    VoiceDeidentClient(AgentConnectorClient connector, AgentConnectorProperties props, ObjectMapper objectMapper,
+                       boolean enabled, boolean mask, String path) {
+        this(connector, props, objectMapper, enabled, mask, path, 0L);
     }
 
     public boolean enabled() {

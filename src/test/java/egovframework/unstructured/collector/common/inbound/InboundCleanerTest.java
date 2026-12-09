@@ -44,6 +44,7 @@ class InboundCleanerTest {
     /** 수정 시각으로 나이를 본다 — 시험이 수정 시각을 바꿔 오래된 파일을 만든다(Linux 는 그때 ctime 이 지금이 된다). */
     private InboundCleaner cleaner(Map<String, String> extra) {
         Map<String, String> m = new HashMap<>(extra);
+        m.putIfAbsent("voice.inbound.retention-days", "7");   // 날짜 고정 시험 — 보관 7일 기준(기본은 60)
         VoiceProperties props = ListingInboundLocatorTest.props(m);
         ListingInboundLocator locator = new ListingInboundLocator(
                 k -> k == InboundKind.MEET ? meet : tmp.resolve("esb/photo"), props, clock);
@@ -52,7 +53,7 @@ class InboundCleanerTest {
 
     /** 정리 폴더(tmp/meet)까지 보는 청소기. */
     private InboundCleaner sortingCleaner(InboundCleaner.AgeClock age) {
-        VoiceProperties props = ListingInboundLocatorTest.props(Map.of());
+        VoiceProperties props = ListingInboundLocatorTest.props(Map.of("voice.inbound.retention-days", "7"));
         ListingInboundLocator locator = new ListingInboundLocator(
                 k -> k == InboundKind.MEET ? meet : tmp.resolve("esb/photo"),
                 k -> k == InboundKind.MEET ? tmp.resolve("meet") : tmp.resolve("photo"), props, clock);

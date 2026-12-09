@@ -204,7 +204,8 @@ class ListingInboundLocatorTest {
         put("sorted-meet/20261121/DOC4.wav", "d");
         put("sorted-meet/_DONE", "");
 
-        InboundIndex idx = sortingLocator(Map.of("voice.inbound.reconcile.done-marker", "_DONE")).snapshot(InboundKind.MEET);
+        InboundIndex idx = sortingLocator(Map.of("voice.inbound.reconcile.done-marker", "_DONE",
+                "voice.inbound.retention-days", "7")).snapshot(InboundKind.MEET);   // 보관 7일 기준 날짜(기본은 60)
 
         for (String d : new String[]{"DOC1", "DOC2", "DOC3"}) {
             InboundIndex.Lookup l = idx.find(key(d), InboundNaming.DOC_ID);

@@ -149,7 +149,8 @@ voice:
   #   delete-after  : 동기화 파일을 지우는 때 — SUCCESS(기본 · 배치 끝에 그 이름(DOC_ID)을 쓰는 건이 이번 배치에서 모두 끝났을 때만 —
   #                   접견은 성공 · 이미 처리된 건(전송 마감 뒤) · 사진은 성공 · 변경 없음 · 더 최신 사진. 실패 · 중단 건은 남긴다(재처리가 다시 읽는다).
   #                   사진은 전체를 본 실행만 지운다 · 접견은 batch.retain-source-file 이면 끝난 건도 남긴다) | NEVER(실데이터 시험용 · 아무것도 지우지 않음)
-  #   retention-days: 지우지 못하고 남은 파일(실패 · 중단 건)을 두는 날 수 [R3] · 0 이면 청소 안 함 — 수신 폴더 · 정리 폴더 둘 다 본다.
+  #   retention-days: 지우지 못하고 남은 파일(실패 · 중단 건)을 두는 날 수 [R3] · 기본 60 · 0 이면 청소 안 함 — 수신 폴더 · 정리 폴더 둘 다 본다.
+  #                   수신 폴더에 남은 파일은 그 전에 ESB 가 30일에 지운다(가이드 v2.0 7.3) — 실패 건은 정리 폴더로 옮겨 60일 둔다.
   #                   루트 파일은 도착 시각(수정 시각과 ctime 중 늦은 것 · 원본 수정 시각을 둔 채 넣어도 일찍 지우지 않는다)으로 ·
   #                   날짜 폴더 안은 폴더 날짜와 수정 시각이 둘 다 지나야 지운다
   #   sort          : ESB 후처리(2026-12-02) — 대조로 도착이 확인된 파일을 dirs.sorted-meet · sorted-photo 의 (YYYYMMDD/) 아래로 옮겨 읽는다.
@@ -166,7 +167,7 @@ voice:
       reopen-rounds: ${VOICE_INBOUND_REOPEN_ROUNDS:1}
       done-marker: ${VOICE_INBOUND_DONE_MARKER:}
     delete-after: ${VOICE_INBOUND_DELETE_AFTER:SUCCESS}  # SUCCESS | NEVER
-    retention-days: ${VOICE_INBOUND_RETENTION_DAYS:7}
+    retention-days: ${VOICE_INBOUND_RETENTION_DAYS:60}   # 12-09 7→60 — ESB 30일 삭제보다 길게 재처리 여유(정리 폴더)
     sort: ${VOICE_INBOUND_SORT:true}                     # ESB 후처리 — false 면 수신 폴더에서 그대로 읽는다
 
   # ── 디렉터리 7종 — ROOT_DIR 아래 표준 배치 ────────────────────────────────

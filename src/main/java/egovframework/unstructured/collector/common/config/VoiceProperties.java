@@ -31,8 +31,8 @@ public record VoiceProperties(
             @DefaultValue Reconcile reconcile,
             /** 동기화 파일을 지우는 때 — SUCCESS(처리에 성공한 건만) · NEVER(시험 · 실데이터) */
             @DefaultValue("SUCCESS") DeleteAfter deleteAfter,
-            /** 대상 밖 · 실패로 남은 동기화 파일의 보관 일수(R3) */
-            @DefaultValue("7") int retentionDays,
+            /** 대상 밖 · 실패로 남은 동기화 파일의 보관 일수(R3 · 기본 60 — ESB 30일 삭제보다 길게) */
+            @DefaultValue("60") int retentionDays,
             /** ESB 후처리 — 대조로 도착이 확인된 파일을 정리 폴더(sorted-meet · sorted-photo 아래 (YYYYMMDD/))로 옮겨 읽는다. false = 수신 폴더에서 그대로 */
             @DefaultValue("true") boolean sort
     ) {
@@ -43,7 +43,7 @@ public record VoiceProperties(
         /** 설정 없이 만들 때(시험)의 값 — 위 {@code @DefaultValue} 와 같다. */
         public static Inbound defaults() {
             return new Inbound(InboundNaming.DOC_ID, true, 3, List.of("*.tmp", "*.part", ".*"),
-                    new Reconcile(300, 30, 1, ""), DeleteAfter.SUCCESS, 7, true);
+                    new Reconcile(300, 30, 1, ""), DeleteAfter.SUCCESS, 60, true);
         }
     }
 

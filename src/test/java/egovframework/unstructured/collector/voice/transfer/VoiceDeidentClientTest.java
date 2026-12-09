@@ -200,4 +200,43 @@ class VoiceDeidentClientTest {
         assertThat(off.enabled()).isFalse();
         assertThat(off.mode()).isEqualTo("OFF");
     }
+
+    @Test
+    @DisplayName("대기 한도 — 커넥터가 AI-R 로 가리는 동안 전송 공통 한도(1초)로 끊지 않고 음성 비식별 한도(4초)까지 기다린다")
+    void voiceReadTimeoutOutlivesTransferTimeout() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/api/v1/pipeline/deident/voice", ex -> {
+            ex.getRequestBody().readAllBytes();
+            try {
+                Thread.sleep(1800);   // AI-R 관문 대기 + 검출
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            byte[] resp = om.writeValueAsBytes(Map.of("text", "저 ***이고", "mode", "DEIDENT", "sendId", 1, "piiItemCnt", 1));
+            ex.getResponseHeaders().add("Content-Type", "application/json");
+            ex.sendResponseHeaders(200, resp.length);
+            try (OutputStream os = ex.getResponseBody()) {
+                os.write(resp);
+            }
+        });
+        server.start();
+        try {
+            AgentConnectorProperties p = new AgentConnectorProperties(AgentConnectorProperties.Mode.REST,
+                    "http://127.0.0.1:" + server.getAddress().getPort(), "/api/v1/learn/transfer", true, "UNSTRUCTURED",
+                    "VOICE", 50, 50L * 1024 * 1024, 1000, 1000, 100, 512L << 20, 60);
+            AgentConnectorClient connector = mock(AgentConnectorClient.class);
+            when(connector.effectiveMode()).thenReturn(AgentConnectorProperties.Mode.REST);
+            SttResult stt = new SttResult(RAW, "MOCK", 3.0, false, "ko", List.of());
+
+            VoiceDeidentClient common = new VoiceDeidentClient(connector, p, om, true, true, "/api/v1/pipeline/deident/voice");
+            assertThatThrownBy(() -> common.deident("20261209UNS001", target(), "VP01", stt))
+                    .as("공통 한도 1초면 끊긴다").isInstanceOf(VoiceDeidentClient.DeidentException.class);
+
+            VoiceDeidentClient voice = new VoiceDeidentClient(connector, p, om, true, true,
+                    "/api/v1/pipeline/deident/voice", 4000L);
+            assertThat(voice.deident("20261209UNS001", target(), "VP01", stt).text()).isEqualTo("저 ***이고");
+        } finally {
+            server.stop(0);
+        }
+    }
 }

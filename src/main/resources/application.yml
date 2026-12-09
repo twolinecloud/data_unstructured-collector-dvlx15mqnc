@@ -368,6 +368,8 @@ agent-connector:
     enabled: ${VOICE_DEIDENT_ENABLED:true}
     mask: ${VOICE_DEIDENT_MASK:true}
     path: ${VOICE_DEIDENT_PATH:/api/v1/pipeline/deident/voice}
+    # 커넥터 응답 대기 한도 — 커넥터가 AI-R 로 가린다(12-09 · 커넥터 AI-R 대기 한도 10분 + 여유 1분). 전송 공통 read-timeout-ms 보다 짧게는 안 된다
+    read-timeout-ms: ${VOICE_DEIDENT_READ_TIMEOUT_MS:660000}
 
 # ══════════════════════════════════════════════════════════════════════════
 #  수용자 이미지 수집 (image.*)

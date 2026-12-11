@@ -192,7 +192,7 @@ public class VoiceDirState {
         return Path.of(simOriginal);
     }
 
-    /** 표준 5개 폴더를 만든다(CREATE_IF_NOT_EXISTS) — 앱 기동 · 경로 변경 · 시뮬레이션 데이터 생성/초기화 때. */
+    /** 표준 폴더를 만든다(CREATE_IF_NOT_EXISTS) — 앱 기동 · 경로 변경 · 시뮬레이션 데이터 생성/초기화 때. ROOT_DIR 밖 ESB 수신 폴더는 만들지 않는다(없으면 missing · 경고). */
     public Map<String, String> ensureDirs() {
         Map<String, String> out = new LinkedHashMap<>();
         List<String[]> labels = new ArrayList<>(LABELS);
@@ -215,6 +215,14 @@ public class VoiceDirState {
             try {
                 Path p = Path.of(d);
                 boolean existed = Files.isDirectory(p);
+                if (l[0].startsWith("receive") && !isUnderBase(d)) {
+                    // ESB 수신 폴더(ROOT_DIR 밖 · 12-11 {RE|IR|IM}_3D_CC)는 상대가 만든다 — root 로 만들면 ESB 가 못 쓸 수 있다
+                    out.put(l[0], existed ? "exists" : "missing");
+                    if (!existed) {
+                        log.warn("[Dirs] ESB 수신 폴더 없음 — {} ({}) · ROOT_DIR 밖이라 만들지 않는다", d, l[1]);
+                    }
+                    continue;
+                }
                 Files.createDirectories(p);
                 out.put(l[0], existed ? "exists" : "created");
                 if (!existed) {
@@ -226,6 +234,13 @@ public class VoiceDirState {
             }
         }
         return out;
+    }
+
+    /** ROOT_DIR(우리 저장소) 아래인가 — 밖이면 남의 폴더라 만들지 않는다. */
+    private boolean isUnderBase(String dir) {
+        String b = norm(baseDir);
+        String v = norm(dir);
+        return !b.isEmpty() && (v.equals(b) || v.startsWith(b.endsWith("/") ? b : b + "/"));
     }
 
     /** 현재 경로 전체(조회·화면 표시용). */

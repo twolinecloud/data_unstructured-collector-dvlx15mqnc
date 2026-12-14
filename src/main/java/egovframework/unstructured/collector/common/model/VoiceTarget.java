@@ -26,7 +26,7 @@ public record VoiceTarget(
                 sourceSttPath, occurredAt, docFileName, null);
     }
 
-    /** 공통파일 원본 파일명 없이 — 전화 · Mock · 시험이 만든다({@code docFileName = null}). */
+    /** 공통파일 원본 파일명 없이 — 전화 · 테스트 · 시험이 만든다({@code docFileName = null}). */
     public VoiceTarget(VoiceKind kind, String corrNo, String idempotencyKey, String docId,
                        boolean encrypted, String decryptKey, String srcFilePath, String srcFileName,
                        String sourceSttPath, LocalDateTime occurredAt) {

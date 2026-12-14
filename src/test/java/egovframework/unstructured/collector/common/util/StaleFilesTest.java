@@ -33,7 +33,7 @@ class StaleFilesTest {
     @Test
     @DisplayName("지운 뒤 같은 이름으로 다시 만들 수 있다 — 이것이 '지웠다'의 정의다")
     void deleteFreesTheName() throws IOException {
-        Path f = file("mock_meet_001.m4a", "old");
+        Path f = file("test_meet_001.m4a", "old");
 
         assertThat(StaleFiles.delete(f)).isTrue();
         assertThat(f).doesNotExist();

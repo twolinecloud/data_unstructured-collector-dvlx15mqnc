@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.Arrays;
 
-/** 개발 · 로컬이 아닌 프로필(운영)에서 시험 실행 · 시험용 조건을 막는다 — {@link MockApiBlockFilter} 와 같은 기준(모르는 프로필도 막음). */
+/** 개발 · 로컬이 아닌 프로필(운영)에서 시험 실행 · 시험용 조건을 막는다 — {@link TestApiBlockFilter} 와 같은 기준(모르는 프로필도 막음). */
 @Log4j2
 @Component
 public class TestRunGuard {

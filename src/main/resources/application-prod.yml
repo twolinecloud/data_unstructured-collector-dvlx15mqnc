@@ -1,6 +1,5 @@
 # ── 운영 ───────────────────────────────────────────────────────────────────
-#   ⚠ Mock 스키마 자동 적재를 반드시 끈다. 실제 보라미(또는 I/F 뷰)에 붙는 환경에서
-#     schema-borami-mock.sql 이 돌면 DROP TABLE 이 실행된다.
+#   ⚠ 테스트 스키마 자동 적재를 반드시 끈다. 실제 보라미(또는 I/F 뷰)에 붙는 환경에서
 spring:
   sql:
     init:
@@ -30,19 +29,18 @@ voice:
     mode: ${VOICE_STT_MODE:PROCESS}           # 온프레미스 전처리 audio/process(전사 · 낱말 · 운율 한 번에) — 주소는 GENON_STT_BASE_URL · 실호출은 GENON_STT_MODE=REST
   decrypt:
     mode: ${VOICE_DECRYPT_MODE:REAL}
-  # 제논 WF9 — 운영 기본 REST(실호출) · MOCK 이면 늘 빈 결과라 위험 신호가 조용히 0건이 된다 · 키가 비면 작업자가 멈춰 기다린다
+  # 제논 WF9 — 운영 기본 REST(실호출) · 키가 비면 작업자가 멈춰 기다린다
   risk-wf9:
     portal-mode: ${GENON_WF9_MODE:${GENON_PORTAL_MODE:REST}}
 
   # ROOT_DIR 자동(prod = /kcais/unstructured_collector · 볼륨이 /kcais 에 없으면 기동 중단) 아래 표준 배치. 환경변수로 개별 덮어쓰기 가능.
-  #   복호화 {ROOT}/decoding(멱등 표식 · 사진 미도착 장부) · WF9 스풀 {ROOT}/wf9-spool — 옛 {ROOT}/xvram/… 는 기동 때 옮긴다 · 시뮬레이션 원본은 만들지 않는다
+  #   복호화 {ROOT}/decoding(멱등 표식 · 사진 미도착 장부) · WF9 스풀 {ROOT}/wf9-spool — 옛 {ROOT}/xvram/… 는 기동 때 옮긴다 · 시험 데이터 원본은 만들지 않는다
   #   ESB(IF_MOJ_AIP_001) — 보라미 WAS 송신 /app/esb/IF_MOJ_AIP_001/snd → AI 플랫폼 수신 /k8s/esb/IF_MOJ_AIP_001/rcv(ESB agent 기준 · 하위 폴더 없음)
   #   그 rcv 가 이 파드에서 보이는 경로를 VOICE_MEET_DIR · VOICE_PHOTO_DIR 로 준다(비우면 {ROOT}/esb/meet · {ROOT}/esb/photo)
   #   접견 · 사진이 한 폴더로 와도 도착이 확인된 파일은 후처리로 {ROOT}/meet · {ROOT}/photo 의 (YYYYMMDD/) 아래로 옮겨 읽는다(VOICE_INBOUND_SORT=false 면 안 옮김)
   #   수신 폴더에 남는 것은 미도착 · 대상 밖 파일뿐 — 보관 청소(도착 시각 7일)는 수신 · 정리 폴더 둘 다 본다
   dirs:
     base-dir: ${VOICE_BASE_DIR:}
-    sim-original: ${VOICE_SIM_ORIGINAL_DIR:}
     receive-meet: ${VOICE_MEET_DIR:}
     receive-phone: ${VOICE_PHONE_DIR:}
     work: ${VOICE_WORK_DIR:}

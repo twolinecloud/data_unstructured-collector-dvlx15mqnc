@@ -120,7 +120,7 @@ class Wf9ProcessedFlowTest {
     }
 
     private SpeechResultsDeidClient deid() {
-        return new SpeechResultsDeidClient(OM, () -> base, () -> false, "/api/v1/deid/speech-results", 1000, 5);
+        return new SpeechResultsDeidClient(OM, () -> base, "/api/v1/deid/speech-results", 1000, 5);
     }
 
     @Test

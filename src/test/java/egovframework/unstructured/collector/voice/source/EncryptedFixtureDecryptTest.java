@@ -23,9 +23,9 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 시뮬레이션 더미 원본 — <b>메타가 '암호화됨' 이라고 말하면 실제로 암호화돼 있어야 한다.</b>
+ * 시험 데이터 더미 원본 — <b>메타가 '암호화됨' 이라고 말하면 실제로 암호화돼 있어야 한다.</b>
  *
- * <p><b>왜 이 테스트가 생겼나</b>: 더미 원본은 한 줄짜리 텍스트였다. 브로커가 {@code MOCK} 이면
+ * <p><b>왜 이 테스트가 생겼나</b>: 더미 원본은 한 줄짜리 텍스트였다. 브로커가 {@code 테스트} 이면
  * 원본을 보지 않고 자기가 오디오를 만들어 떨구므로 그래도 파이프라인이 돌았고, 그래서
  * 이 어긋남이 오래 가려져 있었다. 브로커를 {@code REST} 로 올리는 순간 <b>이 파일이 그대로</b>
  * 수신 폴더로 오고, 복호화 REAL 이 평문에 AES 를 걸다가 {@code IllegalBlockSizeException} 으로
@@ -33,14 +33,13 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @ExtendWith(SpringExtension.class)
 @SpringBootTest(properties = {
-        "voice.source.mode=MOCK",
+        "voice.source.mode=DIRECT_JDBC", "voice.source.direct-db.url=" + egovframework.unstructured.collector.common.config.BoramiTestDb.URL, "voice.source.direct-db.username=" + egovframework.unstructured.collector.common.config.BoramiTestDb.USER,
         "voice.decrypt.mode=REAL",
         "log-collector.enabled=false",
         "agent-connector.enabled=false",
-        "voice.sim.seed-on-startup=false"
 })
 @ActiveProfiles("local")
-class SimulationDummyFileTest {
+class EncryptedFixtureDecryptTest {
 
     private static final String KEY = "LOCAL_TEST_KEY_0123456789abcdefg";
     private static final String IV = "0000000000000000";
@@ -50,7 +49,7 @@ class SimulationDummyFileTest {
 
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry registry) throws Exception {
-        root = Files.createTempDirectory("simdummy");
+        root = Files.createTempDirectory("seeddummy");
         Path key = root.resolve("rvs_key.txt");
         Files.writeString(key, String.join("\n",
                 "secretkey=" + KEY, "iv=" + IV, "algorithm=AES",
@@ -65,7 +64,7 @@ class SimulationDummyFileTest {
     }
 
     @Autowired
-    private SimulationDataService sim;
+    private TestDataSeeder seeder;
 
     @Autowired
     private VoiceDirState dirs;
@@ -77,12 +76,12 @@ class SimulationDummyFileTest {
     @DisplayName("암호화 대상은 실제로 암호문이다 — 같은 키로 풀면 원본 오디오가 나온다")
     void encryptedDummiesAreRealCipherText() throws Exception {
         modeState.set("decrypt", VoiceProperties.DecryptMode.REAL.name());
-        sim.seed();
+        seeder.seed();
 
-        Path meetDir = dirs.simOriginalDir(VoiceKind.MEET);
+        Path meetDir = seeder.originalDir();
         // 2번은 CMMN_FILE_ENC_YN='N' — 평문이어야 한다
-        Path plain = meetDir.resolve("mock_meet_%03d.m4a".formatted(SimulationDataService.MEET_UNENCRYPTED));
-        Path cipher = meetDir.resolve("mock_meet_001.m4a");
+        Path plain = meetDir.resolve("test_meet_%03d.m4a".formatted(TestDataSeeder.MEET_UNENCRYPTED));
+        Path cipher = meetDir.resolve("test_meet_001.m4a");
 
         assertThat(plain).exists();
         assertThat(cipher).exists();
@@ -106,9 +105,9 @@ class SimulationDummyFileTest {
     @DisplayName("전화 더미도 암호화된다 — 매퍼가 전화를 늘 ENCRYPTED=1 로 본다")
     void phoneDummiesAreEncryptedToo() throws Exception {
         modeState.set("decrypt", VoiceProperties.DecryptMode.REAL.name());
-        sim.seed();
+        seeder.seed();
 
-        Path f = dirs.simOriginalDir(VoiceKind.PHONE).resolve("mock_phone_001.wav");
+        Path f = seeder.originalDir().resolve("test_phone_001.wav");
         assertThat(f).exists();
         assertThat(AudioFormatDetector.byMagic(Files.readAllBytes(f)))
                 .as("암호문이면 오디오 매직 넘버가 아니다").isNotEqualTo("wav");
@@ -123,11 +122,11 @@ class SimulationDummyFileTest {
     void leavesPlainWhenDecryptIsSkip() throws Exception {
         modeState.set("decrypt", VoiceProperties.DecryptMode.SKIP.name());
         try {
-            sim.seed();
+            seeder.seed();
 
             for (Path f : List.of(
-                    dirs.simOriginalDir(VoiceKind.MEET).resolve("mock_meet_001.m4a"),
-                    dirs.simOriginalDir(VoiceKind.PHONE).resolve("mock_phone_001.wav"))) {
+                    seeder.originalDir().resolve("test_meet_001.m4a"),
+                    seeder.originalDir().resolve("test_phone_001.wav"))) {
                 assertThat(AudioFormatDetector.byMagic(Files.readAllBytes(f)))
                         .as("%s 는 평문 오디오여야 한다", f.getFileName()).isEqualTo("wav");
             }

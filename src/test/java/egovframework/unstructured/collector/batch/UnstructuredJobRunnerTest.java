@@ -79,7 +79,7 @@ class UnstructuredJobRunnerTest {
     }
 
     @Test
-    @DisplayName("실행기 밖의 배치(시뮬레이터·수동 API)가 돌고 있으면 거절 — kind=OTHER")
+    @DisplayName("실행기 밖의 배치(시험 화면·수동 API)가 돌고 있으면 거절 — kind=OTHER")
     void otherBatchRunning() {
         UnstructuredJobRunner r = new UnstructuredJobRunner(() -> "음성 배치(20261002TST001)");
         assertThatThrownBy(() -> r.submit(UnstructuredJobRunner.Kind.RUN, "ADMIN", null, sink -> "x"))

@@ -1,5 +1,5 @@
 # ══════════════════════════════════════════════════════════════════════════
-#  로컬 개발·시연 프로파일
+#  로컬 개발 프로파일
 # ══════════════════════════════════════════════════════════════════════════
 #  실행: mvn spring-boot:run -Dspring-boot.run.profiles=local
 #
@@ -18,7 +18,7 @@ server:
 spring:
   sql:
     init:
-      mode: never   # H2 적재는 BoramiDataSourceConfig 가 H2 에만 한다
+      mode: never   # 스키마 적재는 하지 않는다(시험 H2 는 테스트 초기화가 채운다)
 
 # ── 로그 컬렉터 (T1·T2·T4) ────────────────────────────────────────────────
 #   K8s 의 DB 만 포트포워딩하고 컬렉터 앱은 로컬에서 직접 띄우는 구성.
@@ -43,25 +43,25 @@ log-collector:
 #   | admin-db  | 15432| correction_ai  | kcais  | 로그 컬렉터(kcais 스키마)      |
 #   | borami-db | 15433| borami         | borami | 보라미 조회(DIRECT_JDBC)      |
 #
-#   주의: local 에서 datasource 만 실DB 로 바꾸면 Mock 스키마의 DROP TABLE 이 실DB 에서 실행된다 — spring.sql.init.mode=never 를 같이 준다
+#   주의: local 에서 datasource 만 실DB 로 바꾸면 테스트 스키마의 DROP TABLE 이 실DB 에서 실행된다 — spring.sql.init.mode=never 를 같이 준다
 
 voice:
   # ── 5개 스위치 ────────────────────────────────────────────────────────────
-  #   로컬 기본값: 보라미 조회 DIRECT_JDBC(개발계 DB) · 파일 확보 = 동기화 폴더 · 전화 MOCK · 복호화 REAL · STT MOCK.
+  #   로컬 기본값: 보라미 조회 DIRECT_JDBC(개발계 DB) · 파일 확보 = 동기화 폴더 · 전화 ESB · 복호화 REAL · STT PROCESS.
   #
-  #   조회를 [개발계 DB] 로 올리면 direct-db(기본 localhost:15433 = borami-db 포트포워딩)에 붙는다:
+  #   조회는 direct-db(기본 localhost:15433 = borami-db 포트포워딩)에 붙는다:
   #     kubectl port-forward -n data-pipeline svc/borami-db-gijoxearrw 15433:5432
-  #   계정은 BORAMI_DB_USER / BORAMI_DB_PASSWORD 환경변수로 준다. 스키마(im/re/sm)는 개발계 DB 에만 붙고 H2 는 평평하다.
+  #   계정은 BORAMI_DB_USER / BORAMI_DB_PASSWORD 환경변수로 준다.
   #
   #   접견 · 사진 파일은 동기화 폴더(dirs.receive-meet · receive-photo)에서 읽는다(2026-11-28 · XVARM 브로커는 2026-12-04 지웠다).
   #     로컬에는 보라미 배치가 없어 동기화 폴더에 파일을 직접 넣어야 한다(개발계 DB 의 행 파일은 오지 않는다).
   source:
-    mode: ${VOICE_SOURCE_MODE:DIRECT_JDBC}          # MOCK(로컬 H2) | DIRECT_JDBC(개발계 DB) | ESB_HTTP2DB(메타빌드)
+    mode: ${VOICE_SOURCE_MODE:DIRECT_JDBC}          # DIRECT_JDBC(개발계 DB) | ESB_HTTP2DB(메타빌드)
     direct-db:
       url: ${BORAMI_DB_URL:jdbc:postgresql://localhost:15433/borami}
       username: ${BORAMI_DB_USER:borami}
       password: ${BORAMI_DB_PASSWORD:}
-    # 개발계 borami-db 의 실제 스키마 배치(2026-09-12 확인). H2 에는 붙지 않는다.
+    # 개발계 borami-db 의 실제 스키마 배치(2026-09-12 확인).
     schema:
       imsc: ${VOICE_SCHEMA_IMSC:im}
       rerd: ${VOICE_SCHEMA_RERD:re}
@@ -70,7 +70,7 @@ voice:
   # ── 전화 파일 연계 ──────────────────────────────────────────────────────
   #   ⚠ 접견 · 사진(동기화 폴더)과 <b>별개 스위치</b>다 —
   #     보라미가 아닌 별도 서버에 파일이 있고 ESB 가 전화 전용 프로바이더를 구성해 준다.
-  #   ESB  : 연계 프로바이더가 떨궈 준다 — 연계 스펙 확정 전에는 건마다 즉시 실패(2026-12-14 MOCK 제거)
+  #   ESB  : 연계 프로바이더가 떨궈 준다 — 연계 스펙 확정 전에는 건마다 즉시 실패
   phone:
     mode: ${VOICE_PHONE_MODE:ESB}           # ESB
   stt:
@@ -84,7 +84,7 @@ voice:
     rvs-key-path: ${VOICE_RVS_KEY_PATH:rvs_key.txt}
 
   sync:
-    # Mock 파일은 즉시 완성되므로 안정성 검사를 짧게 둔다.
+    # 테스트 파일은 즉시 완성되므로 안정성 검사를 짧게 둔다.
     # 이 값이 건당 그대로 곱해져 대용량 시험 시간을 좌우한다(1,000건 × 100ms ≈ 2분).
     stable-check-ms: ${VOICE_STABLE_CHECK_MS:100}
     wait-timeout-sec: ${VOICE_WAIT_TIMEOUT_SEC:20}
@@ -101,7 +101,6 @@ voice:
   #   전부 비워 두면 표준 배치가 된다. 동기화 폴더는 접견 {ROOT}/esb/meet · 사진 {ROOT}/esb/photo(VOICE_PHOTO_DIR).
   dirs:
     base-dir: ${VOICE_BASE_DIR:}
-    sim-original: ${VOICE_SIM_ORIGINAL_DIR:}
     receive-meet: ${VOICE_MEET_DIR:}
     receive-phone: ${VOICE_PHONE_DIR:}
     work: ${VOICE_WORK_DIR:}

@@ -1,8 +1,8 @@
 -- ════════════════════════════════════════════════════════════════════════════
---  공통파일기본 MOCK (개발계) — 개발계 borami-db(PostgreSQL)에 없는 공통파일기본 표를 만든다
+--  공통파일기본 참조 표 (개발계) — 개발계 borami-db(PostgreSQL)에 없는 공통파일기본 표를 만든다
 -- ════════════════════════════════════════════════════════════════════════════
---  SimulationDataService.ensureCommonFileMockTable() 가 실행한다(voice.source.common-file-mode=MOCK_DEV 이고 DB 가 PostgreSQL 일 때).
---  __SM__ 은 voice.source.common-file-mock.schema (기본 sm) 로 치환된다.
+--  TestDataSeeder.ensureCommonFileRefTable() 가 실행한다(voice.source.common-file-mode=REF_DEV 이고 DB 가 PostgreSQL 일 때).
+--  __SM__ 은 voice.source.common-file-ref.schema (기본 sm) 로 치환된다.
 --  사람이 DBeaver 에서 돌리는 판은 ref/borami_missing_tables.sql — 이 파일과 DDL 을 같게 유지할 것.
 --  XVARM(ASYSCONTENTELEMENT) 모의 표는 2026-12-04 지웠다 — 파일은 보라미 동기화 폴더에서 DOC_ID 로 찾는다.
 --

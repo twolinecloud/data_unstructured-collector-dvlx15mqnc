@@ -4,9 +4,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 
 /** 제논 호출 한 번의 결과(성공만 — 실패는 {@link GenonSttException}). */
 public record GenonCall(
-        String mode,                 // MOCK · REST
+        String mode,                 // REST
         String path,                 // {@code /audio/transcribe} · {@code /audio/process}
-        int status,                  // HTTP 상태(MOCK 은 200)
+        int status,                  // HTTP 상태
         long elapsedMs,              // 차례를 얻은 뒤 응답까지 — '동시 한도' 로 다시 보낸 대기를 포함한다
         long queuedMs,               // 이 프로세스 안에서 차례를 기다린 시간(동시 1건)
         int attempts,                // 보낸 횟수(다시 보내기 포함)

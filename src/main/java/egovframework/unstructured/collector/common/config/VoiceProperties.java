@@ -15,7 +15,6 @@ public record VoiceProperties(
         @DefaultValue Decrypt decrypt,
         @DefaultValue Stt stt,
         @DefaultValue Batch batch,
-        @DefaultValue Sim sim,
         @DefaultValue Inbound inbound
 ) {
 
@@ -59,31 +58,18 @@ public record VoiceProperties(
 
     /** 보라미 대상 조회 경로. */
     public record Source(
-            @DefaultValue("MOCK") SourceMode mode,
+            @DefaultValue("DIRECT_JDBC") SourceMode mode,
             /** ESB_HTTP2DB 모드에서 쓸 연계 서버 주소. 표준 A 규약상 {@code https://{ip}:{port}/{인터페이스ID}} */
             @DefaultValue("") String esbBaseUrl,
             /** 인터페이스ID — 표준 A 명명규칙 {@code IF_송신(3)_수신(3)_일련(3)}. 미확정이라 설정으로 뺀다. */
             @DefaultValue("") String interfaceId,
             @DefaultValue Schema schema,
             @DefaultValue Flag flag,
-            /** 공통파일기본({@code TB_SMSM_CMFI_BS}) — DIRECT_JDBC 에서 개발계 DB 에 없는 이 표를 우리가 만들어 쓸지(MOCK_DEV) · 실 표를 볼지(REAL). */
-            @DefaultValue("MOCK_DEV") CommonFileMode commonFileMode,
-            @DefaultValue CommonFileMock commonFileMock,
-            /** {@code MOCK (로컬 H2)} 가 보는 인메모리 DB. 기동 시 Mock 스키마·필터 검증 행을 깔고 시뮬레이션 데이터를 시딩한다. */
-            @DefaultValue LocalH2 localH2,
+            /** 공통파일기본({@code TB_SMSM_CMFI_BS}) — DIRECT_JDBC 에서 개발계 DB 에 없는 이 표를 우리가 만들어 쓸지(REF_DEV) · 실 표를 볼지(REAL). */
+            @DefaultValue("REF_DEV") CommonFileMode commonFileMode,
+            @DefaultValue CommonFileRef commonFileRef,
             /** {@code 개발계 DB}(DIRECT_JDBC) 가 보는 실제 DB — 개발계 borami-db(PostgreSQL) 또는 운영 보라미(Oracle). */
             @DefaultValue DirectDb directDb
-    ) {}
-
-    /** 로컬 H2 Mock 보라미. */
-    public record LocalH2(
-            @DefaultValue("jdbc:h2:mem:borami;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE") String url,
-            @DefaultValue("sa") String username,
-            @DefaultValue("") String password,
-            /** Hikari 최대 연결 수 — 개발계 DB 와 같게 둔다. {@link DirectDb#maxPoolSize()} 참고. */
-            @DefaultValue("40") int maxPoolSize,
-            /** 연결 누수 감지(ms) — {@link DirectDb#leakDetectionThresholdMs()} 참고. 0 이면 끈다. */
-            @DefaultValue("30000") long leakDetectionThresholdMs
     ) {}
 
     /** DIRECT_JDBC(개발계 DB) 대상. */
@@ -103,8 +89,8 @@ public record VoiceProperties(
             @DefaultValue("true") boolean pooled
     ) {}
 
-    /** 공통파일기본 MOCK(개발계) — 개발계 borami-db(PostgreSQL)에 우리가 만드는 공통파일기본 {@code tb_smsm_cmfi_bs} 가 놓일 스키마. */
-    public record CommonFileMock(
+    /** 공통파일기본 참조 표(개발계) — 개발계 borami-db(PostgreSQL)에 우리가 만드는 공통파일기본 {@code tb_smsm_cmfi_bs} 가 놓일 스키마. */
+    public record CommonFileRef(
             @DefaultValue("sm") String schema
     ) {}
 
@@ -153,20 +139,12 @@ public record VoiceProperties(
             @DefaultValue("") String receiveMeet,
             @DefaultValue("") String receivePhone,
             @DefaultValue("") String work,
-            /** 시뮬레이션 원본(개발 · 로컬 전용) — 시뮬레이션 데이터 생성이 DB 파일명과 1:1 인 경량 더미 파일을 여기에 쓴다. */
-            @DefaultValue("") String simOriginal,
             /** 사진 동기화 폴더 — 보라미가 사진을 넣는 전용 폴더(회의 D5). */
             @DefaultValue("") String receivePhoto,
             /** ESB 후처리 정리 폴더(접견) — 비우면 {ROOT}/meet. 대조로 도착이 확인된 파일을 (YYYYMMDD/) 아래로 옮겨 둔다 */
             @DefaultValue("") String sortedMeet,
             /** ESB 후처리 정리 폴더(사진) — 비우면 {ROOT}/photo */
             @DefaultValue("") String sortedPhoto
-    ) {}
-
-    /** 시뮬레이션 데이터(개발계 DB 메타 + 물리 더미 파일) 생성 정책. */
-    public record Sim(
-            /** 기동 시 자동 생성(Clean &amp; Seed). 로컬(H2)은 켜고, 개발계는 버튼으로만 한다. */
-            @DefaultValue("false") boolean seedOnStartup
     ) {}
 
     /** 복호화. 전화 건의 주체가 아직 확정되지 않아 기본은 SKIP 이다(계획서 11장 Q13). */
@@ -199,7 +177,7 @@ public record VoiceProperties(
             /** 로그 컬렉터에 배치를 열 때 쓸 JOB_ID. 채번 작업코드는 JOB_ID 가 아니라 데이터 구분이 정한다(UNSTRUCTURED → UNS). */
             /** 로그 컬렉터에 보낼 JOB_ID — ⚠ 예전 값 {@code VOICE_BATCH} 는 컬렉터 enum 에 없어 EXEC_ID 가 {@code ...VOI...} 로 채번됐다. */
             @DefaultValue("VOICE_ANALYSIS") String jobId,
-            /** 시뮬레이터에서 돌리는 배치의 JOB_ID. */
+            /** 시험 실행(test=true) 배치의 JOB_ID. */
             @DefaultValue("TEST_BATCH") String testJobId,
             /** 로그 컬렉터 T1 의 {@code DATA_TYPE_CD}(공통코드 C01, 4종 고정) — 음성은 {@code UNSTRUCTURED}(비정형) 다 — ⚠ 예전 값 {@code VOICE} 는 C01 에 없는 코드였다. */
             @DefaultValue("UNSTRUCTURED") String dataTypeCd,
@@ -208,14 +186,13 @@ public record VoiceProperties(
     ) {}
 
     public enum SourceMode {
-        MOCK,         // 내부 Mock 보라미(H2)
         DIRECT_JDBC,  // 개발계 DB 직접 조회
         ESB_HTTP2DB   // ESB 연계 서버 경유(HTTP2DB)
     }
 
-    /** 공통파일기본 — MOCK_DEV(개발계 DB 에 우리가 만든 표) / REAL(실 공통파일 표). */
+    /** 공통파일기본 — REF_DEV(개발계 DB 에 우리가 만든 표) / REAL(실 공통파일 표). */
     public enum CommonFileMode {
-        MOCK_DEV,  // 개발계 DB 에 우리가 만든 표
+        REF_DEV,  // 개발계 DB 에 우리가 만든 표
         REAL       // 실 공통파일 표
     }
 

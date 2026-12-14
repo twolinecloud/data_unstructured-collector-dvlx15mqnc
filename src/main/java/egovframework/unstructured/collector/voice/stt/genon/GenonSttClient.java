@@ -120,7 +120,7 @@ public class GenonSttClient implements SttClient {
         return send(PROCESS, audioFile.toPath(), check, fields);
     }
 
-    /** 사전 검증을 건너뛰고 보낸다 — 시뮬레이터가 '제논이 직접 거절하는지' 볼 때만 쓴다. */
+    /** 사전 검증을 건너뛰고 보낸다 — 시험 화면이 '제논이 직접 거절하는지' 볼 때만 쓴다. */
     public GenonCall sendUnchecked(boolean process, File audioFile, String fileName, String declaredMime,
                                    String contactId, String contactType, Instant occurredAt) {
         Map<String, String> fields = process ? contactFields(contactId, contactType, occurredAt) : Map.of();
@@ -163,7 +163,7 @@ public class GenonSttClient implements SttClient {
         }
     }
 
-    /** 진행 알림 — 시뮬레이터가 단계 표시에 쓴다. 기본은 아무것도 하지 않는다. */
+    /** 진행 알림 — 시험 화면이 단계 표시에 쓴다. 기본은 아무것도 하지 않는다. */
     public interface ChunkListener {
 
         ChunkListener NONE = new ChunkListener() {
@@ -384,7 +384,7 @@ public class GenonSttClient implements SttClient {
                 : k.substring(0, 4) + "*".repeat(k.length() - 8) + k.substring(k.length() - 4);
     }
 
-    /** 상태 — 화면 상단 · 시뮬레이터 status 가 쓴다. 키 원문은 없다. */
+    /** 상태 — 화면 상단 · 시험 화면 status 가 쓴다. 키 원문은 없다. */
     public Map<String, Object> status() {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("mode", callMode.name());

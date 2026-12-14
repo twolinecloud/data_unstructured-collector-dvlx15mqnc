@@ -34,18 +34,17 @@ public class ImageSourceService {
     /** 조회 조건. */
     public record Selection(
             List<String> corrNos,  // 이 수용자들만(비우면 전체)
-            String corrNoPrefix,   // 이 접두의 수용자만 — 시험 데이터 전용(운영 거절 · 수용상태로 거르지 않음) · 비우면 실제 수집
             Integer limit,         // 이번 실행의 최대 수용자 수 — 비우면(또는 0 이하) 상한 없이 끝까지
             BatchWindow window     // 최신 사진의 생성·수정 일시 창 — 비우면 창 없이 전원
     ) {
 
         /** 창 없이 — 수동 실행 · 시험. */
-        public Selection(List<String> corrNos, String corrNoPrefix, Integer limit) {
-            this(corrNos, corrNoPrefix, limit, null);
+        public Selection(List<String> corrNos, Integer limit) {
+            this(corrNos, limit, null);
         }
 
         public static Selection all(Integer limit) {
-            return new Selection(null, null, limit);
+            return new Selection(null, limit);
         }
     }
 
@@ -101,7 +100,7 @@ public class ImageSourceService {
         }
 
         private List<ImageTarget> nextByKey(int want) {
-            List<ImageTarget> rows = queryLatest(null, sel.corrNoPrefix(), sel.window(), lastCorrNo, want, !recorded);
+            List<ImageTarget> rows = queryLatest(null, sel.window(), lastCorrNo, want, !recorded);
             recorded = true;
             if (!rows.isEmpty()) {
                 String last = rows.get(rows.size() - 1).corrNo();
@@ -120,7 +119,7 @@ public class ImageSourceService {
             while (out.isEmpty() && listPos < corrNos.size()) {
                 List<String> batch = corrNos.subList(listPos, Math.min(corrNos.size(), listPos + Math.min(IN_BATCH, want)));
                 listPos += batch.size();
-                out.addAll(queryLatest(batch, sel.corrNoPrefix(), sel.window(), null, batch.size(), !recorded));
+                out.addAll(queryLatest(batch, sel.window(), null, batch.size(), !recorded));
                 recorded = true;
             }
             return out;
@@ -148,7 +147,7 @@ public class ImageSourceService {
         return codes.stream().filter(java.util.Objects::nonNull).map(String::trim).filter(s -> !s.isEmpty()).distinct().toList();
     }
 
-    private List<ImageTarget> queryLatest(List<String> corrNos, String prefix, BatchWindow window, String afterCorrNo, int limit,
+    private List<ImageTarget> queryLatest(List<String> corrNos, BatchWindow window, String afterCorrNo, int limit,
                                           boolean record) {
         // 최신 1장 = 생성·수정 일시가 가장 늦은 사진(같으면 생성 일시 · 순번) — ref/1201_수집쿼리.sql 과 같은 정렬(NVL 대신 COALESCE)
         StringBuilder sql = new StringBuilder()
@@ -160,12 +159,6 @@ public class ImageSourceService {
                 .append("   FROM ").append(tables.irimBsifDs()).append(" B")
                 .append("  WHERE B.IMAGE_SE_CD = :seCd");
         MapSqlParameterSource p = new MapSqlParameterSource("seCd", props.imageSeCd());
-        boolean prefixed = prefix != null && !prefix.isBlank();
-        if (prefixed) {
-            // 접두 실행 — 시험 데이터 전용 옵션(운영 거절). 시험 데이터는 수용자기본에 없어 아래 수용상태로 거르지 않는다
-            sql.append(" AND B.CORR_NO LIKE :prefix");
-            p.addValue("prefix", prefix.trim() + "%");
-        }
         if (afterCorrNo != null) {
             // 키셋 커서 — 파티션 키와 같은 CORR_NO 라 수용자 단위로 갈린다(위 Cursor 설명)
             sql.append(" AND B.CORR_NO > :lastCorrNo");
@@ -177,7 +170,7 @@ public class ImageSourceService {
         }
         // 현재 수용자만 — 수용자기본(CORR_NO 1:1)의 수용상태.
         List<String> codes = activeStatusCodes();
-        if (!codes.isEmpty() && !prefixed) {
+        if (!codes.isEmpty()) {
             sql.append(" AND EXISTS (SELECT 1 FROM ").append(tables.irimPrbsBs()).append(" P")
                     .append(" WHERE P.CORR_NO = B.CORR_NO AND P.ACMD_STTUS_CD IN (:acmdSttusCds))");
             p.addValue("acmdSttusCds", codes);

@@ -29,8 +29,8 @@ public interface SourceFileAcquirer {
     /** 사진 매핑 표 {@code filekey} 열(NOT NULL)에 남길 값 — 받은 동기화 파일의 상대 경로(열 이름은 옛 XVARM 파일키 자리 그대로다). */
     String photoSourcePath(Path received);
 
-    /** 사진 실행 결과의 '받은 곳' 표시 — SIM 검증({@code sim})이면 끝에 표시를 붙인다. */
-    String photoSourceLabel(boolean sim);
+    /** 사진 실행 결과의 '받은 곳' 표시. */
+    String photoSourceLabel();
 
     /** 배치 끝 정리(2-5 · 계획서 2.3.3) — 끝난 건의 동기화 파일을 지우고 오래 남은 파일을 보관 기간대로 청소한다. */
     default InboundCleaner.Report cleanUp(InboundKind kind, Collection<InboundKey> done) {

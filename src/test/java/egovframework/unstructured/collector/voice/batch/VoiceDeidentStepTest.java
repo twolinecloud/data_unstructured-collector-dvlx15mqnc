@@ -9,7 +9,7 @@ import egovframework.unstructured.collector.common.model.ProcStatus;
 import egovframework.unstructured.collector.common.model.StepType;
 import egovframework.unstructured.collector.common.model.VoiceTarget;
 import egovframework.unstructured.collector.common.transfer.AgentConnectorClient;
-import egovframework.unstructured.collector.voice.source.SimulationDataService;
+import egovframework.unstructured.collector.voice.source.TestDataSeeder;
 import egovframework.unstructured.collector.voice.stt.SttTempStore;
 import egovframework.unstructured.collector.voice.transfer.VoiceDeidentClient;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,13 +48,15 @@ class VoiceDeidentStepTest {
 
     @DynamicPropertySource
     static void dirs(DynamicPropertyRegistry registry) {
-        registry.add("voice.source.mode", () -> "MOCK");
+        registry.add("voice.source.mode", () -> "DIRECT_JDBC");
+        registry.add("voice.source.direct-db.url", () -> egovframework.unstructured.collector.common.config.BoramiTestDb.URL);
+        registry.add("voice.source.direct-db.username", () -> egovframework.unstructured.collector.common.config.BoramiTestDb.USER);
         registry.add("log-collector.enabled", () -> "false");
         registry.add("voice.dirs.base-dir", () -> tmp.toString());
         registry.add("voice.dirs.receive-meet", () -> tmp.resolve("raw/meet").toString());
         registry.add("voice.dirs.receive-phone", () -> tmp.resolve("raw/phone").toString());
         registry.add("voice.dirs.work", () -> tmp.resolve("work").toString());
-        registry.add("voice.dirs.sim-original", () -> tmp.resolve("sim_original").toString());
+        registry.add("test.seed-original-dir", () -> tmp.resolve("seed_original").toString());
         registry.add("voice.sync.wait-timeout-sec", () -> "15");
         registry.add("voice.sync.stable-check-ms", () -> "50");
     }
@@ -62,7 +64,7 @@ class VoiceDeidentStepTest {
     @Autowired
     private VoiceCollectService collect;
     @Autowired
-    private SimulationDataService sim;
+    private TestDataSeeder seeder;
     @Autowired
     private IdempotencyGuard idempotency;
     @Autowired
@@ -82,7 +84,7 @@ class VoiceDeidentStepTest {
     @BeforeEach
     void seed() {
         idempotency.clearAll();
-        sim.seedPerf(3, 3, 0);
+        seeder.seedPerf(3, 3, 0);
         reset(deident);
     }
 

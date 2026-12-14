@@ -216,7 +216,7 @@ public class SttTempStore {
         return out;
     }
 
-    /** 전부 지운다 — [시뮬레이션 데이터 초기화] 가 부른다. */
+    /** 전부 지운다 — [시험 데이터 초기화] 가 부른다. */
     public int clearAll() {
         Path root = root();
         if (!Files.isDirectory(root)) {

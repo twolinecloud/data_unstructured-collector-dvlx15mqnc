@@ -17,9 +17,9 @@ import java.util.List;
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @RequiredArgsConstructor
-public class MockSttClient implements SttClient {
+public class TestSttClient implements SttClient {
 
-    private final MockSttLatency latency;
+    private final TestSttLatency latency;
     /** 중단 요청을 본다 — 가상 지연은 수 분이라, 다 기다리면 [중지]가 먹지 않는 것처럼 보인다. */
     private final egovframework.unstructured.collector.voice.batch.BatchProgress progress;
 
@@ -50,10 +50,10 @@ public class MockSttClient implements SttClient {
     @Override
     public SttResult transcribe(VoiceFile file) {
         // NPU 응답 시간 흉내 — 기본 0ms. 성능 테스트가 도는 동안만 지연·타임아웃이 걸린다.
-        simulateLatency(file);
+        addLatency(file);
 
         String script = (file.target().kind() == VoiceKind.MEET) ? MEET_SCRIPT : PHONE_SCRIPT;
-        // 대본을 줄 단위로 끊어 구간을 만든다 — 실물 엔진이 segments 를 줄 때와 같은 모양이라야 구간을 쓰는 쪽(산출물 transcript)을 Mock 으로도 검증할 수 있다.
+        // 대본을 줄 단위로 끊어 구간을 만든다 — 실물 엔진이 segments 를 줄 때와 같은 모양이라야 구간을 쓰는 쪽(산출물 transcript)을 테스트 으로도 검증할 수 있다.
         List<String> lines = new ArrayList<>(script.strip().lines()
                 .map(String::strip).filter(l -> !l.isEmpty()).toList());
         // 건마다 구분되도록 식별자를 덧붙인다 — 로그에서 어느 건의 텍스트인지 추적할 수 있다.
@@ -67,13 +67,13 @@ public class MockSttClient implements SttClient {
         String body = String.join("\n", lines);
         double duration = round1(lines.size() * SEG_SEC);
 
-        log.info("[STT:MOCK] {} — {}자 · {}초 · 구간 {}개",
+        log.info("[STT:테스트] {} — {}자 · {}초 · 구간 {}개",
                 file.path().getFileName(), body.length(), duration, segments.size());
-        return new SttResult(body, "MOCK", duration, false, "ko", segments);
+        return new SttResult(body, "TEST", duration, false, "ko", segments);
     }
 
     /** 가상 지연만큼 기다린다. 지연이 타임아웃을 넘으면 타임아웃만큼만 기다린 뒤 던진다 — 실제 호출도 타임아웃에서 끊기지, 응답이 올 때까지 기다리지 않는다. */
-    private void simulateLatency(VoiceFile file) {
+    private void addLatency(VoiceFile file) {
         long delay = latency.draw(file.target().kind());
         long timeout = latency.timeoutMs();
         if (latency.fastForward()) {

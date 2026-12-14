@@ -25,7 +25,7 @@ public record SttResult(
         segments = (segments == null) ? List.of() : List.copyOf(segments);
     }
 
-    /** 구간 없이 전문만 있는 결과 — 기존 호출부와 Mock·재사용 경로가 쓴다. */
+    /** 구간 없이 전문만 있는 결과 — 기존 호출부와 테스트·재사용 경로가 쓴다. */
     public SttResult(String text, String engine, int durationSec, boolean fromSource) {
         this(text, engine, durationSec, fromSource, null, List.of());
     }

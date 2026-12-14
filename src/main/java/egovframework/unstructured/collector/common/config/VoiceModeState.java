@@ -26,7 +26,7 @@ public class VoiceModeState {
     private volatile PhoneMode phone;
     private volatile DecryptMode decrypt;
     private volatile SttMode stt;
-    /** 공통파일기본 — 개발계 DB(DIRECT_JDBC)에서 이 표를 우리가 만든 것(MOCK_DEV)으로 볼지 실 표(REAL)로 볼지. */
+    /** 공통파일기본 — 개발계 DB(DIRECT_JDBC)에서 이 표를 우리가 만든 것(REF_DEV)으로 볼지 실 표(REAL)로 볼지. */
     private volatile CommonFileMode commonFile;
 
     @PostConstruct

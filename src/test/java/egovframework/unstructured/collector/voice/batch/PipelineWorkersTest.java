@@ -3,9 +3,9 @@ package egovframework.unstructured.collector.voice.batch;
 import egovframework.unstructured.collector.common.config.SourcePoolPeak;
 import egovframework.unstructured.collector.common.model.BatchWindow;
 import egovframework.unstructured.collector.common.model.FileProcOutcome;
-import egovframework.unstructured.collector.voice.source.SimulationDataService;
-import egovframework.unstructured.collector.voice.stt.MockSttClient;
-import egovframework.unstructured.collector.voice.stt.MockSttLatency;
+import egovframework.unstructured.collector.voice.source.TestDataSeeder;
+import egovframework.unstructured.collector.voice.stt.TestSttClient;
+import egovframework.unstructured.collector.voice.stt.TestSttLatency;
 import egovframework.unstructured.collector.common.sync.FileArrivalWatcher;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,13 +49,15 @@ class PipelineWorkersTest {
 
     @DynamicPropertySource
     static void dirs(DynamicPropertyRegistry registry) {
-        registry.add("voice.source.mode", () -> "MOCK");
+        registry.add("voice.source.mode", () -> "DIRECT_JDBC");
+        registry.add("voice.source.direct-db.url", () -> egovframework.unstructured.collector.common.config.BoramiTestDb.URL);
+        registry.add("voice.source.direct-db.username", () -> egovframework.unstructured.collector.common.config.BoramiTestDb.USER);
         registry.add("log-collector.enabled", () -> "false");
         registry.add("voice.dirs.base-dir", () -> tmp.toString());
         registry.add("voice.dirs.receive-meet", () -> tmp.resolve("raw/meet").toString());
         registry.add("voice.dirs.receive-phone", () -> tmp.resolve("raw/phone").toString());
         registry.add("voice.dirs.work", () -> tmp.resolve("work").toString());
-        registry.add("voice.dirs.sim-original", () -> tmp.resolve("sim_original").toString());
+        registry.add("test.seed-original-dir", () -> tmp.resolve("seed_original").toString());
         registry.add("voice.sync.wait-timeout-sec", () -> "15");
         registry.add("voice.sync.stable-check-ms", () -> "30");
     }
@@ -63,11 +65,11 @@ class PipelineWorkersTest {
     @Autowired
     private VoiceCollectService collect;
     @Autowired
-    private SimulationDataService sim;
+    private TestDataSeeder seeder;
     @Autowired
     private IdempotencyGuard idempotency;
     @Autowired
-    private MockSttLatency latency;
+    private TestSttLatency latency;
     @Autowired
     private BatchProgress progress;
     @Autowired
@@ -75,7 +77,7 @@ class PipelineWorkersTest {
     @MockitoSpyBean
     private FileArrivalWatcher watcher;
     @MockitoSpyBean
-    private MockSttClient stt;
+    private TestSttClient stt;
 
     private final AtomicInteger acquiring = new AtomicInteger();
     private final AtomicInteger maxAcquiring = new AtomicInteger();
@@ -87,7 +89,7 @@ class PipelineWorkersTest {
     @BeforeEach
     void seed() {
         idempotency.clearAll();
-        sim.seedPerf(5, 5, 0);
+        seeder.seedPerf(5, 5, 0);
         doAnswer(inv -> watch(acquiring, maxAcquiring, "확보", inv::callRealMethod))
                 .when(watcher).await(any(), any(), any());   // 배치는 중단 여부를 함께 넘기는 3-인자로 기다린다
         doAnswer(inv -> watch(transcribing, maxTranscribing, "STT", inv::callRealMethod))
@@ -132,7 +134,7 @@ class PipelineWorkersTest {
     @Test
     @DisplayName("확보 워커 1 · STT 워커 4 — 확보는 한 번에 한 건, STT 는 겹쳐 돈다, 전건 성공 · 결과는 대상 순서")
     void acquireOneAtATimeSttInParallel() {
-        latency.apply(MockSttLatency.Mode.FIXED, 250, 250, 0, 0);   // 실제 대기
+        latency.apply(TestSttLatency.Mode.FIXED, 250, 250, 0, 0);   // 실제 대기
 
         VoiceBatchResult r = collect.run(yesterday(), null, "TEST", true, ResumeMode.FULL, null, new Workers(1, 4));
 
@@ -153,7 +155,7 @@ class PipelineWorkersTest {
     @Test
     @DisplayName("STT·확보 도중에는 트랜잭션도 원천 DB 커넥션도 잡지 않는다 — 배치가 끝나면 빌린 연결 0")
     void noConnectionHeldDuringSttOrAcquire() {
-        latency.apply(MockSttLatency.Mode.FIXED, 100, 100, 0, 0);
+        latency.apply(TestSttLatency.Mode.FIXED, 100, 100, 0, 0);
 
         VoiceBatchResult r = collect.run(yesterday(), null, "TEST", true, ResumeMode.FULL, null, new Workers(2, 8));
 

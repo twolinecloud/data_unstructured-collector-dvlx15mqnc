@@ -1,8 +1,8 @@
 package egovframework.unstructured.collector.voice.batch;
 
 import egovframework.unstructured.collector.common.inbound.InboundKind;
-import egovframework.unstructured.collector.mock.DummyTarget;
-import egovframework.unstructured.collector.mock.SimInboundSync;
+import egovframework.unstructured.collector.fixture.TestTarget;
+import egovframework.unstructured.collector.fixture.TestInboundSync;
 import egovframework.unstructured.collector.common.model.BatchWindow;
 import egovframework.unstructured.collector.voice.controller.VoiceBatchController;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,14 +42,16 @@ class PagingStarvationTest {
 
     @DynamicPropertySource
     static void dirs(DynamicPropertyRegistry registry) {
-        registry.add("voice.source.mode", () -> "MOCK");
+        registry.add("voice.source.mode", () -> "DIRECT_JDBC");
+        registry.add("voice.source.direct-db.url", () -> egovframework.unstructured.collector.common.config.BoramiTestDb.URL);
+        registry.add("voice.source.direct-db.username", () -> egovframework.unstructured.collector.common.config.BoramiTestDb.USER);
         registry.add("log-collector.enabled", () -> "false");
         registry.add("voice.batch.max-files-per-run", () -> "3");
         registry.add("voice.dirs.base-dir", () -> tmp.toString());
         registry.add("voice.dirs.receive-meet", () -> tmp.resolve("raw/meet").toString());
         registry.add("voice.dirs.receive-phone", () -> tmp.resolve("raw/phone").toString());
         registry.add("voice.dirs.work", () -> tmp.resolve("work").toString());
-        registry.add("voice.dirs.sim-original", () -> tmp.resolve("sim_original").toString());
+        registry.add("test.seed-original-dir", () -> tmp.resolve("seed_original").toString());
         registry.add("voice.sync.wait-timeout-sec", () -> "15");
         registry.add("voice.sync.stable-check-ms", () -> "50");
     }
@@ -59,18 +61,18 @@ class PagingStarvationTest {
     @Autowired
     private VoiceCollectService service;
     @Autowired
-    private egovframework.unstructured.collector.voice.source.SimulationDataService sim;
+    private egovframework.unstructured.collector.voice.source.TestDataSeeder seeder;
     @Autowired
     private IdempotencyGuard idempotency;
     @Autowired
-    private SimInboundSync inboundSync;
+    private TestInboundSync inboundSync;
 
     @BeforeEach
     void seed() {
         idempotency.clearAll();   // 시딩보다 먼저 — 시딩 직후 보라미 동기화 흉내는 처리 표식이 남은 접견을 넣지 않는다
-        sim.seed();
+        seeder.seed();
         // 자동 흉내는 기본 개수가 한 번 실행 상한(3)이라 접견 3개만 넣는다 — 보라미는 상한과 무관하게 다 넣으므로 전부 넣는다
-        inboundSync.sync(new SimInboundSync.Request(Set.of(InboundKind.MEET), null, null, null, 100, DummyTarget.SIMULATOR, null), "TEST");
+        inboundSync.sync(new TestInboundSync.Request(Set.of(InboundKind.MEET), null, null, null, 100, TestTarget.SEEDER, null), "TEST");
     }
 
     @Test

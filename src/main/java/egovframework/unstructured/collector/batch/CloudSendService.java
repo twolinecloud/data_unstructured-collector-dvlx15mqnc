@@ -94,7 +94,7 @@ public class CloudSendService {
         boolean inLedger = held != null && held.contains(id);
         if ("WAIT".equals(send) && !inLedger) {
             throw new UserFacingRejection(MSG_HOLD_NOT_FOUND, "클라우드 전송 거절 — 전송 대기인데 커넥터 보류 장부에 없다: execId=" + id
-                    + (holds.isEnabled() ? "" : " (커넥터 미연동 — MOCK)"));
+                    + (holds.isEnabled() ? "" : " (커넥터 미연동)"));
         }
         if (!inLedger && !UnstructuredBatchService.REOPENABLE_STS.contains(t1)) {
             throw new UserFacingRejection(MSG_CANNOT_RESEND, "클라우드 전송 거절 — 장부에 없고 다시 열 수도 없다: execId=" + id
@@ -115,7 +115,7 @@ public class CloudSendService {
         }
         Set<String> held = holds.holds();
         log.info("[CloudSend] 클라우드 전송(단건) — 배치 {} · 커넥터 장부 {}", p.execId(),
-                held == null ? (holds.isEnabled() ? "읽지 못함" : "없음(MOCK)") : held.size() + "건");
+                held == null ? (holds.isEnabled() ? "읽지 못함" : "없음") : held.size() + "건");
         String line = batch.processPending(p.execId(), UnstructuredBatchService.PendingMode.CLOUD_SEND, ResumeMode.FROM_SEND, null, null,
                 held, p.triggerBy(), p.requestedBy());
         log.info("[CloudSend] {}", line);

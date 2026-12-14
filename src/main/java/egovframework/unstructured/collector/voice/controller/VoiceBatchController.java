@@ -27,7 +27,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** 음성 수집 배치 운영·시연용 API. */
+/** 음성 수집 배치 운영 API. */
 @lombok.extern.log4j.Log4j2
 @Tag(name = "1. 음성 수집 배치", description = "보라미 음성(접견·통화) 수집 → 복호화 → STT → 처리 이력 적재")
 @RestController
@@ -96,11 +96,11 @@ public class VoiceBatchController {
 
     @Operation(summary = "미처리 건수 (실행 전 확인)",
             description = """
-                    배치를 **열지 않고** 이 창을 돌리면 처리할 건이 몇 개인지 셉니다. 시뮬레이터가 실행 버튼을 누르기 직전에 부릅니다.
+                    배치를 **열지 않고** 이 창을 돌리면 처리할 건이 몇 개인지 셉니다. 시험 화면이 실행 버튼을 누르기 직전에 부릅니다.
 
                     - `type` — `daily`(어제 하루) · `periodic`(당일 00:00~지금) · `on-demand`(DB 워터마크 ~ 지금)
-                    - `test` — `on-demand` 의 워터마크를 시험 이력(`TEST_BATCH`)으로 셀지. 시뮬레이터는 `true`
-                    - `pending` 이 0 이면 화면이 "시뮬레이션 데이터를 생성하시겠습니까?" 를 묻습니다.
+                    - `test` — `on-demand` 의 워터마크를 시험 이력(`TEST_BATCH`)으로 셀지. 시험 화면은 `true`
+                    - `pending` 이 0 이면 화면이 "시험 데이터를 생성하시겠습니까?" 를 묻습니다.
                       대상은 있는데 모두 처리가 끝난 경우(`total > 0`, `pending = 0`)도 0 입니다 —
                       그대로 누르면 전부 '건너뜀' 으로 끝나 확인할 것이 없으니까요
                     - 로그 컬렉터에 T1 을 남기지 않습니다. 보라미 조회와 멱등 표식 확인뿐입니다
@@ -174,7 +174,7 @@ public class VoiceBatchController {
         batch.put("speclMngSeCd", props.batch().speclMngSeCd());
         batch.put("retainSourceFile", props.batch().retainSourceFile());
 
-        // 디렉터리 — 런타임 상태(시뮬레이터에서 바꾼 값)와 기동 설정값, 프리셋을 함께 내려준다.
+        // 디렉터리 — 현재 값과 기동 설정값, 프리셋을 함께 내려준다.
         Map<String, Object> dirMap = new LinkedHashMap<>(dirs.snapshot());
         dirMap.put("namingPolicy", props.sync().namingPolicy());
         dirMap.put("configured", dirs.configured());
@@ -269,7 +269,6 @@ public class VoiceBatchController {
 
     private String sourceEndpoint() {
         return switch (modeState.source()) {
-            case MOCK -> "내부 Mock 생성기 (외부 호출 없음)";
             case DIRECT_JDBC -> "JDBC — " + db.label() + " · " + tables.imscPtprDt();
             case ESB_HTTP2DB -> {
                 String base = blankToNull(props.source().esbBaseUrl());
@@ -279,14 +278,13 @@ public class VoiceBatchController {
         };
     }
 
-    /** 드롭다운 라벨 — source: MOCK(로컬 H2) / 개발계 DB / 메타빌드(ESB) · commonFile: 공통파일 표 MOCK(개발계) / 실 공통파일 표. */
+    /** 모드 표시 이름 — source: 개발계 DB / 메타빌드(ESB) · commonFile: 공통파일 표 테스트(개발계) / 실 공통파일 표. */
     private static Map<String, Map<String, String>> switchLabels() {
         Map<String, String> source = new LinkedHashMap<>();
-        source.put("MOCK", "MOCK (로컬 H2)");
         source.put("DIRECT_JDBC", "개발계 DB");
         source.put("ESB_HTTP2DB", "메타빌드 (ESB)");
         Map<String, String> commonFile = new LinkedHashMap<>();
-        commonFile.put("MOCK_DEV", "공통파일 표 MOCK (개발계)");
+        commonFile.put("REF_DEV", "공통파일 표 참조 (개발계)");
         commonFile.put("REAL", "실 공통파일 표");
         Map<String, Map<String, String>> m = new LinkedHashMap<>();
         m.put("source", source);
@@ -294,7 +292,7 @@ public class VoiceBatchController {
         return m;
     }
 
-    /** 데이터 조회 단계 — 드롭다운(source)에 더해, 개발계 DB 모드일 때 공통파일 표 라디오를 붙인다. */
+    /** 데이터 조회 단계 — 조회 모드(source)에 더해, 개발계 DB 모드일 때 공통파일 표 모드를 붙인다. */
     private Map<String, Object> sourceStep(String label, String note, boolean withCommonFile) {
         Map<String, Object> m = step(label, "source", source.mode(), sourceEndpoint(), note);
         if (withCommonFile && modeState.source() == VoiceProperties.SourceMode.DIRECT_JDBC) {
@@ -302,7 +300,7 @@ public class VoiceBatchController {
             m.put("radioValue", modeState.commonFile().name());
             m.put("radioConfigured", props.source().commonFileMode().name());
             m.put("radioOptions", List.of(
-                    radioOpt("MOCK_DEV", "공통파일 표 MOCK (개발계)",
+                    radioOpt("REF_DEV", "공통파일 표 참조 (개발계)",
                             "개발계 DB 에 없는 " + tables.smsmCmfiBs() + " 를 자동 생성·시딩해 3단 조회가 돌게 한다"),
                     radioOpt("REAL", "실 공통파일 표",
                             "설정된 실 테이블(voice.source.schema.smsm)을 직접 조회한다 — 없으면 조회가 실패한다")));
@@ -346,7 +344,7 @@ public class VoiceBatchController {
         }
         if (modeState.source() == VoiceProperties.SourceMode.ESB_HTTP2DB) {
             w.add("보라미 조회가 ESB_HTTP2DB 인데 연계가 아직 구현되지 않았다(계획서 Q2·Q15) — "
-                    + "조회 즉시 실패한다. MOCK 또는 DIRECT_JDBC 로 두십시오.");
+                    + "조회 즉시 실패한다. DIRECT_JDBC 로 두십시오.");
         }
         return w;
     }

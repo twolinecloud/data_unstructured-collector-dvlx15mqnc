@@ -30,32 +30,29 @@ class FileArrivalWatcherTest {
 
     private VoiceProperties props(Path meet, Path phone) {
         return new VoiceProperties(
-                new VoiceProperties.Source(VoiceProperties.SourceMode.MOCK, "", "",
+                new VoiceProperties.Source(VoiceProperties.SourceMode.DIRECT_JDBC, "", "",
                         new VoiceProperties.Schema("", "", "", ""),
                         new VoiceProperties.Flag("Y", "Y", "N", "Y"),
-                        VoiceProperties.CommonFileMode.MOCK_DEV, new VoiceProperties.CommonFileMock("sm"),
-                        new VoiceProperties.LocalH2("jdbc:h2:mem:t", "sa", "", 10, 0),
+                        VoiceProperties.CommonFileMode.REF_DEV, new VoiceProperties.CommonFileRef("sm"),
                         new VoiceProperties.DirectDb("jdbc:postgresql://localhost:1/x", "", "u", "", 1000, 1, 0, 60000, true)),
                 new VoiceProperties.Phone(VoiceProperties.PhoneMode.ESB),
                 new VoiceProperties.Sync(20, 3, EsbFileNamingPolicy.Policy.ORIGINAL),
-                new VoiceProperties.Dirs(tmp.toString(), meet.toString(), phone.toString(), tmp.resolve("w").toString(),
-                        tmp.resolve("xv").toString(), "", "", ""),
+                new VoiceProperties.Dirs(tmp.toString(), meet.toString(), phone.toString(), tmp.resolve("w").toString(), "", "", ""),
                 new VoiceProperties.Decrypt(VoiceProperties.DecryptMode.SKIP, ""),
                 new VoiceProperties.Stt(VoiceProperties.SttMode.PROCESS, "", 30),
                 new VoiceProperties.Batch(20, false,
                         List.of("0", "1"), List.of("1", "4", "5", "7"), 500, "VOICE_ANALYSIS", "TEST_BATCH", "UNSTRUCTURED", false),
-                new VoiceProperties.Sim(false),
                 VoiceProperties.Inbound.defaults());
     }
 
     private VoiceTarget meetTarget() {
         return new VoiceTarget(VoiceKind.MEET, "CORR1", "TARE-0001", "DOC1",
-                true, null, "/data001", "mock_meet_001.m4a", null, LocalDateTime.now());
+                true, null, "/data001", "test_meet_001.m4a", null, LocalDateTime.now());
     }
 
     private VoiceTarget phoneTarget() {
         return new VoiceTarget(VoiceKind.PHONE, "CORR1", "VRFC-0001", null,
-                true, "KEY1", "/data002", "mock_phone_001.wav", null, LocalDateTime.now());
+                true, "KEY1", "/data002", "test_phone_001.wav", null, LocalDateTime.now());
     }
 
     private FileArrivalWatcher watcher(Path meet) throws Exception {
@@ -89,11 +86,11 @@ class FileArrivalWatcherTest {
     void fallsBackToPolicy() throws Exception {
         Path meet = tmp.resolve("meet2");
         FileArrivalWatcher w = watcher(meet);
-        Files.write(meet.resolve("mock_meet_001.m4a"), SilentWav.of(1));
+        Files.write(meet.resolve("test_meet_001.m4a"), SilentWav.of(1));
 
         VoiceFile f = w.await(meetTarget());
 
-        assertThat(f.path().getFileName().toString()).isEqualTo("mock_meet_001.m4a");
+        assertThat(f.path().getFileName().toString()).isEqualTo("test_meet_001.m4a");
     }
 
     @Test
@@ -101,10 +98,10 @@ class FileArrivalWatcherTest {
     void blankHintFallsBack() throws Exception {
         Path meet = tmp.resolve("meet3");
         FileArrivalWatcher w = watcher(meet);
-        Files.write(meet.resolve("mock_meet_001.m4a"), SilentWav.of(1));
+        Files.write(meet.resolve("test_meet_001.m4a"), SilentWav.of(1));
 
         assertThat(w.await(meetTarget(), "  ").path().getFileName().toString())
-                .isEqualTo("mock_meet_001.m4a");
+                .isEqualTo("test_meet_001.m4a");
     }
 
     @Test
@@ -159,7 +156,7 @@ class FileArrivalWatcherTest {
         FileArrivalWatcher w = watcher(meet);
 
         assertThat(w.isArrived(meetTarget())).isFalse();
-        Files.write(meet.resolve("mock_meet_001.m4a"), SilentWav.of(1));
+        Files.write(meet.resolve("test_meet_001.m4a"), SilentWav.of(1));
         assertThat(w.isArrived(meetTarget())).isTrue();
     }
 
@@ -175,7 +172,7 @@ class FileArrivalWatcherTest {
     @DisplayName("요청 전에 남아 있던 전화 파일을 치운다 — 그 이름이 비어야 새로 온 파일과 섞이지 않는다")
     void clearPhoneLeftoverRemovesLeftover() throws Exception {
         FileArrivalWatcher w = watcher(tmp.resolve("meet-stale"));
-        Path leftover = tmp.resolve("phone").resolve("mock_phone_001.wav");
+        Path leftover = tmp.resolve("phone").resolve("test_phone_001.wav");
         Files.write(leftover, SilentWav.of(1));
 
         assertThat(w.clearPhoneLeftover(phoneTarget())).isTrue();
@@ -195,12 +192,12 @@ class FileArrivalWatcherTest {
     void acceptsFileWrittenAfterClearing() throws Exception {
         FileArrivalWatcher w = watcher(tmp.resolve("meet-fresh"));
         Path phone = tmp.resolve("phone");
-        Files.write(phone.resolve("mock_phone_001.wav"), SilentWav.of(1));
+        Files.write(phone.resolve("test_phone_001.wav"), SilentWav.of(1));
         w.clearPhoneLeftover(phoneTarget());
         // 연계가 같은 이름으로 새로 떨군다
-        Files.write(phone.resolve("mock_phone_001.wav"), SilentWav.of(1));
+        Files.write(phone.resolve("test_phone_001.wav"), SilentWav.of(1));
 
-        VoiceFile f = w.await(phoneTarget(), "mock_phone_001.wav");
+        VoiceFile f = w.await(phoneTarget(), "test_phone_001.wav");
 
         assertThat(f.sizeBytes()).isPositive();
     }
@@ -213,7 +210,7 @@ class FileArrivalWatcherTest {
     void refusesToClearMeetFile() throws Exception {
         Path meet = tmp.resolve("meet-synced");
         FileArrivalWatcher w = watcher(meet);
-        Path synced = meet.resolve("mock_meet_001.m4a");
+        Path synced = meet.resolve("test_meet_001.m4a");
         Files.write(synced, SilentWav.of(1));
 
         assertThat(w.clearPhoneLeftover(meetTarget())).isFalse();
@@ -227,7 +224,7 @@ class FileArrivalWatcherTest {
         FileArrivalWatcher w = watcher(meet);
         Files.write(meet.resolve("엉뚱한이름.m4a"), SilentWav.of(1));
 
-        assertThatThrownBy(() -> w.await(meetTarget(), "mock_meet_001.m4a"))
+        assertThatThrownBy(() -> w.await(meetTarget(), "test_meet_001.m4a"))
                 .hasMessageContaining("폴더 현황")
                 .hasMessageContaining("엉뚱한이름.m4a");
     }
@@ -238,7 +235,7 @@ class FileArrivalWatcherTest {
         Path meet = tmp.resolve("meet-empty");
         FileArrivalWatcher w = watcher(meet);
 
-        assertThatThrownBy(() -> w.await(meetTarget(), "mock_meet_001.m4a"))
+        assertThatThrownBy(() -> w.await(meetTarget(), "test_meet_001.m4a"))
                 .hasMessageContaining("비어 있음");
     }
 
@@ -257,12 +254,12 @@ class FileArrivalWatcherTest {
         //   성질이고, 누군가 그 비교를 되살리면 이 테스트가 막는다.
         Path meet = tmp.resolve("meet-coarse");
         FileArrivalWatcher w = watcher(meet);
-        Path file = meet.resolve("mock_meet_001.m4a");
+        Path file = meet.resolve("test_meet_001.m4a");
         Files.write(file, SilentWav.of(1));
         long flooredToSecond = (System.currentTimeMillis() / 1000L) * 1000L;
         Files.setLastModifiedTime(file, java.nio.file.attribute.FileTime.fromMillis(flooredToSecond));
 
-        VoiceFile f = w.await(meetTarget(), "mock_meet_001.m4a");
+        VoiceFile f = w.await(meetTarget(), "test_meet_001.m4a");
 
         assertThat(f.sizeBytes()).as("mtime 이 내림됐다는 이유로 버리면 안 된다").isPositive();
     }

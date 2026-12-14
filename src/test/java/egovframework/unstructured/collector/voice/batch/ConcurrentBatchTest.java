@@ -4,8 +4,8 @@ import egovframework.unstructured.collector.common.logging.LogCollectorClient;
 import egovframework.unstructured.collector.common.model.BatchWindow;
 import egovframework.unstructured.collector.common.model.FileProcOutcome;
 import egovframework.unstructured.collector.common.model.VoiceTarget;
-import egovframework.unstructured.collector.voice.source.SimulationDataService;
-import egovframework.unstructured.collector.voice.stt.MockSttLatency;
+import egovframework.unstructured.collector.voice.source.TestDataSeeder;
+import egovframework.unstructured.collector.voice.stt.TestSttLatency;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -51,13 +51,15 @@ class ConcurrentBatchTest {
 
     @DynamicPropertySource
     static void dirs(DynamicPropertyRegistry registry) {
-        registry.add("voice.source.mode", () -> "MOCK");
+        registry.add("voice.source.mode", () -> "DIRECT_JDBC");
+        registry.add("voice.source.direct-db.url", () -> egovframework.unstructured.collector.common.config.BoramiTestDb.URL);
+        registry.add("voice.source.direct-db.username", () -> egovframework.unstructured.collector.common.config.BoramiTestDb.USER);
         registry.add("log-collector.enabled", () -> "false");
         registry.add("voice.dirs.base-dir", () -> tmp.toString());
         registry.add("voice.dirs.receive-meet", () -> tmp.resolve("raw/meet").toString());
         registry.add("voice.dirs.receive-phone", () -> tmp.resolve("raw/phone").toString());
         registry.add("voice.dirs.work", () -> tmp.resolve("work").toString());
-        registry.add("voice.dirs.sim-original", () -> tmp.resolve("sim_original").toString());
+        registry.add("test.seed-original-dir", () -> tmp.resolve("seed_original").toString());
         registry.add("voice.sync.wait-timeout-sec", () -> "15");
         registry.add("voice.sync.stable-check-ms", () -> "50");
     }
@@ -65,11 +67,11 @@ class ConcurrentBatchTest {
     @Autowired
     private VoiceCollectService collect;
     @Autowired
-    private SimulationDataService sim;
+    private TestDataSeeder seeder;
     @Autowired
     private IdempotencyGuard idempotency;
     @Autowired
-    private MockSttLatency latency;
+    private TestSttLatency latency;
     @Autowired
     private BatchProgress progress;
     @MockitoSpyBean
@@ -78,7 +80,7 @@ class ConcurrentBatchTest {
     @BeforeEach
     void seed() {
         idempotency.clearAll();
-        sim.seedPerf(6, 6, 20);   // 전화 6건 중 20% → 1건(4번)이 보라미 기존 STT 를 가진다
+        seeder.seedPerf(6, 6, 20);   // 전화 6건 중 20% → 1건(4번)이 보라미 기존 STT 를 가진다
         clearInvocations(logCollector);
     }
 
@@ -95,7 +97,7 @@ class ConcurrentBatchTest {
     @Test
     @DisplayName("워커 4개 · 12건 — 전건 성공, T2 단계 행은 단계마다 하나, 결과는 대상 순서 그대로")
     void concurrentRunMatchesSequentialShape() {
-        latency.apply(MockSttLatency.Mode.FIXED, 200, 200, 0, 0);
+        latency.apply(TestSttLatency.Mode.FIXED, 200, 200, 0, 0);
 
         long t0 = System.currentTimeMillis();
         VoiceBatchResult r = collect.run(yesterday(), null, "TEST", true, ResumeMode.FULL, null, 4);
@@ -139,7 +141,7 @@ class ConcurrentBatchTest {
     @DisplayName("STT 가상 지연이 타임아웃을 넘으면 그 건만 실패 — 사유는 SttTimeoutException, 나머지는 성공")
     void sttTimeoutFailsOnlyThatFile() {
         // 고정 300ms · 타임아웃 100ms → 전건 타임아웃
-        latency.apply(MockSttLatency.Mode.FIXED, 300, 300, 0, 100);
+        latency.apply(TestSttLatency.Mode.FIXED, 300, 300, 0, 100);
 
         VoiceBatchResult r = collect.run(yesterday(), null, "TEST", true, ResumeMode.FULL, null, 4);
 
@@ -157,7 +159,7 @@ class ConcurrentBatchTest {
     @Test
     @DisplayName("동시 처리 중 중단 — 시작하지 않은 건은 건너뜀, 합계는 대상 수와 같다")
     void cancelDuringConcurrentRun() throws Exception {
-        latency.apply(MockSttLatency.Mode.FIXED, 300, 300, 0, 0);
+        latency.apply(TestSttLatency.Mode.FIXED, 300, 300, 0, 0);
         Thread canceller = new Thread(() -> {
             try {
                 long until = System.currentTimeMillis() + 10_000;

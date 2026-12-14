@@ -43,7 +43,6 @@ class StepTypeTest {
         assertThat(ImageStage.QUERY.stepType()).isEqualTo(StepType.COLLECT);
         assertThat(ImageStage.DOC_ID.stepType()).isEqualTo(StepType.COLLECT);
         assertThat(ImageStage.ACQUIRE.stepType()).isEqualTo(StepType.COLLECT);
-        assertThat(ImageStage.VIRTUAL.stepType()).isEqualTo(StepType.ANALYZE);
         assertThat(ImageStage.DECRYPT.stepType()).isEqualTo(StepType.ANALYZE);
         assertThat(ImageStage.SAVE.stepType()).isEqualTo(StepType.STORE);
         assertThat(ImageStage.MAP.stepType()).isEqualTo(StepType.STORE);

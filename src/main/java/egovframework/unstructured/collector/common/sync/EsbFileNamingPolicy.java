@@ -20,7 +20,7 @@ public class EsbFileNamingPolicy {
 
     private static final DateTimeFormatter TS = DateTimeFormatter.ofPattern("yyyyMMddHHmmssSSS");
 
-    /** 대상에 대응하는 수신 파일명을 만든다(Mock 생성·탐색 양쪽에서 같은 규칙을 쓴다). */
+    /** 대상에 대응하는 수신 파일명을 만든다(테스트 생성·탐색 양쪽에서 같은 규칙을 쓴다). */
     public String expectedFileName(VoiceTarget target, Policy policy) {
         if (policy == Policy.ESB_DAT) {
             return datName(target, "BOR", "KAI", LocalDateTime.now());

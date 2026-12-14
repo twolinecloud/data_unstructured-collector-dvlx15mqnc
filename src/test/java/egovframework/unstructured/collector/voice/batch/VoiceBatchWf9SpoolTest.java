@@ -6,8 +6,8 @@ import egovframework.unstructured.collector.common.inbound.InboundKind;
 import egovframework.unstructured.collector.common.model.BatchWindow;
 import egovframework.unstructured.collector.common.model.FileProcOutcome;
 import egovframework.unstructured.collector.common.model.SttResult;
-import egovframework.unstructured.collector.mock.DummyTarget;
-import egovframework.unstructured.collector.mock.SimInboundSync;
+import egovframework.unstructured.collector.fixture.TestTarget;
+import egovframework.unstructured.collector.fixture.TestInboundSync;
 import egovframework.unstructured.collector.voice.risk.RiskWf9Pipeline;
 import egovframework.unstructured.collector.voice.risk.Wf9Job;
 import egovframework.unstructured.collector.voice.risk.Wf9Spool;
@@ -43,7 +43,7 @@ import static org.mockito.Mockito.when;
  *
  * <p>커넥터 비식별은 목이다 — mode=DEIDENT 로 답하고 글을 "가린 …" 으로 바꿔 돌려준다(실제 마스킹 흉내).
  * 스풀 이후(제논 · 로그 컬렉터)는 부르지 않는다 — 처리 파이프라인은 목으로 바꾸고 작업자는 돌지 않게 첫 순회를 늦춘다.
- * 대상은 시뮬레이터 시드(가상 10건 + 주기 4건)다. 보라미 STT 재사용 건도 DEIDENT 를 거치므로 이제 WF9 에 들어간다.</p>
+ * 대상은 시험 화면 시드(가상 10건 + 주기 4건)다. 보라미 STT 재사용 건도 DEIDENT 를 거치므로 이제 WF9 에 들어간다.</p>
  */
 @SpringBootTest
 @ActiveProfiles("local")
@@ -54,13 +54,15 @@ class VoiceBatchWf9SpoolTest {
 
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry registry) {
-        registry.add("voice.source.mode", () -> "MOCK");
+        registry.add("voice.source.mode", () -> "DIRECT_JDBC");
+        registry.add("voice.source.direct-db.url", () -> egovframework.unstructured.collector.common.config.BoramiTestDb.URL);
+        registry.add("voice.source.direct-db.username", () -> egovframework.unstructured.collector.common.config.BoramiTestDb.USER);
         registry.add("log-collector.enabled", () -> "false");
         registry.add("voice.dirs.base-dir", () -> tmp.toString());
         registry.add("voice.dirs.receive-meet", () -> tmp.resolve("raw/meet").toString());
         registry.add("voice.dirs.receive-phone", () -> tmp.resolve("raw/phone").toString());
         registry.add("voice.dirs.work", () -> tmp.resolve("work").toString());
-        registry.add("voice.dirs.sim-original", () -> tmp.resolve("sim_original").toString());
+        registry.add("test.seed-original-dir", () -> tmp.resolve("seed_original").toString());
         registry.add("voice.sync.wait-timeout-sec", () -> "15");
         registry.add("voice.sync.stable-check-ms", () -> "50");
         registry.add("voice.risk-wf9.enabled", () -> "true");
@@ -83,9 +85,9 @@ class VoiceBatchWf9SpoolTest {
     @Autowired
     private IdempotencyGuard idempotency;
     @Autowired
-    private egovframework.unstructured.collector.voice.source.SimulationDataService sim;
+    private egovframework.unstructured.collector.voice.source.TestDataSeeder seeder;
     @Autowired
-    private SimInboundSync inboundSync;
+    private TestInboundSync inboundSync;
 
     private final ObjectMapper om = new ObjectMapper();
     private final List<String> originals = new CopyOnWriteArrayList<>();
@@ -93,7 +95,7 @@ class VoiceBatchWf9SpoolTest {
     @BeforeEach
     void reset() throws Exception {
         idempotency.clearAll();   // 시딩보다 먼저 — 시딩 직후 보라미 동기화 흉내는 처리 표식이 남은 접견을 넣지 않는다
-        sim.seed();
+        seeder.seed();
         for (Wf9Spool.Entry e : spool.list()) {
             spool.delete(e);
         }
@@ -109,9 +111,9 @@ class VoiceBatchWf9SpoolTest {
         }).when(deident).deident(anyString(), any(), any(), any());
     }
 
-    /** 보라미 동기화 흉내로 SIM 접견 파일을 다시 넣는다 — 성공 건 파일은 배치 끝에 지운다. */
+    /** 보라미 동기화 흉내로 FXT 접견 파일을 다시 넣는다 — 성공 건 파일은 배치 끝에 지운다. */
     private void placeMeets() {
-        inboundSync.sync(new SimInboundSync.Request(Set.of(InboundKind.MEET), null, null, null, null, DummyTarget.SIMULATOR, null), "TEST");
+        inboundSync.sync(new TestInboundSync.Request(Set.of(InboundKind.MEET), null, null, null, null, TestTarget.SEEDER, null), "TEST");
     }
 
     private VoiceBatchResult runBatch() {
@@ -173,9 +175,9 @@ class VoiceBatchWf9SpoolTest {
     }
 
     @Test
-    @DisplayName("커넥터가 실제로 가리지 않은 전사(mode=MOCK · BYPASS)는 WF9 로 보내지 않는다 — 배치 결과는 그대로")
+    @DisplayName("커넥터가 실제로 가리지 않은 전사(mode=테스트 · BYPASS)는 WF9 로 보내지 않는다 — 배치 결과는 그대로")
     void nonDeidentModeSpoolsNothing() throws Exception {
-        for (String mode : new String[]{"MOCK", "BYPASS"}) {
+        for (String mode : new String[]{"TEST", "BYPASS"}) {
             idempotency.clearAll();
             placeMeets();   // 앞 회차가 성공 건 파일을 지웠다
             doAnswer(inv -> {

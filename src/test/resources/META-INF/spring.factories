@@ -1,0 +1,1 @@
+org.springframework.context.ApplicationContextInitializer=egovframework.unstructured.collector.common.config.BoramiTestDbInitializer,egovframework.unstructured.collector.common.transfer.TestConnectorInitializer

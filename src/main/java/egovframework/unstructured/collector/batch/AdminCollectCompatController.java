@@ -44,7 +44,7 @@ public class AdminCollectCompatController {
                     음성 → (`include-image=true` 면) 이미지. 내부는 `/internal/batch/run` 과 같다.
 
                     - 200 `Response{result:{accepted:true, kind, execId, status:"RUNNING", hint}}` — execId 는 로그 컬렉터 채번 값(잠깐 안 오면 접수 handle)
-                    - **409** `{message, execId}` — 이미 실행 중(스케줄 · 재처리 · 시뮬레이터 점유 포함). `execId` 는 돌고 있는 배치.
+                    - **409** `{message, execId}` — 이미 실행 중(스케줄 · 재처리 · 시험 화면 점유 포함). `execId` 는 돌고 있는 배치.
                       예전 200 `{accepted:false}`(data-collector 규약)는 admin-api 가 성공으로 받아 거짓 성공이 떠서 409 로 바꿨다(2026-10-21)
                     - 400 `{message}` — `to` 형식 오류 · 미래 · 이미 그 시각까지 수집함. `message` 는 **화면에 그대로 뜨는 짧은 안내**(공백 포함 60자 이내)만 —
                       targetToDtm · 실행 ID 같은 내부 값과 자세한 사유는 수집기 서버 로그(WARN `[Admin/PL] 요청 거절(400)`)에 남는다.

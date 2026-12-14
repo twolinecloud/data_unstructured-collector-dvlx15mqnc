@@ -116,9 +116,9 @@ public class SyncedFolderAcquirer implements SourceFileAcquirer {
     }
 
     @Override
-    public String photoSourceLabel(boolean sim) {
+    public String photoSourceLabel() {
         String sorted = sorter.disabledReason(InboundKind.PHOTO) == null ? " → " + slash(locator.sortedRoot(InboundKind.PHOTO)) : "";
-        return "동기화 폴더(" + slash(locator.root(InboundKind.PHOTO)) + sorted + ")" + (sim ? " · SIM 검증" : "");
+        return "동기화 폴더(" + slash(locator.root(InboundKind.PHOTO)) + sorted + ")";
     }
 
     /** 끝난 건의 동기화 파일을 지우고 보관 기간 청소를 한다({@link InboundCleaner}). 예외를 밖으로 던지지 않는다. */

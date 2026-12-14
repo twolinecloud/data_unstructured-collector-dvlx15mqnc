@@ -66,7 +66,7 @@ public class InmatePhotoRepository {
         }
     }
 
-    /** 표시용 — 이 행을 넣는 UPSERT 를 값을 채운 SQL 로(실행은 바인딩 그대로). 6번 탭 단계별 실행 기록이 쓴다. */
+    /** 표시용 — 이 행을 넣는 UPSERT 를 값을 채운 SQL 로(실행은 바인딩 그대로). 단계별 실행 기록이 쓴다. */
     public String upsertSqlFor(PhotoRow r, java.sql.Timestamp now) {
         String v = "(" + String.join(", ", lit(r.corrNo()), String.valueOf(r.imageSn()), lit(r.imageCmmnFileId()),
                 lit(r.docId()), lit(r.sourcePath()), lit(r.photoPath()), String.valueOf(r.fileSize()), lit(r.fileExt()),
@@ -224,16 +224,20 @@ public class InmatePhotoRepository {
                 + "   AND (b.photo_ref IS NULL OR b.photo_ref <> p.photo_path))"));
     }
 
-    /** 매핑 현황 — 전체 행 수와 접두(시뮬레이션) 행 수. */
-    public Map<String, Object> stats(String simPrefix) {
+    /** 매핑 현황 — 전체 행 수. */
+    public Map<String, Object> stats() {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("total", db.jdbc().queryForObject("SELECT COUNT(*) FROM " + photo(), Long.class));
-        m.put("sim", db.jdbc().queryForObject("SELECT COUNT(*) FROM " + photo() + " WHERE corr_no LIKE ?", Long.class,
-                simPrefix + "%"));
         return m;
     }
 
-    /** 시뮬레이션 매핑 행을 지운다 — 접두로만. 실제 수용자 행은 손대지 않는다. */
+    /** 접두로 고른 매핑 행 수 — 시험 데이터 정리 확인용. */
+    public long countByPrefix(String prefix) {
+        Long n = db.jdbc().queryForObject("SELECT COUNT(*) FROM " + photo() + " WHERE corr_no LIKE ?", Long.class, prefix + "%");
+        return n == null ? 0L : n;
+    }
+
+    /** 시험 데이터 매핑 행을 지운다 — 접두로만. 실제 수용자 행은 손대지 않는다. */
     public int deleteByPrefix(String prefix) {
         if (prefix == null || prefix.length() < 4) {
             throw new IllegalArgumentException("접두가 너무 짧다 — 실제 행을 지울 수 있다: " + prefix);

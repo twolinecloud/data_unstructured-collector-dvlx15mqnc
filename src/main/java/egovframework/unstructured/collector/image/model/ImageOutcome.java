@@ -13,7 +13,7 @@ public record ImageOutcome(
         String format,
         String errMsg,
         long elapsedMs,
-        boolean injected      // 의도적 실패(6번 탭 실패 주입)로 실패했다 — 실제 오류와 나눠 센다
+        boolean injected      // 의도적 실패(시험 실패 주입)로 실패했다 — 실제 오류와 나눠 센다
 ) {
 
     public static ImageOutcome success(ImageTarget t, String mapResult, String path, long size, String format, long ms) {

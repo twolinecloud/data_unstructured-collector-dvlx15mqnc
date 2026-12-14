@@ -11,7 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SttResultWithTextTest {
 
     private static SttResult raw() {
-        return new SttResult("저 김수용인데요\n연락처 010-1234-5678", "MOCK", 9.0, false, "ko", List.of(
+        return new SttResult("저 김수용인데요\n연락처 010-1234-5678", "TEST", 9.0, false, "ko", List.of(
                 new SttResult.Segment(0, 0, 4.5, "저 김수용인데요"),
                 new SttResult.Segment(1, 4.5, 9.0, "연락처 010-1234-5678")));
     }

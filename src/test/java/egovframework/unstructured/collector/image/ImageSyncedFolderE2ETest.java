@@ -9,7 +9,7 @@ import egovframework.unstructured.collector.common.inbound.SyncedFolderAcquirer;
 import egovframework.unstructured.collector.image.batch.ImageCollectService;
 import egovframework.unstructured.collector.image.model.ImageOutcome;
 import egovframework.unstructured.collector.image.model.ImageStage;
-import egovframework.unstructured.collector.image.sim.ImageSimulationService;
+import egovframework.unstructured.collector.image.seed.TestImageSeeder;
 import egovframework.unstructured.collector.image.store.InmatePhotoRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -61,17 +61,16 @@ import static org.mockito.Mockito.verify;
         "image.admin-db.username=sa",
         "image.admin-db.password=",
         "image.chunk-size=2",
-        "voice.source.mode=MOCK",
+        "voice.source.mode=DIRECT_JDBC", "voice.source.direct-db.url=" + egovframework.unstructured.collector.common.config.BoramiTestDb.URL, "voice.source.direct-db.username=" + egovframework.unstructured.collector.common.config.BoramiTestDb.USER,
         "voice.decrypt.mode=REAL",
         "log-collector.enabled=false",
         "agent-connector.enabled=false",
-        "voice.sim.seed-on-startup=false",
         "voice.sync.wait-timeout-sec=10",
         "voice.sync.stable-check-ms=20",
         // 예산 0 = 한 번 보고 끝(시험이 30분을 기다리지 않게)
         "voice.inbound.reconcile.budget-min=0",
-        // 파일은 시험이 직접 놓고 뺀다 — 시뮬레이션 생성 뒤 자동 동기화 흉내(SimInboundSync · 2-7)를 끈다
-        "voice.sim.inbound-sync-auto=false"
+        // 파일은 시험이 직접 놓고 뺀다 — 시험 데이터 생성 뒤 자동 동기화 흉내(TestInboundSync · 2-7)를 끈다
+        "voice.fixture.inbound-sync-auto=false"
 })
 @ActiveProfiles("local")
 class ImageSyncedFolderE2ETest {
@@ -94,7 +93,7 @@ class ImageSyncedFolderE2ETest {
     @Autowired
     private ImageCollectService collect;
     @Autowired
-    private ImageSimulationService sim;
+    private TestImageSeeder seeder;
     @Autowired
     private InmatePhotoRepository photos;
     @Autowired
@@ -112,7 +111,7 @@ class ImageSyncedFolderE2ETest {
 
     @BeforeEach
     void setUp() throws IOException {
-        sim.clean();
+        seeder.clean();
         photoDir = Path.of(dirs.receivePhoto());
         sortedDir = Path.of(dirs.sortedPhoto());
         assertThat(photoDir).as("기동 때 사진 동기화 폴더를 만든다").isDirectory();
@@ -126,7 +125,7 @@ class ImageSyncedFolderE2ETest {
 
     @AfterEach
     void cleanAfter() {
-        sim.clean();
+        seeder.clean();
     }
 
     private static void emptyDir(Path dir) throws IOException {
@@ -151,17 +150,17 @@ class ImageSyncedFolderE2ETest {
     }
 
     private static String corrNo(int i) {
-        return ImageSimulationService.corrNo(i);
+        return TestImageSeeder.corrNo(i);
     }
 
-    /** 시뮬레이션 수용자 i 의 최신 사진(순번 2) DOC_ID. */
+    /** 시험 데이터 수용자 i 의 최신 사진(순번 2) DOC_ID. */
     private static String docId(int i) {
-        return "SIMIMGD%05d2".formatted(i);
+        return "FXTIMGD%05d2".formatted(i);
     }
 
     /** 보라미 동기화 흉내 — 생성기 원본을 오늘 날짜 폴더에 {DOC_ID}.jpg 로 놓는다. */
     private Path place(int i) throws IOException {
-        Path src = sim.originalDir().resolve(corrNo(i) + "_2.jpg");
+        Path src = seeder.originalDir().resolve(corrNo(i) + "_2.jpg");
         Path dst = photoDir.resolve(today).resolve(docId(i) + ".jpg");
         Files.createDirectories(dst.getParent());
         Files.copy(src, dst, StandardCopyOption.REPLACE_EXISTING);
@@ -173,9 +172,8 @@ class ImageSyncedFolderE2ETest {
         return sortedDir.resolve(today).resolve(docId(i) + ".jpg");
     }
 
-    private ImageCollectService.ImageRunResult runSim(Map<String, ImageStage> inject) {
-        return collect.run(new ImageCollectService.ImageRunRequest(null, ImageSimulationService.PREFIX, null, 2, false,
-                0L, "TEST", true, null, inject));
+    private ImageCollectService.ImageRunResult runSeed(Map<String, ImageStage> inject) {
+        return collect.run(new ImageCollectService.ImageRunRequest(null, null, 2, false, "TEST", true, inject));
     }
 
     private static ImageOutcome outcome(ImageCollectService.ImageRunResult r, int i) {
@@ -186,7 +184,7 @@ class ImageSyncedFolderE2ETest {
     @DisplayName("정상 4 · 미도착 1 — 청크 셋이 예산 하나 · 성공 건 파일은 배치 끝에 지움 · 미도착은 장부(DOC_ID 만) · filekey 상대 경로")
     void normalMissingSharedBudgetCleanup() throws IOException {
         assertThat(acquirer).isInstanceOf(SyncedFolderAcquirer.class);
-        sim.seed(5);
+        seeder.seed(5);
         List<Path> placed = new ArrayList<>();
         for (int i = 1; i <= 4; i++) {
             placed.add(place(i));
@@ -196,7 +194,7 @@ class ImageSyncedFolderE2ETest {
         Files.write(old, new byte[]{1, 2, 3});
         Files.setLastModifiedTime(old, FileTime.from(Instant.parse("2020-01-01T00:00:00Z")));
 
-        ImageCollectService.ImageRunResult r = runSim(null);
+        ImageCollectService.ImageRunResult r = runSeed(null);
 
         assertThat(r.success()).as("실패: %s", r.outcomes()).isEqualTo(4);
         assertThat(r.fail()).isEqualTo(1);
@@ -237,16 +235,16 @@ class ImageSyncedFolderE2ETest {
     @DisplayName("다음 실행 — 전에도 없던 건은 한 번만 본다((나) 무리) · 변경 없음 건에 같은 사진이 다시 오면 지운다")
     @SuppressWarnings("unchecked")
     void knownMissLooksOnceAndUnchangedFileCleaned() throws IOException {
-        sim.seed(3);
+        seeder.seed(3);
         place(1);
         place(2);
-        ImageCollectService.ImageRunResult first = runSim(null);
+        ImageCollectService.ImageRunResult first = runSeed(null);
         assertThat(first.fail()).isEqualTo(1);
         assertThat(ledger()).contains(docId(3));
         Path again = place(1);   // 보라미가 같은 사진을 다시 넣었다
         clearInvocations(acquirer);
 
-        ImageCollectService.ImageRunResult second = runSim(null);
+        ImageCollectService.ImageRunResult second = runSeed(null);
 
         assertThat(second.skipped()).as("변경 없음 2").isEqualTo(2);
         assertThat(outcome(second, 3).errMsg()).contains("동기화 폴더에 파일이 없다 — " + docId(3) + ".* · 한 번 확인 · 기다리지 않음");
@@ -262,12 +260,12 @@ class ImageSyncedFolderE2ETest {
     @Test
     @DisplayName("같은 사진(DOC_ID)을 두 수용자가 쓴다 — 하나라도 실패면 남기고, 모두 끝나면(성공 · 변경 없음) 지운다")
     void sharedDocIdDeletedOnlyWhenAllDone() throws IOException {
-        sim.seed(3);
-        boramiJdbc.update("UPDATE " + tables.smsmCmfiBs() + " SET DOC_ID = ? WHERE CMMN_FILE_ID = ?", docId(1), "SIMIMGF000022");
+        seeder.seed(3);
+        boramiJdbc.update("UPDATE " + tables.smsmCmfiBs() + " SET DOC_ID = ? WHERE CMMN_FILE_ID = ?", docId(1), "FXTIMGF000022");
         Path shared = place(1);
         Path own = place(3);
 
-        ImageCollectService.ImageRunResult r = runSim(Map.of(corrNo(2), ImageStage.MAP));
+        ImageCollectService.ImageRunResult r = runSeed(Map.of(corrNo(2), ImageStage.MAP));
 
         assertThat(r.success()).as("실패: %s", r.outcomes()).isEqualTo(2);
         assertThat(outcome(r, 2).injected()).isTrue();
@@ -276,7 +274,7 @@ class ImageSyncedFolderE2ETest {
         assertThat(own).doesNotExist();
         assertThat(sorted(3)).doesNotExist();
 
-        ImageCollectService.ImageRunResult again = runSim(null);
+        ImageCollectService.ImageRunResult again = runSeed(null);
 
         assertThat(outcome(again, 2).isSuccess()).as("실패: %s", again.outcomes()).isTrue();
         assertThat(sorted(1)).as("이번엔 그 사진을 쓰는 건이 모두 끝났다").doesNotExist();
@@ -285,11 +283,10 @@ class ImageSyncedFolderE2ETest {
     @Test
     @DisplayName("일부만 본 실행(상한 지정)은 끝난 건도 지우지 않는다 — 같은 사진을 쓰는 다른 수용자를 못 봤을 수 있다")
     void partialRunKeepsFiles() throws IOException {
-        sim.seed(2);
+        seeder.seed(2);
         Path p1 = place(1);
 
-        ImageCollectService.ImageRunResult r = collect.run(new ImageCollectService.ImageRunRequest(null,
-                ImageSimulationService.PREFIX, 1, 2, false, 0L, "TEST", true, null, null));
+        ImageCollectService.ImageRunResult r = collect.run(new ImageCollectService.ImageRunRequest(null, 1, 2, false, "TEST", true, null));
 
         assertThat(r.success()).as("실패: %s", r.outcomes()).isEqualTo(1);
         assertThat(p1).as("수신 폴더에서는 옮겼다").doesNotExist();
@@ -300,10 +297,10 @@ class ImageSyncedFolderE2ETest {
     @Test
     @DisplayName("사진 동기화 폴더를 못 읽으면 기다리지 않고 받을 건만 실패 — 미도착 장부에는 적지 않는다")
     void unreadableFolderFailsWithoutLedger() throws IOException {
-        sim.seed(2);
+        seeder.seed(2);
         Files.delete(photoDir);
         try {
-            ImageCollectService.ImageRunResult r = runSim(null);
+            ImageCollectService.ImageRunResult r = runSeed(null);
 
             assertThat(r.fail()).isEqualTo(2);
             assertThat(r.outcomes()).allSatisfy(o -> assertThat(o.errMsg()).contains("동기화 폴더를 읽을 수 없다"));

@@ -26,8 +26,8 @@ class InmatePidGeneratorTest {
     @Test
     @DisplayName("같은 교정번호는 항상 같은 PID 가 된다")
     void deterministic() {
-        String a = generator.of("MOCK0000000000001");
-        String b = generator.of("MOCK0000000000001");
+        String a = generator.of("TEST0000000000001");
+        String b = generator.of("TEST0000000000001");
 
         assertThat(a).isEqualTo(b);
     }
@@ -35,14 +35,14 @@ class InmatePidGeneratorTest {
     @Test
     @DisplayName("다른 교정번호는 다른 PID 가 된다")
     void distinct() {
-        assertThat(generator.of("MOCK0000000000001"))
-                .isNotEqualTo(generator.of("MOCK0000000000002"));
+        assertThat(generator.of("TEST0000000000001"))
+                .isNotEqualTo(generator.of("TEST0000000000002"));
     }
 
     @Test
     @DisplayName("PID 에 교정번호가 그대로 드러나지 않는다")
     void doesNotLeakCorrNo() {
-        String corrNo = "MOCK0000000000001";
+        String corrNo = "TEST0000000000001";
 
         String pid = generator.of(corrNo);
 
@@ -53,10 +53,10 @@ class InmatePidGeneratorTest {
     @Test
     @DisplayName("salt 가 다르면 같은 교정번호라도 다른 PID 가 된다")
     void saltChangesEverything() {
-        String before = generator.of("MOCK0000000000001");
+        String before = generator.of("TEST0000000000001");
         ReflectionTestUtils.setField(generator, "salt", "another-salt");
 
-        assertThat(generator.of("MOCK0000000000001")).isNotEqualTo(before);
+        assertThat(generator.of("TEST0000000000001")).isNotEqualTo(before);
     }
 
     @Test

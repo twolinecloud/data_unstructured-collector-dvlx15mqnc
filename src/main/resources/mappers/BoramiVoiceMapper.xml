@@ -8,7 +8,7 @@
   ── 2026-09-12 실DB(borami-db) 확인 결과를 반영했다 ──────────────────────────
     · 테이블이 스키마로 나뉘어 있다 : im.tb_imsc_ptpr_dt · re.tb_rerd_tfin_ds · im.tb_imph_ucdr_ds
       (회의 축어록 [00:17:26] "TVG의 RE면 RE점, IM이면 IM점" 이 이것)
-    · TB_SMSM_CMFI_BS 는 borami-db 에 없다 → 접견 3단 조인 불가(개발계는 모의 표를 만든다 · common-file-mode=MOCK_DEV)
+    · TB_SMSM_CMFI_BS 는 borami-db 에 없다 → 접견 3단 조인 불가(개발계는 참조 표를 만든다 · common-file-mode=REF_DEV)
     · 플래그 값 도메인이 문서와 다르다 : TELP_PTCR_PRSR_YN = '0' (문서엔 값 정의 없음)
     그래서 테이블명(${p.t*})과 플래그 값(#{p.flag*})을 전부 밖에서 받는다.
 

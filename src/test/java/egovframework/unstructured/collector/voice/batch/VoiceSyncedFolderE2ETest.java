@@ -60,19 +60,21 @@ class VoiceSyncedFolderE2ETest {
 
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry registry) {
-        registry.add("voice.source.mode", () -> "MOCK");
+        registry.add("voice.source.mode", () -> "DIRECT_JDBC");
+        registry.add("voice.source.direct-db.url", () -> egovframework.unstructured.collector.common.config.BoramiTestDb.URL);
+        registry.add("voice.source.direct-db.username", () -> egovframework.unstructured.collector.common.config.BoramiTestDb.USER);
         registry.add("log-collector.enabled", () -> "false");
         registry.add("voice.dirs.base-dir", () -> tmp.toString());
         registry.add("voice.dirs.receive-meet", () -> tmp.resolve("esb/meet").toString());
         registry.add("voice.dirs.receive-phone", () -> tmp.resolve("raw/phone").toString());
         registry.add("voice.dirs.work", () -> tmp.resolve("work").toString());
-        registry.add("voice.dirs.sim-original", () -> tmp.resolve("sim_original").toString());
+        registry.add("test.seed-original-dir", () -> tmp.resolve("seed_original").toString());
         registry.add("voice.sync.wait-timeout-sec", () -> "15");
         registry.add("voice.sync.stable-check-ms", () -> "50");
         // 예산 0 = 한 번 보고 끝(시험이 30분을 기다리지 않게)
         registry.add("voice.inbound.reconcile.budget-min", () -> "0");
-        // 파일은 시험이 직접 놓고 뺀다 — 시뮬레이션 생성 뒤 자동 동기화 흉내(SimInboundSync · 2-7)를 끈다
-        registry.add("voice.sim.inbound-sync-auto", () -> "false");
+        // 파일은 시험이 직접 놓고 뺀다 — 시험 데이터 생성 뒤 자동 동기화 흉내(TestInboundSync · 2-7)를 끈다
+        registry.add("voice.fixture.inbound-sync-auto", () -> "false");
         // 놓는 파일이 평문 무음 WAV 라 복호화를 건너뛴다
         registry.add("voice.decrypt.mode", () -> "SKIP");
     }
@@ -82,7 +84,7 @@ class VoiceSyncedFolderE2ETest {
     @Autowired
     private IdempotencyGuard idempotency;
     @Autowired
-    private egovframework.unstructured.collector.voice.source.SimulationDataService sim;
+    private egovframework.unstructured.collector.voice.source.TestDataSeeder seeder;
     @Autowired
     private BoramiSourceClient source;
     @Autowired
@@ -108,7 +110,7 @@ class VoiceSyncedFolderE2ETest {
 
     @BeforeEach
     void setUp() throws IOException {
-        sim.seed();
+        seeder.seed();
         idempotency.clearAll();
         meetDir = Path.of(dirs.receiveMeet());
         for (Path dir : List.of(meetDir, Path.of(dirs.sortedMeet()))) {   // 수신 폴더 · 후처리 정리 폴더
@@ -127,13 +129,13 @@ class VoiceSyncedFolderE2ETest {
         clearInvocations(watcher);
     }
 
-    /** 시뮬레이션 접견 대상 — 교정번호 · 녹취 키 순(놓는 자리를 정하려고). */
+    /** 시험 데이터 접견 대상 — 교정번호 · 녹취 키 순(놓는 자리를 정하려고). */
     private List<VoiceTarget> meetTargets() {
         List<VoiceTarget> ts = source.findMeetTargets(wideWindow(), props.batch().speclMngSeCd(), 100).stream()
                 // 시험 실행이 집는 것과 같게 — 대시보드 더미(DMY)는 뺀다(VoiceCollectService.scopeForRun)
-                .filter(t -> !egovframework.unstructured.collector.mock.DummyTarget.DASHBOARD.ownsKey(t.idempotencyKey()))
+                .filter(t -> !egovframework.unstructured.collector.fixture.TestTarget.DASHBOARD.ownsKey(t.idempotencyKey()))
                 .sorted(Comparator.comparing(VoiceTarget::idempotencyKey)).toList();
-        assertThat(ts).as("시뮬레이션 접견 7건").hasSize(7);
+        assertThat(ts).as("시험 데이터 접견 7건").hasSize(7);
         assertThat(ts.stream().map(VoiceTarget::docId).collect(Collectors.toSet())).as("DOC_ID 가 건마다 다르다").hasSize(7);
         return ts;
     }

@@ -12,33 +12,10 @@ import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
 import javax.sql.DataSource;
 
-/** 보라미 DataSource — 원천 DB(DIRECT_JDBC) · H2 모의 보라미(voice.source.mode=MOCK 일 때만) + 라우터. */
+/** 보라미 DataSource — 원천 DB(DIRECT_JDBC) + 라우터. */
 @Log4j2
 @Configuration
 public class BoramiDataSourceConfig {
-
-    /** H2 모의 보라미 — 조회 모드가 MOCK 일 때만 만든다(운영 · 개발계 DIRECT_JDBC 에는 없다). */
-    @Bean(name = "h2DataSource")
-    @ConditionalOnProperty(prefix = "voice.source", name = "mode", havingValue = "MOCK", matchIfMissing = true)
-    public DataSource h2DataSource(VoiceProperties props, SourcePoolPeak peak) {
-        VoiceProperties.LocalH2 h2 = props.source().localH2();
-        // 성능 테스트의 'Hikari 최고 연결 수' — 빌릴 때마다 사용 중 수를 한 번 읽는다. 풀 동작은 그대로다.
-        HikariDataSource ds = new SourcePoolPeak.Metered(peak);
-        ds.setPoolName("borami-h2");
-        ds.setJdbcUrl(h2.url());
-        ds.setUsername(h2.username());
-        ds.setPassword(h2.password());
-        ds.setMaximumPoolSize(Math.max(1, h2.maxPoolSize()));
-        ds.setMinimumIdle(1);
-        applyLeakDetection(ds, h2.leakDetectionThresholdMs());
-        // Mock 스키마(DROP/CREATE) + 필터 검증용 행.
-        ResourceDatabasePopulator populator = new ResourceDatabasePopulator(
-                new ClassPathResource("schema-borami-mock.sql"), new ClassPathResource("data-borami-mock.sql"));
-        populator.setSqlScriptEncoding("UTF-8");
-        populator.execute(ds);
-        log.info("[DB] H2 Mock 보라미 준비 — {}", h2.url());
-        return ds;
-    }
 
     @Bean(name = "directDataSource")
     public DataSource directDataSource(VoiceProperties props, SourcePoolPeak peak) {
@@ -76,9 +53,7 @@ public class BoramiDataSourceConfig {
     /** 선언 타입을 {@link BoramiDbRouter} 로 둔다 — {@code DataSource} 로 두면 이 빈이 만들어지기 전에 라우터를 타입으로 찾는 빈(DbKindDetector 등)이 '없음' 으로 실패한다. */
     @Bean
     @Primary
-    public BoramiDbRouter dataSource(VoiceModeState modeState,
-                                 @org.springframework.beans.factory.annotation.Qualifier("h2DataSource") ObjectProvider<DataSource> h2,
-                                 @org.springframework.beans.factory.annotation.Qualifier("directDataSource") DataSource direct) {
-        return new BoramiDbRouter(modeState, h2.getIfAvailable(), direct);
+    public BoramiDbRouter dataSource(@org.springframework.beans.factory.annotation.Qualifier("directDataSource") DataSource direct) {
+        return new BoramiDbRouter(direct);
     }
 }

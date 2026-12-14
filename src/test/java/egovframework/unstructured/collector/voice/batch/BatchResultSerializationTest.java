@@ -29,7 +29,7 @@ class BatchResultSerializationTest {
 
     private static VoiceTarget meet(int i) {
         return new VoiceTarget(VoiceKind.MEET, "CORR" + i, "TARE-000" + i, "DOC",
-                true, null, "/data001", "mock_meet_00" + i + ".m4a", null, LocalDateTime.now());
+                true, null, "/data001", "test_meet_00" + i + ".m4a", null, LocalDateTime.now());
     }
 
     private VoiceBatchResult sample(int fail) {
@@ -38,13 +38,13 @@ class BatchResultSerializationTest {
             outcomes.add(i < fail
                     ? FileProcOutcome.fail(meet(i), FileProcOutcome.STEP_COLLECT,
                             "ResourceAccessException: I/O error on POST — Connection refused", 10L)
-                    : FileProcOutcome.success(meet(i), 1234L, 300, "agent-connector:mock/meet-TARE-000" + i + ".json", 20L));
+                    : FileProcOutcome.success(meet(i), 1234L, 300, "agent-connector:test/meet-TARE-000" + i + ".json", 20L));
         }
         List<VoiceBatchResult.StepLog> steps = List.of(
                 new VoiceBatchResult.StepLog("COLLECT", "20260916TST00101", fail == 0 ? "SUCCESS" : "PARTIAL", 10, 10 - fail, fail, 1, true),
                 new VoiceBatchResult.StepLog("ANALYZE", "20260916TST00102", "SUCCESS", 10 - fail, 10 - fail, 0, 2, true));
         return new VoiceBatchResult("20260916TST001", true, "DAILY[...]", 10, 10 - fail, fail,
-                0, 1234L, Map.of("mode", "MOCK", "endpoint", "MOCK", "sent", "2"), steps, outcomes);
+                0, 1234L, Map.of("mode", "TEST", "endpoint", "TEST", "sent", "2"), steps, outcomes);
     }
 
     @Test
@@ -58,11 +58,11 @@ class BatchResultSerializationTest {
     }
 
     @Test
-    @DisplayName("에이전트 커넥터 전송 요약·T2 단계·파일별 전송 위치(sttPath)가 응답에 실린다 — 시뮬레이터가 그대로 그린다")
+    @DisplayName("에이전트 커넥터 전송 요약·T2 단계·파일별 전송 위치(sttPath)가 응답에 실린다 — 시험 화면이 그대로 그린다")
     void serializesOutputsAndSteps() throws Exception {
         JsonNode json = mapper.readTree(mapper.writeValueAsString(sample(0)));
 
-        assertThat(json.path("transfer").path("mode").asText()).isEqualTo("MOCK");
+        assertThat(json.path("transfer").path("mode").asText()).isEqualTo("TEST");
         assertThat(json.path("steps")).hasSize(2);
         assertThat(json.path("steps").get(0).path("stepTypeCd").asText()).isEqualTo("COLLECT");
         assertThat(json.path("steps").get(1).path("stepTypeCd").asText()).isEqualTo("ANALYZE");

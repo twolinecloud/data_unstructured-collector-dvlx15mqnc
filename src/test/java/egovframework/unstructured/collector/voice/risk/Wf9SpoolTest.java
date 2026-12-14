@@ -99,10 +99,10 @@ class Wf9SpoolTest {
     }
 
     @Test
-    @DisplayName("비식별 관문 — 커넥터가 실제로 가린 건(mode=DEIDENT)만. MOCK · BYPASS · OFF · null 은 원문일 수 있어 넣지 않는다")
+    @DisplayName("비식별 관문 — 커넥터가 실제로 가린 건(mode=DEIDENT)만. 테스트 · BYPASS · OFF · null 은 원문일 수 있어 넣지 않는다")
     void onlyDeidentedTranscripts() throws Exception {
         Wf9Spool s = spool(new Wf9TestSupport.Props());
-        for (String mode : new String[]{"MOCK", "BYPASS", "OFF", null, "deident"}) {
+        for (String mode : new String[]{"TEST", "BYPASS", "OFF", null, "deident"}) {
             assertThat(s.offer("E", meet("M-" + mode), masked(), mode, false)).as("mode " + mode).isFalse();
         }
         assertThat(s.list()).isEmpty();
@@ -127,7 +127,7 @@ class Wf9SpoolTest {
         assertThat(offer(s, "E", noCorr)).isFalse();
         VoiceTarget noTime = new VoiceTarget(meet("A5").kind(), "2026000123", "A5", null, false, null, null, null, null, null);
         assertThat(offer(s, "E", noTime)).isFalse();
-        assertThat(s.offer("E", meet("A6"), new SttResult(" ", "MOCK", 3, false), Wf9Spool.DEIDENT_MODE, false)).isFalse();
+        assertThat(s.offer("E", meet("A6"), new SttResult(" ", "TEST", 3, false), Wf9Spool.DEIDENT_MODE, false)).isFalse();
         assertThat(s.offer("E", meet("A6"), null, Wf9Spool.DEIDENT_MODE, false)).isFalse();
         assertThat(s.list()).isEmpty();
 
@@ -171,7 +171,7 @@ class Wf9SpoolTest {
         assertThat(segs).hasSize(1);
         assertThat(segs.path(0).path("text").asText()).isEqualTo(Wf9TestSupport.MASKED_1);
 
-        SttResult late = new SttResult("늦은 구간", "MOCK", 10, false, "ko",
+        SttResult late = new SttResult("늦은 구간", "TEST", 10, false, "ko",
                 List.of(new SttResult.Segment(0, 5.0, 6.0, "늦은 구간")));
         assertThat(s.offer("E", meet("C2"), late, Wf9Spool.DEIDENT_MODE, false)).as("2초 안에 시작하는 구간 없음").isFalse();
         assertThat(s.list()).hasSize(1);

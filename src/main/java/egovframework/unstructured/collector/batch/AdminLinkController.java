@@ -107,12 +107,12 @@ public class AdminLinkController {
 
                     - **202** `{execId, status:"RUNNING", execIdSource, ...}` — 접수하고 곧바로 돌려준다. execId 는 로그 컬렉터가 채번한 실제 값
                       (`execIdSource=COLLECTOR`). 잠깐 기다려도 안 오면 접수 handle(`HANDLE`) — 진행은 `GET /internal/batch/status?execId=`
-                    - **409** — 이미 실행 중(스케줄 · 재처리 · 시뮬레이터 수동 배치 포함). 본문에 실행 중 execId
+                    - **409** — 이미 실행 중(스케줄 · 재처리 · 시험 화면 수동 배치 포함). 본문에 실행 중 execId
                     - **400** — `dataTypeCd` 가 `UNSTRUCTURED` 가 아님(주소 설정 오류) · `targetToDtm` 형식 오류 · 미래 · 이미 그 시각까지 수집함.
                       `message` 는 화면용 짧은 안내(공백 포함 60자 이내)만 — 내부 값 · 자세한 사유는 서버 로그(WARN `[Admin] 요청 거절(400)`)
                     - `targetToDtm` 은 ISO 문자열(`2026-10-02T10:00:00` · 공백 구분)과 배열 `[2026,10,2,10,0]`(`[yyyy, MM, dd, HH, mm(, ss)]`)을 다 받는다
                     - 음성 → (`unstructured.batch.include-image=true` 면 — 개발계 기본) 이미지 순차
-                    - 시뮬레이터 데이터(`SIM…`)는 집지 않는다 — 시뮬레이터 수동 시험 전용. 대시보드 더미(`DMY…`)와 실제 행만
+                    - 대시보드 더미(`DMY…`)와 실제 행을 집는다
                     """)
     @PostMapping("/batch/run")
     public ResponseEntity<Map<String, Object>> run(@RequestBody(required = false) BatchRunReq body) {

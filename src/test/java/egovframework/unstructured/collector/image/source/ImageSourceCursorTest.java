@@ -210,26 +210,6 @@ class ImageSourceCursorTest {
     }
 
     @Test
-    @DisplayName("접두 실행은 시험 데이터 전용 — 그 접두만 · 수용상태로 거르지 않는다 · 실제 수집은 수용자기본에 없는 합성 행을 받지 않는다")
-    void prefixRunIsTestData() {
-        inmates(2, i -> "DMYIMG261123000" + i, i -> null);
-        inmates(2, i -> "SIMIMG261123000" + i, i -> null);
-        inmates(2, ImageSourceCursorTest::corr, i -> i == 1 ? "Y" : "N");
-
-        List<String> real = drain(service().open(ImageSourceService.Selection.all(null), 10)).stream().flatMap(List::stream)
-                .map(ImageTarget::corrNo).toList();
-        assertThat(real).containsExactly(corr(1));
-
-        List<String> simRun = drain(service().open(new ImageSourceService.Selection(null, "SIMIMG", null), 1)).stream()
-                .flatMap(List::stream).map(ImageTarget::corrNo).toList();
-        assertThat(simRun).containsExactly("SIMIMG2611230001", "SIMIMG2611230002");
-
-        List<String> realPrefix = drain(service().open(new ImageSourceService.Selection(null, "2026", null), 10)).stream()
-                .flatMap(List::stream).map(ImageTarget::corrNo).toList();
-        assertThat(realPrefix).as("접두 실행은 수용상태로 거르지 않는다").containsExactly(corr(1), corr(2));
-    }
-
-    @Test
     @DisplayName("limit — 청크를 넘어 총수로 자른다(5명 · 청크 2 → 2 · 2 · 1 · 0)")
     void limitCapsAcrossChunks() {
         inmates(9, ImageSourceCursorTest::corr, i -> "Y");
@@ -243,7 +223,7 @@ class ImageSourceCursorTest {
         inmates(6, ImageSourceCursorTest::corr, i -> i == 4 ? "N" : "Y");
         List<String> ask = List.of(corr(5), corr(1), " " + corr(4) + " ", corr(1), corr(3), corr(99));
 
-        List<List<ImageTarget>> chunks = drain(service().open(new ImageSourceService.Selection(ask, null, null), 2));
+        List<List<ImageTarget>> chunks = drain(service().open(new ImageSourceService.Selection(ask, null), 2));
 
         assertThat(chunks.stream().flatMap(List::stream).map(ImageTarget::corrNo))
                 .containsExactlyInAnyOrder(corr(5), corr(1), corr(3));

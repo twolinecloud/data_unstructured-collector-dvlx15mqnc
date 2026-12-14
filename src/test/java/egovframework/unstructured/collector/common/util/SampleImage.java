@@ -8,7 +8,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 
-/** 시뮬레이션용 더미 수용자 사진(JPEG) — 실제로 열리는 이미지다. */
+/** 시험 데이터용 더미 수용자 사진(JPEG) — 실제로 열리는 이미지다. */
 public final class SampleImage {
 
     public static final int WIDTH = 120;

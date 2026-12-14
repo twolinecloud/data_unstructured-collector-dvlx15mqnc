@@ -67,7 +67,7 @@ final class Wf9TestSupport {
 
     /** 구간 둘(0~2초 · 2.5~4초) · 길이 4.2초. */
     static SttResult masked() {
-        return new SttResult(MASKED_1 + "\n" + MASKED_2, "MOCK", 4.2, false, "ko", List.of(
+        return new SttResult(MASKED_1 + "\n" + MASKED_2, "TEST", 4.2, false, "ko", List.of(
                 new SttResult.Segment(0, 0.0, 2.0, MASKED_1),
                 new SttResult.Segment(1, 2.5, 4.0, MASKED_2)));
     }

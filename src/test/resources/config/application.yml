@@ -1,18 +1,15 @@
 # 테스트 전용 — 운영 설정(src/main/resources/application.yml)에 겹쳐 얹힌다(classpath:/config/ 가 우선).
 #
-# 에이전트 커넥터 전송은 MOCK — 테스트에서 네트워크로 나가지 않는다(수집기 안에서 수신증만 만든다).
+# 에이전트 커넥터 전송은 REST — 테스트 로컬 커넥터(TestConnectorInitializer)로 간다. 네트워크 밖으로 나가지 않는다.
 agent-connector:
-  mode: MOCK
-  # 내장 수신기(src/test 의 AgentConnectorMockReceiver) — 수신증 보관 수 · 해제 상한(넘으면 413) · 유실 판정(빈 순번이 이만큼 조용하면 INGEST-GAP)
+  mode: REST
   keep-receipts: 500
-  mock-max-decompressed-bytes: 536870912
-  mock-gap-timeout-sec: 60
 
 # 파일 확보 — 동기화 폴더 방식 하나뿐이다(2026-12-04 XVARM 브로커 제거). 동기화 폴더에 파일이 없는 건이 대조 예산만큼
 #   기다리지 않게 예산 0 · 간격 1초로 둔다. 늦은 도착 · 기다림을 보는 시험은 시험마다 예산을 켠다.
 #   프로필 파일(local 1분 · dev 5분)이 이 값을 덮으므로 config/application-local.yml · application-dev.yml 에도 같은 값을 둔다.
 voice:
-  # STT 는 테스트 전용 가짜(src/test MockSttClient · GENON 자리)로 — 운영 코드에는 MOCK 이 없다(2026-12-14). 프로필 파일도 같은 값
+  # STT 는 테스트 전용 가짜(src/test TestSttClient · GENON 자리)로 — 운영 코드에는 테스트 로컬 커넥터 이 없다(2026-12-14). 프로필 파일도 같은 값
   stt:
     mode: GENON
   inbound:

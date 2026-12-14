@@ -24,20 +24,18 @@ class VoiceModeStateTest {
 
     private VoiceProperties props() {
         return new VoiceProperties(
-                new VoiceProperties.Source(VoiceProperties.SourceMode.MOCK, "", "",
+                new VoiceProperties.Source(VoiceProperties.SourceMode.DIRECT_JDBC, "", "",
                         new VoiceProperties.Schema("", "", "", ""),
                         new VoiceProperties.Flag("Y", "Y", "N", "Y"),
-                        VoiceProperties.CommonFileMode.MOCK_DEV, new VoiceProperties.CommonFileMock("sm"),
-                        new VoiceProperties.LocalH2("jdbc:h2:mem:t", "sa", "", 10, 0),
+                        VoiceProperties.CommonFileMode.REF_DEV, new VoiceProperties.CommonFileRef("sm"),
                         new VoiceProperties.DirectDb("jdbc:postgresql://localhost:1/x", "", "u", "", 1000, 1, 0, 60000, true)),
                 new VoiceProperties.Phone(VoiceProperties.PhoneMode.ESB),
                 new VoiceProperties.Sync(10, 5, EsbFileNamingPolicy.Policy.ORIGINAL),
-                new VoiceProperties.Dirs("b", "m", "p", "w", "", "", "", ""),
+                new VoiceProperties.Dirs("b", "m", "p", "w", "", "", ""),
                 new VoiceProperties.Decrypt(VoiceProperties.DecryptMode.SKIP, ""),
                 new VoiceProperties.Stt(VoiceProperties.SttMode.PROCESS, "", 30),
                 new VoiceProperties.Batch(20, false,
                         List.of("0", "1"), List.of("1", "4", "5", "7"), 500, "VOICE_ANALYSIS", "TEST_BATCH", "UNSTRUCTURED", false),
-                new VoiceProperties.Sim(false),
                 VoiceProperties.Inbound.defaults());
     }
 
@@ -45,8 +43,8 @@ class VoiceModeStateTest {
     @DisplayName("초기값은 설정에서 온다")
     void initialFromProperties() {
         assertThat(state.snapshot())
-                .containsEntry("source", "MOCK")
-                .containsEntry("commonFile", "MOCK_DEV")
+                .containsEntry("source", "DIRECT_JDBC")
+                .containsEntry("commonFile", "REF_DEV")
                 .containsEntry("decrypt", "SKIP")
                 .containsEntry("phone", "ESB")
                 .containsEntry("stt", "PROCESS");
@@ -73,7 +71,7 @@ class VoiceModeStateTest {
     @Test
     @DisplayName("없는 스위치는 거부한다")
     void rejectsUnknownSwitch() {
-        assertThatThrownBy(() -> state.set("nope", "MOCK"))
+        assertThatThrownBy(() -> state.set("nope", "TEST"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("알 수 없는 스위치");
     }
@@ -81,12 +79,12 @@ class VoiceModeStateTest {
     @Test
     @DisplayName("허용되지 않는 값은 거부하고 무엇이 가능한지 알려준다")
     void rejectsInvalidValueWithHint() {
-        assertThatThrownBy(() -> state.set("stt", "MOCK"))
-                .as("MOCK 은 2026-12-14 운영 코드에서 없앴다")
+        assertThatThrownBy(() -> state.set("stt", "TEST"))
+                .as("없는 STT 모드 값은 거부한다")
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("PROCESS")
                 .hasMessageContaining("NPU");
-        assertThatThrownBy(() -> state.set("phone", "MOCK")).isInstanceOf(IllegalArgumentException.class)
+        assertThatThrownBy(() -> state.set("phone", "TEST")).isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("ESB");
     }
 

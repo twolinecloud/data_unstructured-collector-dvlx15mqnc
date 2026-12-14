@@ -17,7 +17,7 @@ public final class VoiceTransferDocument {
     private VoiceTransferDocument() {
     }
 
-    /** 미리보기 글자 수 — 시뮬레이터 검증 화면용. */
+    /** 미리보기 글자 수 — 시험 화면 검증 화면용. */
     private static final int PREVIEW = 200;
 
     public static AgentConnectorClient.Record of(

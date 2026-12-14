@@ -6,7 +6,7 @@
 #
 #  ── 로그 컬렉터는 실물, 상류는 준비되는 대로 ───────────────────────────
 #    로그 컬렉터는 이미 K8s 에 떠 있으므로 처음부터 실물에 붙인다.
-#    STT 등 아직 없는 상류는 MOCK 으로 두고, 환경변수만 바꿔 하나씩 전환한다.
+#    상류(STT 등)는 준비되는 대로 환경변수만 바꿔 하나씩 전환한다.
 #    (런타임 전환도 가능하지만 파드 재시작 시 이 값으로 돌아온다)
 # ══════════════════════════════════════════════════════════════════════════
 
@@ -31,7 +31,7 @@ log-collector:
 voice:
   # ── 4개 스위치 — 준비되는 순서대로 환경변수로 전환 ──────────────────────
   source:
-    mode: ${VOICE_SOURCE_MODE:DIRECT_JDBC}          # MOCK(파드 안 H2) → DIRECT_JDBC(개발계 borami-db) → ESB_HTTP2DB (Q2·Q15 확정 후)
+    mode: ${VOICE_SOURCE_MODE:DIRECT_JDBC}          # DIRECT_JDBC(개발계 borami-db) → ESB_HTTP2DB (Q2·Q15 확정 후)
     # 개발계 DB — 같은 네임스페이스(data-pipeline)의 borami-db 서비스. 계정은 차트가 Backing secret 에서
     # POSTGRES_USERNAME·POSTGRES_PASSWORD 로 넣어 준다(DB_USER/DB_PASSWORD 를 명시하면 그게 이긴다).
     direct-db:
@@ -47,11 +47,11 @@ voice:
       rerd: ${VOICE_SCHEMA_RERD:re}
       smsm: ${VOICE_SCHEMA_SMSM:sm}
       irim: ${VOICE_SCHEMA_IRIM:ir}          # 수용자 이미지 내역 — 개발계 borami-db ir.tb_irim_bsif_ds
-    # 개발계 DB 에는 공통파일기본 테이블이 없다(2026-09-12). 기본 MOCK_DEV 가 sm.tb_smsm_cmfi_bs 를
+    # 개발계 DB 에는 공통파일기본 테이블이 없다(2026-09-12). 기본 REF_DEV 가 sm.tb_smsm_cmfi_bs 를
     # 만들어 시딩하고, 실 테이블이 생기면 VOICE_COMMON_FILE_MODE=REAL 로 올린다.
-    common-file-mode: ${VOICE_COMMON_FILE_MODE:MOCK_DEV}
-    common-file-mock:
-      schema: ${VOICE_COMMON_FILE_MOCK_SCHEMA:sm}
+    common-file-mode: ${VOICE_COMMON_FILE_MODE:REF_DEV}
+    common-file-ref:
+      schema: ${VOICE_COMMON_FILE_REF_SCHEMA:sm}
     flag:
       responded-yes: ${VOICE_FLAG_RESPONDED_YES:Y}
       ptcr-yes: ${VOICE_FLAG_PTCR_YES:Y}     # 실DB 관측값은 '0' — 의미 확정 후 조정
@@ -60,7 +60,7 @@ voice:
   # ── 전화 파일 연계 ──────────────────────────────────────────────────────
   #   ⚠ 접견 · 사진(동기화 폴더)과 <b>별개 스위치</b>다 —
   #     보라미가 아닌 별도 서버에 파일이 있고 ESB 가 전화 전용 프로바이더를 구성해 준다.
-  #   ESB  : 연계 프로바이더가 떨궈 준다 — 연계 스펙 확정 전에는 건마다 즉시 실패(2026-12-14 MOCK 제거)
+  #   ESB  : 연계 프로바이더가 떨궈 준다 — 연계 스펙 확정 전에는 건마다 즉시 실패
   phone:
     mode: ${VOICE_PHONE_MODE:ESB}           # ESB
   stt:
@@ -92,11 +92,10 @@ voice:
       budget-min: ${VOICE_INBOUND_RECONCILE_BUDGET_MIN:5}
 
   # ── PVC 마운트 지점 — ROOT_DIR = 차트 VOICE_BASE_DIR=/kcais/unstructured_collector(dataMountPath /kcais · 2026-12-02 운영과 같게) ──
-  #   차트 dataMountPath /kcais 아래 unstructured_collector/ 가 표준 배치로 자동 생성된다(esb · decoding · sim). STT 결과는 PV 에 남기지 않는다(에이전트 커넥터 전송).
+  #   차트 dataMountPath /kcais 아래 unstructured_collector/ 가 표준 배치로 자동 생성된다(esb · decoding). STT 결과는 PV 에 남기지 않는다(에이전트 커넥터 전송).
   #   동기화 폴더 = 접견 esb/meet · 사진 esb/photo(같은 PV · VOICE_MEET_DIR · VOICE_PHOTO_DIR).
   dirs:
     base-dir: ${VOICE_BASE_DIR:}
-    sim-original: ${VOICE_SIM_ORIGINAL_DIR:}
     receive-meet: ${VOICE_MEET_DIR:}
     receive-phone: ${VOICE_PHONE_DIR:}
     work: ${VOICE_WORK_DIR:}

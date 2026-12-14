@@ -31,7 +31,7 @@ public class HealthProbeService {
     public enum State {
         UP,       // 정상
         DOWN,     // 이상
-        OFF,      // 쓰지 않음(Mock · 미설정)
+        OFF,      // 쓰지 않음(테스트 · 미설정)
         UNKNOWN   // 판단 불가
     }
 

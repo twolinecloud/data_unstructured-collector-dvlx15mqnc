@@ -89,7 +89,7 @@ class ImageSourceQuery1201Test {
 
     /** 청크 2명씩 끝까지 — 창이 있어도 키셋 커서가 이어지는지 같이 본다. */
     private List<String> read(BatchWindow window) {
-        ImageSourceService.Cursor c = service().open(new ImageSourceService.Selection(null, null, null, window), 2);
+        ImageSourceService.Cursor c = service().open(new ImageSourceService.Selection(null, null, window), 2);
         List<String> out = new ArrayList<>();
         for (int guard = 0; guard < 50; guard++) {
             List<ImageTarget> rows = c.next();

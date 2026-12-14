@@ -1,4 +1,4 @@
-package egovframework.unstructured.collector.mock;
+package egovframework.unstructured.collector.fixture;
 
 import egovframework.unstructured.collector.common.config.VoiceDirState;
 import egovframework.unstructured.collector.common.config.VoiceProperties;
@@ -7,12 +7,12 @@ import egovframework.unstructured.collector.common.model.BatchWindow;
 import egovframework.unstructured.collector.common.model.VoiceKind;
 import egovframework.unstructured.collector.common.model.VoiceTarget;
 import egovframework.unstructured.collector.image.batch.ImageCollectService;
-import egovframework.unstructured.collector.image.sim.ImageSimulationService;
+import egovframework.unstructured.collector.image.seed.TestImageSeeder;
 import egovframework.unstructured.collector.voice.batch.IdempotencyGuard;
 import egovframework.unstructured.collector.voice.batch.VoiceBatchResult;
 import egovframework.unstructured.collector.voice.batch.VoiceCollectService;
 import egovframework.unstructured.collector.voice.source.BoramiSourceClient;
-import egovframework.unstructured.collector.voice.source.SimulationDataService;
+import egovframework.unstructured.collector.voice.source.TestDataSeeder;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -45,37 +45,34 @@ import static org.mockito.Mockito.verify;
  * 접견 · 사진 배치가 그 이름으로 찾아 끝까지 통하는지 본다. DOC_ID 이름 파일은 더 이상 찾지 않는다.
  */
 @SpringBootTest(properties = {
-        "image.admin-db.url=jdbc:h2:mem:admin-sim-savename;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE",
+        "image.admin-db.url=jdbc:h2:mem:admin-seed-savename;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE",
         "image.admin-db.username=sa",
         "image.admin-db.password=",
-        "voice.source.mode=MOCK",
+        "voice.source.mode=DIRECT_JDBC", "voice.source.direct-db.url=" + egovframework.unstructured.collector.common.config.BoramiTestDb.URL, "voice.source.direct-db.username=" + egovframework.unstructured.collector.common.config.BoramiTestDb.USER,
         "voice.decrypt.mode=SKIP",
         "log-collector.enabled=false",
         "agent-connector.enabled=false",
-        "voice.sim.seed-on-startup=false",
         "voice.sync.wait-timeout-sec=10",
         "voice.sync.stable-check-ms=20",
         "voice.inbound.naming=SAVE_NAME",
-        "voice.inbound.reconcile.budget-min=0",
-        "unstructured.mock.dashboard.enabled=true",
-        "unstructured.mock.daily.enabled=false"
+        "voice.inbound.reconcile.budget-min=0"
 })
 @ActiveProfiles("local")
-class SimInboundSyncSaveNameTest {
+class InboundSaveNameTest {
 
     private static final ZoneId KST = ZoneId.of("Asia/Seoul");
     private static Path root;
 
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry registry) throws IOException {
-        root = Files.createTempDirectory("siminbound-savename");
+        root = Files.createTempDirectory("seedinbound-savename");
         registry.add("voice.dirs.base-dir", () -> root.toString().replace('\\', '/'));
     }
 
     @Autowired
-    private SimulationDataService voiceSim;
+    private TestDataSeeder voiceSeeder;
     @Autowired
-    private ImageSimulationService imageSim;
+    private TestImageSeeder imageSeeder;
     @Autowired
     private VoiceCollectService voice;
     @Autowired
@@ -101,7 +98,7 @@ class SimInboundSyncSaveNameTest {
         }
         Files.deleteIfExists(Path.of(dirs.work()).resolve("inbound/photo-missing.tsv"));
         idempotency.clearAll();
-        imageSim.clean();
+        imageSeeder.clean();
         String ymd = LocalDate.now(KST).format(DateTimeFormatter.BASIC_ISO_DATE);
         todayMeet = meetDir.resolve(ymd);
         todayPhoto = photoDir.resolve(ymd);
@@ -109,7 +106,7 @@ class SimInboundSyncSaveNameTest {
 
     @AfterEach
     void cleanAfter() {
-        imageSim.clean();
+        imageSeeder.clean();
     }
 
     private static void emptyDir(Path dir) throws IOException {
@@ -140,11 +137,11 @@ class SimInboundSyncSaveNameTest {
     }
 
     @Test
-    @DisplayName("접견 — 시뮬레이션 생성 → MEET_{교정번호}_{생성일}_{녹취키}_{공통파일 ID}.wav 로 놓이고 → 배치 7건 성공 · 성공 건 파일은 지움")
+    @DisplayName("접견 — 시험 데이터 생성 → MEET_{교정번호}_{생성일}_{녹취키}_{공통파일 ID}.wav 로 놓이고 → 배치 7건 성공 · 성공 건 파일은 지움")
     void meetBySaveName() throws IOException {
-        voiceSim.seed();
+        voiceSeeder.seed();
         List<VoiceTarget> ts = source.findMeetTargets(wide(), props.batch().speclMngSeCd(), 100).stream()
-                .filter(t -> DummyTarget.SIMULATOR.ownsKey(t.idempotencyKey())).toList();
+                .filter(t -> TestTarget.SEEDER.ownsKey(t.idempotencyKey())).toList();
         assertThat(ts).hasSize(7).allSatisfy(t -> assertThat(t.cmmnFileId()).isNotBlank())
                 .allSatisfy(t -> assertThat(t.occurredAt()).isNotNull());
 
@@ -164,16 +161,15 @@ class SimInboundSyncSaveNameTest {
     }
 
     @Test
-    @DisplayName("사진 — 시뮬레이션 생성 → PHOTO_{교정번호}_{생성일}_{순번}_{공통파일 ID}.jpg 로 최신 1장씩 놓이고 → 사진 배치 3건 성공")
+    @DisplayName("사진 — 시험 데이터 생성 → PHOTO_{교정번호}_{생성일}_{순번}_{공통파일 ID}.jpg 로 최신 1장씩 놓이고 → 사진 배치 3건 성공")
     void photoBySaveName() throws IOException {
-        imageSim.seed(3);
+        imageSeeder.seed(3);
 
         List<String> placed = names(todayPhoto);
         assertThat(placed).hasSize(3).allSatisfy(n -> assertThat(n).startsWith("PHOTO_").contains("_2_").endsWith(".jpg")
                 .matches("PHOTO_[^_]+_\\d{8}_2_[^_]+\\.jpg"));
 
-        ImageCollectService.ImageRunResult r = image.run(new ImageCollectService.ImageRunRequest(null,
-                ImageSimulationService.PREFIX, null, 2, false, 0L, "TEST", true, null, null));
+        ImageCollectService.ImageRunResult r = image.run(new ImageCollectService.ImageRunRequest(null, null, 2, false, "TEST", true, null));
 
         assertThat(r.success()).as("실패: %s", r.outcomes()).isEqualTo(3);
         assertThat(r.fail()).isZero();
@@ -182,9 +178,9 @@ class SimInboundSyncSaveNameTest {
     @Test
     @DisplayName("옛 이름({DOC_ID}.wav)으로 놓인 파일은 찾지 않는다 — 그 건은 COLLECT 실패 '동기화 폴더에 파일이 없다'")
     void docIdNamedFileIsNotPickedUp() throws IOException {
-        voiceSim.seed();
+        voiceSeeder.seed();
         List<VoiceTarget> ts = source.findMeetTargets(wide(), props.batch().speclMngSeCd(), 100).stream()
-                .filter(t -> DummyTarget.SIMULATOR.ownsKey(t.idempotencyKey())).toList();
+                .filter(t -> TestTarget.SEEDER.ownsKey(t.idempotencyKey())).toList();
         VoiceTarget first = ts.get(0);
         Path saveNamed = todayMeet.resolve(InboundKey.meet(first).placedName(props.inbound().naming(), "wav"));
         Files.move(saveNamed, todayMeet.resolve(first.docId() + ".wav"));

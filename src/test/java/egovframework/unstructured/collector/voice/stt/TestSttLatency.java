@@ -12,7 +12,7 @@ import java.util.concurrent.ThreadLocalRandom;
 /** 테스트 전용 — 가짜 STT 의 가상 지연과 타임아웃. */
 @Log4j2
 @Component
-public class MockSttLatency {
+public class TestSttLatency {
 
     public enum Mode {
         FIXED,  // 고정 지연
@@ -26,9 +26,9 @@ public class MockSttLatency {
     private final Setting base;
     private volatile Setting current;
 
-    public MockSttLatency(@Value("${voice.stt.mock-latency-ms:0}") long baseLatencyMs) {
+    public TestSttLatency(@Value("${test.stt-latency-ms:0}") long baseLatencyMs) {
         long ms = Math.max(0L, baseLatencyMs);
-        this.base = new Setting(Mode.FIXED, ms, ms, 0, 0L, false, "설정(voice.stt.mock-latency-ms)");
+        this.base = new Setting(Mode.FIXED, ms, ms, 0, 0L, false, "설정(test.stt-latency-ms)");
         this.current = base;
     }
 
@@ -42,7 +42,7 @@ public class MockSttLatency {
         int j = mode == Mode.RANGE ? Math.max(0, Math.min(100, jitterPercent)) : 0;
         this.current = new Setting(mode, Math.max(0L, meetMs), Math.max(0L, phoneMs), j, Math.max(0L, timeoutMs),
                 fastForward, "성능 시험");
-        log.info("[STT:MOCK] 건당 처리 시간 — 접견 {}ms · 전화 {}ms{}{} · {}", meetMs, phoneMs,
+        log.info("[STT:테스트] 건당 처리 시간 — 접견 {}ms · 전화 {}ms{}{} · {}", meetMs, phoneMs,
                 j > 0 ? " (±" + j + "%)" : " (고정)", timeoutMs > 0 ? " · 타임아웃 " + timeoutMs + "ms" : "",
                 fastForward ? "고속 모드(기다리지 않음 · 가상 시간 합산)" : "실제 대기");
     }

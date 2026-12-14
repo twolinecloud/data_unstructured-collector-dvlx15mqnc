@@ -15,7 +15,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 
-/** 제논 STT 시험 샘플 — 정상 · 경계 · 미지원을 실제 파일로 만든다(시뮬레이터 11번 탭 · 테스트). */
+/** 제논 STT 시험 샘플 — 정상 · 경계 · 미지원을 실제 파일로 만든다(시험 화면 11번 탭 · 테스트). */
 public final class AudioSampleGenerator {
 
     /** 샘플 종류 — 파일 이름은 고정이다(화면이 이름으로 고른다). */

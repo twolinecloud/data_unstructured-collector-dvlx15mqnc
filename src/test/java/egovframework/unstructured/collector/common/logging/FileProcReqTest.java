@@ -24,7 +24,7 @@ class FileProcReqTest {
     @DisplayName("직렬화 필드명이 컬렉터 docs/API_SPEC.md §T4 ⑥ 과 같다 — recFileId 가 빠지면 NOT NULL 위반")
     void serializesWithCollectorFieldNames() throws Exception {
         var req = new LogCollectorClient.FileProcReq("MEET-002-0000000000000000", "/data001/doc01/recv",
-                "mock_meet_002.m4a", "VP809c84d5c96dc7fc", 64044L, "SUCCESS", null);
+                "test_meet_002.m4a", "VP809c84d5c96dc7fc", 64044L, "SUCCESS", null);
 
         JsonNode json = mapper.readTree(mapper.writeValueAsString(req));
 
@@ -40,7 +40,7 @@ class FileProcReqTest {
     @DisplayName("실패 사유는 컬렉터 표준 [코드] 상세 한 줄 — 코드는 C12 에서 사유에 맞게 고른다")
     void errStackCarriesC12Code() {
         assertThat(LogCollectorClient.FileProcReq.errStackOf(
-                "IllegalStateException: 수신 파일 대기 타임아웃 — mock_meet_002.m4a (300초)"))
+                "IllegalStateException: 수신 파일 대기 타임아웃 — test_meet_002.m4a (300초)"))
                 .startsWith("[TIMEOUT] ");
         assertThat(LogCollectorClient.FileProcReq.errStackOf(
                 "ResourceAccessException: I/O error on POST request for \"http://localhost:8082/...\""))
@@ -66,7 +66,7 @@ class FileProcReqTest {
 
         // 꼬리표가 맨 앞(예외 이름 바로 뒤)이 아니거나 C12 가 아니면 종전대로 낱말로 고른다
         assertThat(LogCollectorClient.FileProcReq.errStackOf(
-                "IllegalStateException: 에이전트 커넥터 비식별 HTTP 500 (MOCK) [더미 시나리오 DEIDENT_FAIL · 1회]"))
+                "IllegalStateException: 에이전트 커넥터 비식별 HTTP 500 (테스트) [더미 시나리오 DEIDENT_FAIL · 1회]"))
                 .startsWith("[DATA] IllegalStateException: ");
         assertThat(LogCollectorClient.FileProcReq.errStackOf("DeidentException: [HTTP-500] 실패"))
                 .isEqualTo("[DATA] DeidentException: [HTTP-500] 실패");

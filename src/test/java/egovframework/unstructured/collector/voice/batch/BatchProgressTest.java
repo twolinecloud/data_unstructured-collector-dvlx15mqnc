@@ -23,7 +23,7 @@ class BatchProgressTest {
     private BatchProgress progress;
 
     private static VoiceTarget target(String key) {
-        return new VoiceTarget(VoiceKind.MEET, "SIM00000000000001", key, "DOC1",
+        return new VoiceTarget(VoiceKind.MEET, "FXT00000000000001", key, "DOC1",
                 true, null, "/src", key + ".m4a", null, LocalDateTime.now());
     }
 
@@ -66,7 +66,7 @@ class BatchProgressTest {
     @DisplayName("끝난 뒤에도 중단 표식은 남는다 — 화면이 '중단됨'으로 마무리를 보여 줘야 한다")
     void canceledStateSurvivesTheEnd() {
         progress.begin("20260922TST001", "DAILY", 3);
-        progress.startFile(target("SIM-MEET-001"));
+        progress.startFile(target("FXT-MEET-001"));
         progress.finishFile(ProcStatus.SUCCESS);
         progress.cancel();
         progress.end();

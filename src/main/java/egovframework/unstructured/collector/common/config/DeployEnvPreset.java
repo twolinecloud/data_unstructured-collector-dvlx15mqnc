@@ -72,11 +72,6 @@ public class DeployEnvPreset {
     /** ROOT_DIR — Windows {@code C:/k8s/…} · 운영(prod) {@code /kcais/…} · 그 밖 Linux {@code /k8s/…} (설정이 있으면 그 값 · 개발계 차트는 VOICE_BASE_DIR=/kcais/…). */
     public String rootDir() { return rootDir; }
 
-    /** 시뮬레이션 · 시험 데이터를 쓰는 환경인가 — 개발 · 로컬 프로필만(운영 저장소에 시뮬레이션 폴더를 만들지 않는다). */
-    public boolean simulationAllowed() {
-        return profiles.contains("dev") || profiles.contains("local");
-    }
-
     /** 설정이 없을 때 ROOT_DIR — Windows 는 로컬 · prod 프로파일은 /kcais · 그 밖(CI 등)은 /k8s. */
     static String defaultRoot(boolean windows, List<String> profiles) {
         if (windows) {

@@ -1,10 +1,10 @@
 package egovframework.unstructured.collector;
 
 import egovframework.unstructured.collector.batch.UserFacingRejection;
-import egovframework.unstructured.collector.common.config.MockApiBlockFilter;
+import egovframework.unstructured.collector.common.config.TestApiBlockFilter;
 import egovframework.unstructured.collector.common.config.TestRunGuard;
 import egovframework.unstructured.collector.common.model.BatchWindow;
-import egovframework.unstructured.collector.common.sync.MockPhoneFileProvider;
+import egovframework.unstructured.collector.common.sync.TestPhoneFileProvider;
 import egovframework.unstructured.collector.common.transfer.AgentConnectorProperties;
 import egovframework.unstructured.collector.image.batch.ImageCollectService;
 import egovframework.unstructured.collector.voice.batch.VoiceCollectService;
@@ -51,7 +51,7 @@ class ProdContextBootTest {
     AgentConnectorProperties agentConnector;
 
     @Autowired
-    MockPhoneFileProvider mockPhone;
+    TestPhoneFileProvider testPhone;
 
     @Autowired
     RiskWf9Properties wf9;
@@ -61,22 +61,22 @@ class ProdContextBootTest {
         assertThat(ctx.getEnvironment().getActiveProfiles()).containsExactly("prod");
     }
 
-    // 운영 시험 배치 차단(12-02) — 시험 실행 · 시험용 옵션 · 더미 전화 · H2 모의 보라미 · MOCK 전송이 운영 판에서 막히는지
+    // 운영 시험 배치 차단(12-02) — 시험 실행 · 시험용 옵션 · 더미 전화 · H2 모의 보라미 · 테스트 전송이 운영 판에서 막히는지
     @Test
     void prodBlocksTestRuns() {
-        assertThat(ctx.getBeansOfType(MockApiBlockFilter.class)).hasSize(1);
+        assertThat(ctx.getBeansOfType(TestApiBlockFilter.class)).hasSize(1);
         assertThat(guard.blocked()).isTrue();
         assertThatThrownBy(() -> voice.run(BatchWindow.daily(LocalDateTime.of(2026, 12, 2, 0, 0)), null, "TEST", true))
                 .isInstanceOf(UserFacingRejection.class).hasMessage(TestRunGuard.MSG);
-        assertThatThrownBy(() -> image.run(new ImageCollectService.ImageRunRequest(null, null, 1, null, null, null, "API", false, false, null)))
+        assertThatThrownBy(() -> image.run(new ImageCollectService.ImageRunRequest(null, 1, null, null, "API", false, null)))
                 .isInstanceOf(UserFacingRejection.class).hasMessage(TestRunGuard.MSG);
-        assertThatThrownBy(() -> mockPhone.request(null)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> testPhone.request(null)).isInstanceOf(IllegalStateException.class);
         assertThat(ctx.containsBean("h2DataSource")).as("운영은 H2 모의 보라미를 만들지 않는다").isFalse();
         assertThat(agentConnector.mode()).isEqualTo(AgentConnectorProperties.Mode.REST);
         assertThat(agentConnector.baseUrl()).isEqualTo("http://agent-connector-dp8qbi7xqh:8080");
     }
 
-    // 운영 WF9 기본 = REST(실호출) — MOCK 의 가이드 예시 빈 결과로 떨어지지 않게
+    // 운영 WF9 기본 = REST(실호출) — 테스트 의 가이드 예시 빈 결과로 떨어지지 않게
     @Test
     void prodWf9DefaultsToRest() {
         assertThat(wf9.portalMode()).isEqualTo(RiskWf9Properties.PortalMode.REST);

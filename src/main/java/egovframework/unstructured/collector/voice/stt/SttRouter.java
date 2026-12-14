@@ -45,7 +45,7 @@ public class SttRouter implements SttClient {
                 process = p;
             }
         }
-        // MockApiBlockFilter 와 같은 기준 — dev · local 이 아니면 운영으로 본다
+        // TestApiBlockFilter 와 같은 기준 — dev · local 이 아니면 운영으로 본다
         this.prodProfile = !env.acceptsProfiles(Profiles.of("dev | local"));
         log.info("[STT] 사용 가능한 구현 — {} · 지금 {}", byMode.keySet(), state.stt());
         if (externalNow()) {

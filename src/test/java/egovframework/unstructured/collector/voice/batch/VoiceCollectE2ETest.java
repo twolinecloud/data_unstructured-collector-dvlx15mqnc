@@ -5,8 +5,8 @@ import egovframework.unstructured.collector.common.model.BatchWindow;
 import egovframework.unstructured.collector.common.model.FileProcOutcome;
 import egovframework.unstructured.collector.common.model.ProcStatus;
 import egovframework.unstructured.collector.common.model.VoiceKind;
-import egovframework.unstructured.collector.mock.DummyTarget;
-import egovframework.unstructured.collector.mock.SimInboundSync;
+import egovframework.unstructured.collector.fixture.TestTarget;
+import egovframework.unstructured.collector.fixture.TestInboundSync;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -25,7 +25,7 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 전 구간 Mock E2E — <b>Phase 1 의 완료 판정 기준</b>이다.
+ * 전 구간 테스트 E2E — <b>Phase 1 의 완료 판정 기준</b>이다.
  *
  * <p>보라미도 NPU 도 없는 상태에서 배치가 끝까지 도는지 본다.
  * 대상 선별 → 파일 확보 → 복호화(통과) → STT → 처리 이력까지의 배선이 전부 이어져 있어야 통과한다.</p>
@@ -42,9 +42,11 @@ class VoiceCollectE2ETest {
 
     @DynamicPropertySource
     static void dirs(DynamicPropertyRegistry registry) {
-        // local 프로파일 기본 조회는 DIRECT_JDBC 다 — 시뮬레이터용 기본값이다.
-        // 이 테스트는 외부 의존 없이 도는 전 구간 Mock 이 전제이므로 조회 스위치를 MOCK 으로 고정한다.
-        registry.add("voice.source.mode", () -> "MOCK");
+        // local 프로파일 기본 조회는 DIRECT_JDBC 다 — 시험 화면용 기본값이다.
+        // 이 테스트는 외부 의존 없이 도는 전 구간 테스트가 전제이므로 조회 스위치를 테스트 으로 고정한다.
+        registry.add("voice.source.mode", () -> "DIRECT_JDBC");
+        registry.add("voice.source.direct-db.url", () -> egovframework.unstructured.collector.common.config.BoramiTestDb.URL);
+        registry.add("voice.source.direct-db.username", () -> egovframework.unstructured.collector.common.config.BoramiTestDb.USER);
         // 테스트가 ./work 를 오염시키지 않게 임시 디렉터리로 돌린다.
         // 로그 컬렉터를 끈다 — 테스트는 외부 프로세스에 기대면 안 된다.
         // local 프로파일 기본은 enabled=true + localhost:8090 이라, 그 포트에서 무언가 듣고 있지만
@@ -54,7 +56,7 @@ class VoiceCollectE2ETest {
         registry.add("voice.dirs.receive-meet", () -> tmp.resolve("raw/meet").toString());
         registry.add("voice.dirs.receive-phone", () -> tmp.resolve("raw/phone").toString());
         registry.add("voice.dirs.work", () -> tmp.resolve("work").toString());
-        registry.add("voice.dirs.sim-original", () -> tmp.resolve("sim_original").toString());
+        registry.add("test.seed-original-dir", () -> tmp.resolve("seed_original").toString());
         registry.add("voice.sync.wait-timeout-sec", () -> "15");
         registry.add("voice.sync.stable-check-ms", () -> "50");
     }
@@ -68,14 +70,14 @@ class VoiceCollectE2ETest {
     private IdempotencyGuard idempotency;
 
     @Autowired
-    private egovframework.unstructured.collector.voice.source.SimulationDataService sim;
+    private egovframework.unstructured.collector.voice.source.TestDataSeeder seeder;
 
     @Autowired
-    private SimInboundSync inboundSync;
+    private TestInboundSync inboundSync;
 
-    /** 보라미 동기화 흉내로 SIM 접견 파일을 다시 넣는다 — 성공 건 파일은 배치 끝에 지운다. */
+    /** 보라미 동기화 흉내로 FXT 접견 파일을 다시 넣는다 — 성공 건 파일은 배치 끝에 지운다. */
     private void placeMeets() {
-        inboundSync.sync(new SimInboundSync.Request(Set.of(InboundKind.MEET), null, null, null, null, DummyTarget.SIMULATOR, null), "TEST");
+        inboundSync.sync(new TestInboundSync.Request(Set.of(InboundKind.MEET), null, null, null, null, TestTarget.SEEDER, null), "TEST");
     }
 
     private BatchWindow wideWindow() {
@@ -86,16 +88,16 @@ class VoiceCollectE2ETest {
     @BeforeEach
     void resetIdempotency() {
         idempotency.clearAll();   // 시딩보다 먼저 — 시딩 직후 보라미 동기화 흉내는 처리 표식이 남은 접견을 넣지 않는다
-        sim.seed();              // H2 를 시연 기본 10건으로
+        seeder.seed();              // H2 를 시험 기본 10건으로
     }
 
     @Test
-    @DisplayName("Mock 전 구간이 이어져 배치가 끝까지 돈다")
+    @DisplayName("테스트 전 구간이 이어져 배치가 끝까지 돈다")
     void runsEndToEnd() {
         VoiceBatchResult result = service.run(wideWindow(), null, "TEST", true);
 
         // 넓은 창 = 일배치용(접견 5·전화 5, 어제) + 주기배치용(접견 2·전화 2, 최근 10분) = 14
-        assertThat(result.targetCnt()).as("시뮬레이션 대상 접견 7 + 전화 7").isEqualTo(14);
+        assertThat(result.targetCnt()).as("시험 데이터 대상 접견 7 + 전화 7").isEqualTo(14);
         assertThat(result.failCnt()).as("실패 없이 전부 처리돼야 한다").isZero();
         assertThat(result.successCnt()).isEqualTo(14);
         assertThat(result.execStsCd()).isEqualTo("SUCCESS");
@@ -118,7 +120,7 @@ class VoiceCollectE2ETest {
     void sendsSttResultsToAgentConnector() throws Exception {
         VoiceBatchResult result = service.run(wideWindow(), null, "TEST", true);
 
-        assertThat(result.transfer()).containsEntry("mode", "MOCK").containsEntry("sent", String.valueOf(result.successCnt()));
+        assertThat(result.transfer()).containsEntry("mode", "REST").containsEntry("sent", String.valueOf(result.successCnt()));
         List<egovframework.unstructured.collector.common.transfer.AgentConnectorClient.Receipt> receipts = connector.receipts(result.execId());
         assertThat(receipts).hasSize(result.successCnt());
         for (FileProcOutcome o : result.outcomes()) {
@@ -174,7 +176,7 @@ class VoiceCollectE2ETest {
     }
 
     @Test
-    @DisplayName("멱등 표식을 지우면 다시 처리할 수 있다 — 시연 반복용")
+    @DisplayName("멱등 표식을 지우면 다시 처리할 수 있다 — 재처리용")
     void canReprocessAfterClearing() {
         service.run(wideWindow(), null, "TEST", true);
         idempotency.clearAll();
@@ -198,7 +200,7 @@ class VoiceCollectE2ETest {
 
     @Test
     @DisplayName("시간창별 대상 — 일배치 창은 접견 5·전화 5, 10분 주기 창은 접견 2·전화 2 (총 14건, 10초 안에 끝난다)")
-    void mockRespectsWindows() {
+    void testRespectsWindows() {
         LocalDateTime now = LocalDateTime.now();
         long t0 = System.currentTimeMillis();
         VoiceBatchResult daily = service.run(BatchWindow.daily(now), null, "TEST", true);
@@ -212,7 +214,7 @@ class VoiceCollectE2ETest {
         assertThat(periodic.outcomes()).filteredOn(o -> o.target().kind() == VoiceKind.MEET).hasSize(2);
         assertThat(periodic.outcomes()).filteredOn(o -> o.target().kind() == VoiceKind.PHONE).hasSize(2);
         assertThat(daily.successCnt() + periodic.successCnt()).isEqualTo(14);
-        assertThat(elapsed).as("시연용 12건은 두 배치 합쳐 10초 안에 끝나야 한다").isLessThan(10_000L);
+        assertThat(elapsed).as("시험 기본 12건은 두 배치 합쳐 10초 안에 끝나야 한다").isLessThan(10_000L);
     }
 
     @Test

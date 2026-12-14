@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import egovframework.unstructured.collector.common.config.VoiceDirState;
 import egovframework.unstructured.collector.image.batch.ImageCollectService;
 import egovframework.unstructured.collector.image.model.ImageOutcome;
-import egovframework.unstructured.collector.image.sim.ImageSimulationService;
+import egovframework.unstructured.collector.image.seed.TestImageSeeder;
 import egovframework.unstructured.collector.image.store.InmatePhotoRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,16 +41,15 @@ import static org.assertj.core.api.Assertions.assertThat;
         "image.admin-db.username=sa",
         "image.admin-db.password=",
         "image.chunk-size=2",
-        "voice.source.mode=MOCK",
+        "voice.source.mode=DIRECT_JDBC", "voice.source.direct-db.url=" + egovframework.unstructured.collector.common.config.BoramiTestDb.URL, "voice.source.direct-db.username=" + egovframework.unstructured.collector.common.config.BoramiTestDb.USER,
         "voice.decrypt.mode=REAL",
         "log-collector.enabled=false",
         "agent-connector.enabled=false",
-        "voice.sim.seed-on-startup=false",
         "voice.sync.wait-timeout-sec=10",
         "voice.sync.stable-check-ms=20",
         // 예산이 있어도 N차 실행은 기다리지 않아야 한다 — 일부러 길게 둔다(기다리면 시험이 끝나지 않는다)
         "voice.inbound.reconcile.budget-min=30",
-        "voice.sim.inbound-sync-auto=false"
+        "voice.fixture.inbound-sync-auto=false"
 })
 @ActiveProfiles("local")
 class ImageArrivedOnlyE2ETest {
@@ -71,7 +70,7 @@ class ImageArrivedOnlyE2ETest {
     @Autowired
     private ImageCollectService collect;
     @Autowired
-    private ImageSimulationService sim;
+    private TestImageSeeder seeder;
     @Autowired
     private InmatePhotoRepository photos;
     @Autowired
@@ -84,7 +83,7 @@ class ImageArrivedOnlyE2ETest {
 
     @BeforeEach
     void setUp() throws IOException {
-        sim.clean();
+        seeder.clean();
         photoDir = Path.of(dirs.receivePhoto());
         emptyDir(photoDir);
         emptyDir(Path.of(dirs.sortedPhoto()));
@@ -94,7 +93,7 @@ class ImageArrivedOnlyE2ETest {
 
     @AfterEach
     void cleanAfter() {
-        sim.clean();
+        seeder.clean();
     }
 
     private static void emptyDir(Path dir) throws IOException {
@@ -119,25 +118,24 @@ class ImageArrivedOnlyE2ETest {
     }
 
     private static String corrNo(int i) {
-        return ImageSimulationService.corrNo(i);
+        return TestImageSeeder.corrNo(i);
     }
 
     private static String docId(int i) {
-        return "SIMIMGD%05d2".formatted(i);
+        return "FXTIMGD%05d2".formatted(i);
     }
 
     /** 전산과 회차 흉내 — 생성기 원본을 오늘 날짜 폴더에 {DOC_ID}.jpg 로 놓는다. */
     private void place(int i) throws IOException {
-        Path src = sim.originalDir().resolve(corrNo(i) + "_2.jpg");
+        Path src = seeder.originalDir().resolve(corrNo(i) + "_2.jpg");
         Path dst = photoDir.resolve(today).resolve(docId(i) + ".jpg");
         Files.createDirectories(dst.getParent());
         Files.copy(src, dst, StandardCopyOption.REPLACE_EXISTING);
     }
 
-    /** N차 실행 — 시험 데이터라 접두(SIM)로 고른다(운영은 접두 없이 현재 수용자 전원). */
+    /** N차 실행 — 시험 데이터라 접두(FXT)로 고른다(운영은 접두 없이 현재 수용자 전원). */
     private ImageCollectService.ImageRunResult runArrivedOnly(Integer sampleCheck) {
-        return collect.run(new ImageCollectService.ImageRunRequest(null, ImageSimulationService.PREFIX, null, 2, false,
-                0L, "TEST", true, null, null, true, sampleCheck));
+        return collect.run(new ImageCollectService.ImageRunRequest(null, null, 2, false, "TEST", true, null, true, sampleCheck));
     }
 
     private static ImageOutcome outcome(ImageCollectService.ImageRunResult r, int i) {
@@ -147,7 +145,7 @@ class ImageArrivedOnlyE2ETest {
     @Test
     @DisplayName("1회차 — 도착한 2명만 처리 · 안 온 3명은 기다리지 않고 실패 · 장부 없이 notArrived · 샘플 검증 기본 5(성공 2건)")
     void firstRoundProcessesArrivedOnly() throws IOException {
-        sim.seed(5);
+        seeder.seed(5);
         place(1);
         place(4);
         long t0 = System.currentTimeMillis();
@@ -184,7 +182,7 @@ class ImageArrivedOnlyE2ETest {
     @Test
     @DisplayName("2회차 — 이미 받은 건은 건너뛰고 새로 온 건만 처리 · 모두 오면 notArrived 0")
     void nextRoundSkipsDoneAndFinishes() throws IOException {
-        sim.seed(3);
+        seeder.seed(3);
         place(1);
         ImageCollectService.ImageRunResult first = runArrivedOnly(0);
         assertThat(first.success()).isEqualTo(1);
@@ -207,7 +205,7 @@ class ImageArrivedOnlyE2ETest {
     @Test
     @DisplayName("도착했지만 사진이 아닌 파일은 실패로 드러난다 — 미도착과 섞이지 않는다")
     void arrivedButBrokenIsFailure() throws IOException {
-        sim.seed(3);
+        seeder.seed(3);
         place(1);
         Path broken = photoDir.resolve(today).resolve(docId(2) + ".jpg");
         Files.write(broken, "not an image".getBytes(StandardCharsets.UTF_8));
@@ -226,7 +224,7 @@ class ImageArrivedOnlyE2ETest {
     @Test
     @DisplayName("샘플 검증이 저장 파일 손상을 잡는다 — 이미지가 아니면 문제로 남긴다")
     void sampleCheckDetectsBrokenFile() throws IOException {
-        sim.seed(1);
+        seeder.seed(1);
         place(1);
         ImageCollectService.ImageRunResult r = runArrivedOnly(0);
         ImageOutcome o = outcome(r, 1);

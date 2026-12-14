@@ -1,9 +1,9 @@
-package egovframework.unstructured.collector.mock;
+package egovframework.unstructured.collector.fixture;
 
 /** 더미 데이터의 용도 — 누가 읽어 가는 데이터인가 — ⚠ 수용자기본 · 신상 테이블에는 쓰지 않는다. */
-public enum DummyTarget {
+public enum TestTarget {
 
-    SIMULATOR("SIM", "simadm", "mock_", "시뮬레이터 — 시험 실행(TEST_BATCH)"),    // 시뮬레이터 2·3번 탭 수동 실행({@code test=true}, 시험 워터마크 {@code TEST_BATCH})만 읽는다
+    SEEDER("FXT", "fxtadm", "test_", "시험 화면 — 시험 실행(TEST_BATCH)"),    // 시험 화면 2·3번 탭 수동 실행({@code test=true}, 시험 워터마크 {@code TEST_BATCH})만 읽는다
     DASHBOARD("DMY", "dmyadm", "dmy_", "대시보드 — 실제 배치(VOICE_ANALYSIS)");  // 실제 스케줄러 · {@code /internal/batch/run} · {@code /internal/batch/reprocess} 가 읽어
 
     private final String prefix;
@@ -11,14 +11,14 @@ public enum DummyTarget {
     private final String filePrefix;
     private final String label;
 
-    DummyTarget(String prefix, String usr, String filePrefix, String label) {
+    TestTarget(String prefix, String usr, String filePrefix, String label) {
         this.prefix = prefix;
         this.usr = usr;
         this.filePrefix = filePrefix;
         this.label = label;
     }
 
-    /** 키 · 교정번호 접두 — {@code SIM} / {@code DMY}. */
+    /** 키 · 교정번호 접두 — {@code FXT} / {@code DMY}. */
     public String prefix() {
         return prefix;
     }
@@ -28,7 +28,7 @@ public enum DummyTarget {
         return usr;
     }
 
-    /** 더미 원본 파일명 접두. SIMULATOR 는 기존 시뮬레이션과 같은 {@code mock_} 이라 기존 정리가 같이 지운다. */
+    /** 더미 원본 파일명 접두. SEEDER 는 기존 시험 데이터와 같은 {@code test_} 이라 기존 정리가 같이 지운다. */
     public String filePrefix() {
         return filePrefix;
     }
@@ -37,7 +37,7 @@ public enum DummyTarget {
         return label;
     }
 
-    /** 이미지 교정번호 접두 — {@code SIMIMG} / {@code DMYIMG}. SIMIMG 는 실제 이미지 수집이 대상에서 뺀다. */
+    /** 이미지 교정번호 접두 — {@code FXTIMG} / {@code DMYIMG}. FXTIMG 는 실제 이미지 수집이 대상에서 뺀다. */
     public String imagePrefix() {
         return prefix + "IMG";
     }

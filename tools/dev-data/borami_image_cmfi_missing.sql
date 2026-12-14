@@ -3,8 +3,8 @@
 -- ════════════════════════════════════════════════════════════════════════════
 --  사진 수집 경로: 사진(IMAGE_SE_CD='1', 수용자별 최신 IMAGE_SN) → 공통파일 CMMN_FILE_ID → DOC_ID
 --                 → 사진 동기화 폴더(기본 이름 {DOC_ID}.*) → 복호화 → 저장 → Admin 매핑
---  개발계에는 공통파일 실 테이블이 없어 수집기가 MOCK_DEV 로 만든 sm.tb_smsm_cmfi_bs 를 쓴다
---  (src/main/resources/sql/common_file_mock_table_postgres.sql). 그 표에 실제(마스킹) 사진 행의 공통파일이 없어 COLLECT 실패가 난다.
+--  개발계에는 공통파일 실 테이블이 없어 수집기가 REF_DEV 로 만든 sm.tb_smsm_cmfi_bs 를 쓴다
+--  (src/main/resources/sql/common_file_ref_table_postgres.sql). 그 표에 실제(마스킹) 사진 행의 공통파일이 없어 COLLECT 실패가 난다.
 -- ════════════════════════════════════════════════════════════════════════════
 
 -- ① 요약 — 사진 행 · 수용자 · 누락

@@ -12,13 +12,13 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** 지금 조회 모드가 가리키는 DB 가 무엇인지 — H2(로컬 Mock 보라미) / PostgreSQL(개발계 borami-db) / Oracle(운영 보라미). */
+/** 지금 조회 모드가 가리키는 DB 가 무엇인지 — H2(로컬 테스트 보라미) / PostgreSQL(개발계 borami-db) / Oracle(운영 보라미). */
 @Log4j2
 @Component
 public class DbKindDetector {
 
     public enum DbKind {
-        H2,          // 로컬 Mock 보라미
+        H2,          // 로컬 테스트 보라미
         POSTGRESQL,  // 개발계 borami-db
         ORACLE,      // 운영 보라미
         UNKNOWN      // 판별 불가
@@ -52,7 +52,7 @@ public class DbKindDetector {
     /** 지금 조회 모드가 가리키는 대상. */
     public DbTarget target() {
         if (fixedKind != null) {
-            return fixedKind == DbKind.H2 ? DbTarget.LOCAL_H2 : DbTarget.DIRECT;
+            return DbTarget.DIRECT;
         }
         return router.currentTarget();
     }
@@ -60,9 +60,6 @@ public class DbKindDetector {
     public DbKind kind() {
         if (fixedKind != null) {
             return fixedKind;
-        }
-        if (router.currentTarget() == DbTarget.LOCAL_H2) {
-            return DbKind.H2;
         }
         return kindOf(props.source().directDb().url());
     }
@@ -80,8 +77,7 @@ public class DbKindDetector {
         if (fixedKind != null) {
             return "";
         }
-        String u = router.currentTarget() == DbTarget.LOCAL_H2
-                ? props.source().localH2().url() : props.source().directDb().url();
+        String u = props.source().directDb().url();
         return u == null ? "" : u.replaceAll("(?i)(password|user)=[^;&]*", "$1=***");
     }
 
@@ -93,25 +89,25 @@ public class DbKindDetector {
         return kind() == DbKind.POSTGRESQL;
     }
 
-    /** 시뮬레이터 행 생성·삭제는 로컬 H2·개발계 PostgreSQL 에서만 — 운영 보라미(Oracle)·판별 불가 DB 면 멈춘다. */
-    public void requireSimWritable(String what) {
+    /** 시험 화면 행 생성·삭제는 로컬 H2·개발계 PostgreSQL 에서만 — 운영 보라미(Oracle)·판별 불가 DB 면 멈춘다. */
+    public void requireTestWritable(String what) {
         DbKind k = kind();
         if (k != DbKind.H2 && k != DbKind.POSTGRESQL) {
             throw new IllegalStateException(what + " 는 로컬 H2·개발계 PostgreSQL 에서만 한다 — 지금 대상: " + label() + " (운영 원천에 쓰지 않는다)");
         }
     }
 
-    /** 화면에 보여 줄 한 줄 — "H2 (로컬 Mock 보라미)" / "PostgreSQL (개발계 borami-db)". */
+    /** 화면에 보여 줄 한 줄 — "H2 (테스트 DB)" / "PostgreSQL (개발계 borami-db)". */
     public String label() {
         return switch (kind()) {
-            case H2 -> "H2 (로컬 Mock 보라미)";
+            case H2 -> "H2 (테스트 DB)";
             case POSTGRESQL -> "PostgreSQL (개발계 borami-db)";
             case ORACLE -> "Oracle (실 보라미)";
             default -> "알 수 없는 DB";
         };
     }
 
-    /** 현재 대상에 실제로 붙어 본다 — 시뮬레이터 [DB 연결 확인] 과 드롭다운 전환 직후. */
+    /** 현재 대상에 실제로 붙어 본다 — 연계 헬스체크가 부른다. */
     public Map<String, Object> probe() {
         Map<String, Object> out = new LinkedHashMap<>();
         DbTarget t = target();
@@ -127,7 +123,7 @@ public class DbKindDetector {
         DataSource ds = router.dataSourceOf(t);
         if (ds == null) {
             out.put("reachable", false);
-            out.put("error", "H2 모의 보라미 없음 — voice.source.mode=MOCK 으로 떴을 때만 만든다");
+            out.put("error", "원천 DataSource 가 없다");
             return out;
         }
         try (Connection c = ds.getConnection()) {

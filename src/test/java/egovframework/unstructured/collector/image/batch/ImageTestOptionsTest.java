@@ -16,32 +16,30 @@ class ImageTestOptionsTest {
     @DisplayName("통과 — 본문 없음(문서 H-5 ①) · 통합 배치 · 재처리 체인 값 · 교정번호 지정 · force")
     void operationalRequestsPass() {
         assertThat(ImageCollectService.testOptionsOf(null)).isEmpty();
-        assertThat(ImageCollectService.testOptionsOf(req(null, null, null, null, null, null, false, false, null))).isEmpty();
-        assertThat(ImageCollectService.testOptionsOf(req(null, null, null, null, false, 0L, false, false, null))).isEmpty();
-        assertThat(ImageCollectService.testOptionsOf(req(List.of("2023000001"), null, null, null, true, null, false, false, null)))
-                .isEmpty();
-        assertThat(ImageCollectService.testOptionsOf(req(null, " ", null, null, null, 0L, null, null, Map.of()))).isEmpty();
+        assertThat(ImageCollectService.testOptionsOf(req(null, null, null, null, false, null))).isEmpty();
+        assertThat(ImageCollectService.testOptionsOf(req(null, null, null, false, false, null))).isEmpty();
+        assertThat(ImageCollectService.testOptionsOf(req(List.of("2023000001"), null, null, true, false, null))).isEmpty();
+        assertThat(ImageCollectService.testOptionsOf(req(null, null, null, null, null, Map.of()))).isEmpty();
     }
 
     @Test
     @DisplayName("통과 — N차 초기 적재(arrivedOnly) · 샘플 검증(sampleCheck)은 운영 옵션이다")
     void arrivedOnlyAndSampleCheckAreOperational() {
-        assertThat(ImageCollectService.testOptionsOf(new ImageCollectService.ImageRunRequest(null, null, null, null, null, null,
-                "API", false, false, null, true, 10))).isEmpty();
+        assertThat(ImageCollectService.testOptionsOf(new ImageCollectService.ImageRunRequest(null, null, null, null,
+                "API", false, null, true, 10))).isEmpty();
     }
 
     @Test
-    @DisplayName("막음 — 시험 · SIM 검증 · 장애 주입 · SIM 접두 · 건수 상한 · 워커 수 · 가상 지연")
+    @DisplayName("막음 — 시험 · 장애 주입 · 건수 상한 · 워커 수")
     void testOptionsAreListed() {
-        assertThat(ImageCollectService.testOptionsOf(req(null, "SIMIMG", 10, 4, null, 5L, true, true,
-                Map.of("SIMIMG0001", ImageStage.values()[0]))))
-                .containsExactly("testRun", "simVerify", "injectFailures", "corrNoPrefix", "limit", "workers", "virtualLatencyMs");
-        assertThat(ImageCollectService.testOptionsOf(req(null, null, 1, null, null, null, false, false, null))).containsExactly("limit");
+        assertThat(ImageCollectService.testOptionsOf(req(null, 10, 4, null, true,
+                Map.of("2023000001", ImageStage.values()[0]))))
+                .containsExactly("testRun", "injectFailures", "limit", "workers");
+        assertThat(ImageCollectService.testOptionsOf(req(null, 1, null, null, false, null))).containsExactly("limit");
     }
 
-    private static ImageCollectService.ImageRunRequest req(List<String> corrNos, String prefix, Integer limit, Integer workers,
-                                                           Boolean force, Long latency, Boolean testRun, Boolean simVerify,
-                                                           Map<String, ImageStage> inject) {
-        return new ImageCollectService.ImageRunRequest(corrNos, prefix, limit, workers, force, latency, "API", testRun, simVerify, inject);
+    private static ImageCollectService.ImageRunRequest req(List<String> corrNos, Integer limit, Integer workers,
+                                                           Boolean force, Boolean testRun, Map<String, ImageStage> inject) {
+        return new ImageCollectService.ImageRunRequest(corrNos, limit, workers, force, "API", testRun, inject);
     }
 }

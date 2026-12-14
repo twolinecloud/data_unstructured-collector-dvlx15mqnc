@@ -4,7 +4,7 @@ import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
-/** 무음 WAV 바이트 생성기 — Mock 구간에서 "진짜 오디오 파일"이 필요할 때 쓴다. */
+/** 무음 WAV 바이트 생성기 — 테스트 구간에서 "진짜 오디오 파일"이 필요할 때 쓴다. */
 public final class SilentWav {
 
     private static final int SAMPLE_RATE = 16_000;

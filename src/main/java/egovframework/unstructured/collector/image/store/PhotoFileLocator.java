@@ -21,7 +21,7 @@ import java.util.regex.Pattern;
 @RequiredArgsConstructor
 public class PhotoFileLocator {
 
-    /** 교정번호 — 영숫자 1~20자. 실데이터는 숫자 18자리, 시험 데이터는 {@code SIMIMG} · {@code DMYIMG} 접두. */
+    /** 교정번호 — 영숫자 1~20자. 실데이터는 숫자 18자리, 시험 데이터는 영문 접두(예: {@code FXTIMG} · {@code DMYIMG}). */
     static final Pattern CORR_NO = Pattern.compile("[A-Za-z0-9]{1,20}");
 
     /** 거절 사유 — 사용자 안내는 짧게, 경로 같은 내부 값은 {@link Rejection#detail()} 로만(서버 로그). */

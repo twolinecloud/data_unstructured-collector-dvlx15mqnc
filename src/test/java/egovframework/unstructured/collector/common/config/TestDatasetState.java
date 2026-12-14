@@ -6,10 +6,10 @@ import org.springframework.stereotype.Component;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** Mock 데이터셋 규모 — 시연 기본은 12건, 대용량 부하 시험 때만 올린다. */
+/** 테스트 데이터셋 규모 — 기본은 12건, 대용량 부하 시험 때만 올린다. */
 @Log4j2
 @Component
-public class MockDatasetState {
+public class TestDatasetState {
 
     /** 이 건수를 넘으면 대량 모드로 보고 파일을 짧게 만든다. */
     private static final int BULK_THRESHOLD = 200;
@@ -23,7 +23,7 @@ public class MockDatasetState {
     /** 일배치용 — 대용량 시험 때 올리는 값. */
     private volatile int meetCount = DEFAULT_DAILY_MEET;
     private volatile int phoneCount = DEFAULT_DAILY_PHONE;
-    /** 주기배치용 — 고정 2·2. 시연에서 "접견만/전화만 실행" 이 이 건을 집는다. */
+    /** 주기배치용 — 고정 2·2. "접견만/전화만 실행" 시험이 이 건을 집는다. */
     private volatile int periodicMeet = DEFAULT_PERIODIC_MEET;
     private volatile int periodicPhone = DEFAULT_PERIODIC_PHONE;
 
@@ -50,12 +50,12 @@ public class MockDatasetState {
         return meetCount + phoneCount + periodicMeet + periodicPhone;
     }
 
-    /** 대량 모드인가 — Mock 파일 길이를 줄일지 판단한다. */
+    /** 대량 모드인가 — 테스트 파일 길이를 줄일지 판단한다. */
     public boolean isBulk() {
         return total() > BULK_THRESHOLD;
     }
 
-    /** Mock 이 만들 WAV 길이(초). */
+    /** 테스트가 만들 WAV 길이(초). */
     public int wavSeconds() {
         return isBulk() ? 1 : 2;
     }
@@ -66,11 +66,11 @@ public class MockDatasetState {
         validate("phone", phone);
         this.meetCount = meet;
         this.phoneCount = phone;
-        log.info("[MockDataset] 규모 변경 — 일배치 접견 {}건 · 전화 {}건 (+주기 {}·{}) (대량모드={}, wav={}초)",
+        log.info("[TestDataset] 규모 변경 — 일배치 접견 {}건 · 전화 {}건 (+주기 {}·{}) (대량모드={}, wav={}초)",
                 meet, phone, periodicMeet, periodicPhone, isBulk(), wavSeconds());
     }
 
-    /** 시연 기본(일배치 5·5 + 주기 2·2 = 14건)으로 되돌린다. */
+    /** 기본(일배치 5·5 + 주기 2·2 = 14건)으로 되돌린다. */
     public void reset() {
         this.periodicMeet = DEFAULT_PERIODIC_MEET;
         this.periodicPhone = DEFAULT_PERIODIC_PHONE;

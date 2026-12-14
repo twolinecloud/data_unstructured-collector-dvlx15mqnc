@@ -46,20 +46,19 @@ class InboundConfigTest {
     }
 
     @Test
-    @DisplayName("설정이 비면 — 기동 막힘 없음 · 사진 폴더 비움(ROOT 파생) · 동기화 규칙은 기본값 · 공통파일은 MOCK_DEV")
+    @DisplayName("설정이 비면 — 기동 막힘 없음 · 사진 폴더 비움(ROOT 파생) · 동기화 규칙은 기본값 · 공통파일은 REF_DEV")
     void defaults() {
         VoiceProperties p = new Binder(new MapConfigurationPropertySource(Map.of()))
                 .bindOrCreate("voice", VoiceProperties.class);
 
         assertThatCode(() -> InboundConfig.check(p.inbound().naming())).doesNotThrowAnyException();
         assertThat(p.dirs().receivePhoto()).isEmpty();
-        assertThat(p.dirs().simOriginal()).isEmpty();
         assertThat(p.inbound()).isEqualTo(VoiceProperties.Inbound.defaults());
         assertThat(p.inbound().ignorePatterns()).containsExactly("*.tmp", "*.part", ".*");
         assertThat(p.inbound().reconcile().budgetMin()).isEqualTo(30);
         assertThat(p.inbound().deleteAfter()).isEqualTo(VoiceProperties.DeleteAfter.SUCCESS);
-        assertThat(p.source().commonFileMode()).isEqualTo(VoiceProperties.CommonFileMode.MOCK_DEV);
-        assertThat(p.source().commonFileMock().schema()).isEqualTo("sm");
+        assertThat(p.source().commonFileMode()).isEqualTo(VoiceProperties.CommonFileMode.REF_DEV);
+        assertThat(p.source().commonFileRef().schema()).isEqualTo("sm");
     }
 
     @Test
@@ -70,8 +69,7 @@ class InboundConfigTest {
                 Map.entry("voice.broker.mode", "REST"),
                 Map.entry("voice.source.xvarm-join", "TRACE"),
                 Map.entry("voice.source.common-file-mode", "REAL"),
-                Map.entry("voice.source.common-file-mock.schema", "sm2"),
-                Map.entry("voice.dirs.sim-original", "/tmp/sim"),
+                Map.entry("voice.source.common-file-ref.schema", "sm2"),
                 Map.entry("voice.dirs.receive-photo", "/k8s/unstructured_collector/esb/photo"),
                 Map.entry("voice.inbound.naming", "ORIGINAL"),
                 Map.entry("voice.inbound.ignore-patterns", "*.tmp,*.part,.*"),
@@ -81,8 +79,7 @@ class InboundConfigTest {
                 .bindOrCreate("voice", VoiceProperties.class);
 
         assertThat(p.source().commonFileMode()).isEqualTo(VoiceProperties.CommonFileMode.REAL);
-        assertThat(p.source().commonFileMock().schema()).isEqualTo("sm2");
-        assertThat(p.dirs().simOriginal()).isEqualTo("/tmp/sim");
+        assertThat(p.source().commonFileRef().schema()).isEqualTo("sm2");
         assertThat(p.dirs().receivePhoto()).isEqualTo("/k8s/unstructured_collector/esb/photo");
         assertThat(p.inbound().naming()).isEqualTo(VoiceProperties.InboundNaming.ORIGINAL);
         assertThat(p.inbound().ignorePatterns()).isEqualTo(List.of("*.tmp", "*.part", ".*"));
@@ -97,7 +94,7 @@ class InboundConfigTest {
     void retiredEnvIsReported() {
         MockEnvironment env = new MockEnvironment()
                 .withProperty("VOICE_ACQUIRE_MODE", "BROKER")
-                .withProperty("VOICE_XVARM_MODE", "MOCK_DEV")
+                .withProperty("VOICE_XVARM_MODE", "REF_DEV")
                 .withProperty("VOICE_BROKER_BASE_URL", "http://broker.example:8080");
 
         List<String> left = InboundConfig.retiredLeft(env);
@@ -111,12 +108,11 @@ class InboundConfigTest {
     }
 
     @Test
-    @DisplayName("운영 설정 파일 — 확보 방식 · 브로커 · XVARM 키가 없다 · 공통파일 · 시뮬레이션 원본은 새 이름 · 개발계 · 로컬 대조는 짧게")
+    @DisplayName("운영 설정 파일 — 확보 방식 · 브로커 · XVARM 키가 없다 · 공통파일 · 시험 데이터 원본은 새 이름 · 개발계 · 로컬 대조는 짧게")
     void packagedConfigFiles() throws java.io.IOException {
         Map<String, String> base = yaml("application.yml");
         assertThat(base.get("voice.inbound.reconcile.budget-min")).isEqualTo("${VOICE_INBOUND_RECONCILE_BUDGET_MIN:30}");
-        assertThat(base.get("voice.source.common-file-mode")).isEqualTo("${VOICE_COMMON_FILE_MODE:MOCK_DEV}");
-        assertThat(base.get("voice.dirs.sim-original")).isEqualTo("${VOICE_SIM_ORIGINAL_DIR:}");
+        assertThat(base.get("voice.source.common-file-mode")).isEqualTo("${VOICE_COMMON_FILE_MODE:REF_DEV}");
         assertThat(yaml("application-prod.yml").get("voice.source.common-file-mode")).isEqualTo("${VOICE_COMMON_FILE_MODE:REAL}");
 
         for (String f : List.of("application.yml", "application-local.yml", "application-dev.yml", "application-prod.yml")) {

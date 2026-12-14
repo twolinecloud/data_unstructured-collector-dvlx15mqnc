@@ -80,7 +80,7 @@ public class ImageCollectService {
     private final InmatePhotoRepository repo;
     private final ImageProperties props;
     private final AdminDb adminDb;
-    /** 단계별 실행 기록(6번 탭) — 조회 첫 페이지 · 첫 건(표본)의 실제 SQL · cURL · 파일 명령과 결과. */
+    /** 단계별 실행 기록 — 조회 첫 페이지 · 첫 건(표본)의 실제 SQL · cURL · 파일 명령과 결과. */
     private final ImageTrace trace;
     /** 처리 이력 T1 · T2 · T4 — 음성과 같은 로그 컬렉터 API. */
     private final LogCollectorClient logCollector;
@@ -110,15 +110,11 @@ public class ImageCollectService {
     @Schema(description = "수용자 이미지 수집 조건")
     public record ImageRunRequest(
             @Schema(description = "이 수용자들만(비우면 전체)", example = "[\"2023000001\"]") List<String> corrNos,
-            @Schema(description = "이 접두의 수용자만 — 시험 데이터 전용(운영 거절 · 늘 시험 실행)", example = "") String corrNoPrefix,
             @Schema(description = "최대 수용자 수(비우면 전체 — image.chunk-size 씩 끝까지)", example = "100") Integer limit,
             @Schema(description = "워커 수(비우면 image.workers)", example = "4") Integer workers,
             @Schema(description = "변경 없는 건도 다시 받는다", example = "false") Boolean force,
-            @Schema(description = "건당 가상 처리 지연(ms) — 성능 시험용. 실제로 기다린다", example = "0") Long virtualLatencyMs,
             @Schema(hidden = true) String triggerBy,
             @Schema(hidden = true) Boolean testRun,
-            /** SIM 검증 실행 — 결과의 '받은 곳' 끝에 SIM 검증 표시를 붙인다(시험용 옵션) */
-            @Schema(hidden = true) Boolean simVerify,
             /** 의도적 실패(주입) — 교정번호 → 실패시킬 단계. 시험 실행({@code testRun})에서만 쓴다 */
             @Schema(hidden = true) Map<String, ImageStage> injectFailures,
             @Schema(description = "N차 초기 적재 — 동기화 폴더에 도착한 사진만 처리(기다리지 않음 · 안 온 수용자는 실패 · 미도착 장부로 남기지 않고 '아직 미도착' 으로만 센다)",
@@ -127,11 +123,9 @@ public class ImageCollectService {
                     example = "5") Integer sampleCheck
     ) {
         /** 예전 모양 — N차 초기 적재 · 샘플 검증 없음. */
-        public ImageRunRequest(List<String> corrNos, String corrNoPrefix, Integer limit, Integer workers, Boolean force,
-                               Long virtualLatencyMs, String triggerBy, Boolean testRun, Boolean simVerify,
-                               Map<String, ImageStage> injectFailures) {
-            this(corrNos, corrNoPrefix, limit, workers, force, virtualLatencyMs, triggerBy, testRun, simVerify, injectFailures,
-                    null, null);
+        public ImageRunRequest(List<String> corrNos, Integer limit, Integer workers, Boolean force, String triggerBy,
+                               Boolean testRun, Map<String, ImageStage> injectFailures) {
+            this(corrNos, limit, workers, force, triggerBy, testRun, injectFailures, null, null);
         }
     }
 
@@ -149,7 +143,7 @@ public class ImageCollectService {
             int inserted, int updated, int stale, long elapsedMs, boolean canceled,
             List<Map<String, Object>> stages, List<ImageOutcome> outcomes, boolean outcomesTruncated,
             String outputRoot, String mapTable, Map<String, String> sourceTables,
-            /** 받은 곳 — 사진 동기화 폴더(SIM 검증이면 표시를 붙인다) */
+            /** 받은 곳 — 사진 동기화 폴더 */
             String acquiredFrom,
             /** 실패 중 의도적 실패(주입) 건수 — 실제 오류는 {@code fail - injectedFail} */
             int injectedFail,
@@ -272,7 +266,7 @@ public class ImageCollectService {
         }
     }
 
-    /** 시험 실행 · 시험용 옵션(SIM 접두 · 건수 상한 · 워커 수 · 가상 지연 · 장애 주입) — 교정번호 지정 · force 는 운영 옵션이라 뺀다. */
+    /** 시험 실행 · 시험용 옵션(건수 상한 · 워커 수 · 장애 주입) — 교정번호 지정 · force 는 운영 옵션이라 뺀다. */
     static List<String> testOptionsOf(ImageRunRequest req) {
         List<String> opts = new ArrayList<>();
         if (req == null) {
@@ -281,23 +275,14 @@ public class ImageCollectService {
         if (Boolean.TRUE.equals(req.testRun())) {
             opts.add("testRun");
         }
-        if (Boolean.TRUE.equals(req.simVerify())) {
-            opts.add("simVerify");
-        }
         if (req.injectFailures() != null && !req.injectFailures().isEmpty()) {
             opts.add("injectFailures");
-        }
-        if (req.corrNoPrefix() != null && !req.corrNoPrefix().isBlank()) {
-            opts.add("corrNoPrefix");
         }
         if (req.limit() != null) {
             opts.add("limit");
         }
         if (req.workers() != null) {
             opts.add("workers");
-        }
-        if (req.virtualLatencyMs() != null && req.virtualLatencyMs() > 0) {
-            opts.add("virtualLatencyMs");
         }
         return opts;
     }
@@ -308,7 +293,7 @@ public class ImageCollectService {
             throw new IllegalStateException("수용자 이미지 수집이 이미 돌고 있습니다 — " + execId);
         }
         try {
-            return runInternal(req == null ? new ImageRunRequest(null, null, null, null, null, null, null, null, null, null, null, null) : req,
+            return runInternal(req == null ? new ImageRunRequest(null, null, null, null, null, null, null, null, null) : req,
                     onExecId, reopen, window);
         } finally {
             running.set(false);
@@ -320,16 +305,12 @@ public class ImageCollectService {
     private ImageRunResult runInternal(ImageRunRequest req, BiConsumer<String, Boolean> onExecId, Reopen reopen,
                                        BatchWindow window) {
         long t0 = System.currentTimeMillis();
-        // 접두 실행(corrNoPrefix)은 시험 데이터 전용 옵션이다(운영 거절) — 늘 시험 실행(TST 이력)으로 남긴다
-        boolean test = Boolean.TRUE.equals(req.testRun()) || hasPrefix(req.corrNoPrefix());
+        boolean test = Boolean.TRUE.equals(req.testRun());
         String trigger = req.triggerBy() == null ? "MANUAL" : req.triggerBy();
         int workers = Math.max(1, Math.min(64, req.workers() != null ? req.workers() : props.workers()));
-        long virtualMs = req.virtualLatencyMs() == null ? 0L : Math.max(0L, Math.min(600_000L, req.virtualLatencyMs()));
         boolean force = Boolean.TRUE.equals(req.force());
-        // SIM 검증이면 '받은 곳' 에 표시만 붙인다 — 파일은 보라미 동기화 흉내가 동기화 폴더에 넣어 준다
-        boolean sim = Boolean.TRUE.equals(req.simVerify());
-        String sourceLabel = acquirer.photoSourceLabel(sim);
-        // 의도적 실패(주입) — 명시적 시험 실행(6번 탭)에서만.
+        String sourceLabel = acquirer.photoSourceLabel();
+        // 의도적 실패(주입) — 명시적 시험 실행에서만.
         Map<String, ImageStage> inject = Boolean.TRUE.equals(req.testRun()) && req.injectFailures() != null
                 ? Map.copyOf(req.injectFailures()) : Map.of();
 
@@ -370,18 +351,17 @@ public class ImageCollectService {
         int scanned = 0;
         int notArrived = 0;
         int noDocId = 0;
-        log.info("[Image] 시작 — execId={} · 워커 {} · 확보 {} · 창 {} · 조건 corrNos={} prefix={} limit={} force={}{}{}{}", execId, workers,
-                acquirer.mode() + (sim ? " — 받은 곳 " + sourceLabel : ""), window == null ? "없음(전원)" : window,
-                req.corrNos() == null ? "전체" : req.corrNos().size() + "명", req.corrNoPrefix(), req.limit(), force,
+        log.info("[Image] 시작 — execId={} · 워커 {} · 확보 {} · 창 {} · 조건 corrNos={} limit={} force={}{}{}", execId, workers,
+                acquirer.mode(), window == null ? "없음(전원)" : window,
+                req.corrNos() == null ? "전체" : req.corrNos().size() + "명", req.limit(), force,
                 arrivedOnly ? " · N차 초기 적재(도착분만)" : "",
-                virtualMs > 0 ? " · 가상 지연 " + virtualMs + "ms" : "",
                 inject.isEmpty() ? "" : " · 의도적 실패 주입 " + inject.size() + "건");
 
         // ── 1 · 최신 이미지 조회 — CORR_NO 커서로 청크(image.chunk-size)씩, 0건이 나올 때까지 끝까지 ─────────────
         //   청크마다 조회 → 2 문서ID → 기존 매핑 → 동기화 폴더 대조 → 워커 N개 처리. 메모리에는 결과만 쌓인다(대상 전부를 먼저 올리지 않는다)
         int chunkSize = Math.max(1, props.chunkSize());
         ImageSourceService.Cursor cursor = source.open(
-                new ImageSourceService.Selection(req.corrNos(), req.corrNoPrefix(), req.limit(), window), chunkSize);
+                new ImageSourceService.Selection(req.corrNos(), req.limit(), window), chunkSize);
         List<ImageTarget> targets = new ArrayList<>();
         List<ImageOutcome> outcomes = new ArrayList<>();
         boolean canceled = false;
@@ -474,7 +454,7 @@ public class ImageCollectService {
                         active.incrementAndGet();
                         current = t.shortId();
                         try {
-                            return count(processOne(t, mappedNow.get(t.corrNo()), force, virtualMs, m, inject.get(t.corrNo()),
+                            return count(processOne(t, mappedNow.get(t.corrNo()), force, m, inject.get(t.corrNo()),
                                     steps, chunkInbound));
                         } catch (Throwable e) {
                             // processOne 은 예외를 밖으로 던지지 않는다 — 그래도 새면 이 건만 실패로 두고 다음 건을 계속한다
@@ -629,12 +609,7 @@ public class ImageCollectService {
         return new SampleCheck(n, pick, good, items);
     }
 
-    /** 접두 실행(시험 데이터 전용 옵션)인가. */
-    private static boolean hasPrefix(String prefix) {
-        return prefix != null && !prefix.isBlank();
-    }
-
-    /** T1 EXEC_TYPE_CD — 스케줄러가 부른 것만 SCHEDULED, 나머지(바로 실행 · API · 시뮬레이터 · 재처리)는 MANUAL. */
+    /** T1 EXEC_TYPE_CD — 스케줄러가 부른 것만 SCHEDULED, 나머지(바로 실행 · API · 시험 화면 · 재처리)는 MANUAL. */
     static String execTypeOf(String triggerBy) {
         return triggerBy != null && triggerBy.toUpperCase(java.util.Locale.ROOT).startsWith("SCHEDULE") ? "SCHEDULED" : "MANUAL";
     }
@@ -827,8 +802,8 @@ public class ImageCollectService {
         return o;
     }
 
-    /** 한 건 — 받기 → (가상 지연) → 이미지 확인(복호화는 기본 생략) → 저장 → 매핑. */
-    private ImageOutcome processOne(ImageTarget t, InmatePhotoRepository.Mapped cur, boolean force, long virtualMs,
+    /** 한 건 — 받기 → 이미지 확인(복호화는 기본 생략) → 저장 → 매핑. */
+    private ImageOutcome processOne(ImageTarget t, InmatePhotoRepository.Mapped cur, boolean force,
                                     ImageMetrics m, ImageStage injectAt, StepLog steps, Reconciled inbound) {
         long t0 = System.currentTimeMillis();
         ImageOutcome decided = decideBeforeAcquire(t, cur, force);
@@ -857,13 +832,6 @@ public class ImageCollectService {
             injectIf(injectAt, ImageStage.ACQUIRE);
 
             steps.open(StepType.ANALYZE);   // T2 정제/분석 — 처음 닿을 때 연다
-            // ── 가상 처리 지연(성능 시험) ──
-            if (virtualMs > 0) {
-                step = ImageStage.VIRTUAL;
-                s = ImageMetrics.start();
-                sleep(virtualMs);
-                m.add(ImageStage.VIRTUAL, s);
-            }
 
             // ── 이미지 확인 · 복호화(기본 생략 — 사진 평문 정책 image.decrypt=SKIP) ──
             step = ImageStage.DECRYPT;
@@ -1151,16 +1119,6 @@ public class ImageCollectService {
     private static void injectIf(ImageStage injectAt, ImageStage here) {
         if (injectAt == here) {
             throw new InjectedFailureException(here);
-        }
-    }
-
-    private void sleep(long ms) throws InterruptedException {
-        long until = System.currentTimeMillis() + ms;
-        for (long left = ms; left > 0; left = until - System.currentTimeMillis()) {
-            if (cancelRequested) {
-                throw new IllegalStateException("중단됨 — 가상 처리 지연 중 멈췄습니다");
-            }
-            Thread.sleep(Math.min(left, 200L));
         }
     }
 

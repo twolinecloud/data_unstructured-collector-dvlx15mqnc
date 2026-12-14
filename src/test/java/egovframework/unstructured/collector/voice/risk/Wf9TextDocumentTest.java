@@ -83,7 +83,7 @@ class Wf9TextDocumentTest {
     @Test
     @DisplayName("시각 다듬기 — 반올림 · 음수는 0 · 끝이 시작보다 앞서거나 같으면 시작+1ms(글은 버리지 않는다)")
     void fixesTimes() {
-        SttResult stt = new SttResult("가", "MOCK", 0, false, "ko", List.of(
+        SttResult stt = new SttResult("가", "TEST", 0, false, "ko", List.of(
                 new SttResult.Segment(0, -0.2, 0.0004, "가린 하나"),
                 new SttResult.Segment(1, 1.2346, 1.2346, "가린 둘"),
                 new SttResult.Segment(2, 3.0, 2.0, "가린 셋")));
@@ -131,7 +131,7 @@ class Wf9TextDocumentTest {
         assertThat(a.cutSec()).isNull();
 
         // withDeidentified 가 줄을 못 맞추면 구간 글을 "" 로 비운다 — 그때도 가린 전문으로
-        SttResult blankSegs = new SttResult("가린 전문", "MOCK", 0.0, false, "ko", List.of(
+        SttResult blankSegs = new SttResult("가린 전문", "TEST", 0.0, false, "ko", List.of(
                 new SttResult.Segment(0, 0.0, 1.0, ""), new SttResult.Segment(1, 1.0, 2.0, " ")));
         Wf9TextDocument.Built b = build(blankSegs, 600);
         assertThat(b.segments()).isEqualTo(1);
@@ -143,7 +143,7 @@ class Wf9TextDocumentTest {
     @Test
     @DisplayName("일부 구간만 비었으면 구간 그대로 싣고 빈 글은 \"\" 로 — null 도 \"\"")
     void keepsPartiallyBlankSegments() {
-        SttResult stt = new SttResult("가린 둘", "MOCK", 3.0, false, "ko", List.of(
+        SttResult stt = new SttResult("가린 둘", "TEST", 3.0, false, "ko", List.of(
                 new SttResult.Segment(0, 0.0, 1.0, null), new SttResult.Segment(1, 1.0, 2.0, "가린 둘")));
 
         JsonNode s = speech(build(stt, 0)).path("segments");

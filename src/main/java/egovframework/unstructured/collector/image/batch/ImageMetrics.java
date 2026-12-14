@@ -57,7 +57,7 @@ public final class ImageMetrics {
         List<Map<String, Object>> out = new ArrayList<>();
         for (ImageStage s : ImageStage.values()) {
             long n = counts.get(s).sum();
-            if ((s == ImageStage.VIRTUAL || s == ImageStage.INBOUND) && n == 0) {
+            if (s == ImageStage.INBOUND && n == 0) {
                 continue;
             }
             Map<String, Object> m = new LinkedHashMap<>();

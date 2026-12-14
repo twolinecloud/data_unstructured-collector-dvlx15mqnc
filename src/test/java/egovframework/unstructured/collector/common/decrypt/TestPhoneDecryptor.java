@@ -13,12 +13,12 @@ import org.springframework.util.StringUtils;
 
 import java.nio.file.Path;
 
-/** 테스트 전용 전화 복호화 — 가짜 전화 파일이 암호화해 둔 것을 푼다. */
+/** 테스트 전용 전화 복호화 — 테스트 픽스처가 암호화해 둔 전화 파일을 푼다. */
 @Log4j2
 @Component
-@Order(10)          // ARIA 스텁(20)보다 먼저 본다 — Mock 데이터는 여기서 걸러야 한다
+@Order(10)          // ARIA 스텁(20)보다 먼저 본다 — 테스트 데이터는 여기서 걸러야 한다
 @RequiredArgsConstructor
-public class PhoneSimAesDecryptor implements AudioDecryptor {
+public class TestPhoneDecryptor implements AudioDecryptor {
 
     private static final String PREFIX = "decrypted_";
 
@@ -43,22 +43,22 @@ public class PhoneSimAesDecryptor implements AudioDecryptor {
         long t0 = System.currentTimeMillis();
         try {
             long size = md.decryptToFile(src, dest);
-            log.info("[Decrypt:PHONE_SIM_AES] {} → {} ({} bytes, {}ms)",
+            log.info("[Decrypt:PHONE_FXT_AES] {} → {} ({} bytes, {}ms)",
                     src.getFileName(), dest.getFileName(), size, System.currentTimeMillis() - t0);
             return file.withPath(dest, size, true);
         } catch (javax.crypto.BadPaddingException | javax.crypto.IllegalBlockSizeException e) {
             throw new IllegalStateException(
-                    "전화 복호화 실패(시뮬레이션) — 키·IV 가 맞지 않거나 암호화된 파일이 아닙니다 (%s · %s). "
+                    "전화 복호화 실패(테스트 픽스처) — 키·IV 가 맞지 않거나 암호화된 파일이 아닙니다 (%s · %s). "
                             .formatted(src.getFileName(), md.describe())
-                            + "Mock 제공자가 같은 키로 암호화하므로, 이 오류는 키 파일이 중간에 바뀌었다는 뜻입니다. "
+                            + "테스트 제공자가 같은 키로 암호화하므로, 이 오류는 키 파일이 중간에 바뀌었다는 뜻입니다. "
                             + "[%s]".formatted(e.getClass().getSimpleName()), e);
         } catch (Exception e) {
             throw new IllegalStateException(
-                    "전화 복호화 실패(시뮬레이션) — %s (%s)".formatted(src.getFileName(), e.getMessage()), e);
+                    "전화 복호화 실패(테스트 픽스처) — %s (%s)".formatted(src.getFileName(), e.getMessage()), e);
         }
     }
 
-    /** 키 파일을 한 번만 읽어 붙든다 — 접견과 같은 키를 쓴다(Mock 제공자가 그 키로 암호화했다). */
+    /** 키 파일을 한 번만 읽어 붙든다 — 접견과 같은 키를 쓴다(테스트 제공자가 그 키로 암호화했다). */
     private MediaDecryptor decryptor() {
         MediaDecryptor d = decryptor;
         if (d != null) {
@@ -73,7 +73,7 @@ public class PhoneSimAesDecryptor implements AudioDecryptor {
                                     + "복호화를 건너뛰려면 모드를 SKIP 으로 두십시오");
                 }
                 decryptor = MediaDecryptor.fromKeyFile(Path.of(keyPath.trim()));
-                log.info("[Decrypt:PHONE_SIM_AES] 키 적재 — {} · {}", keyPath, decryptor.describe());
+                log.info("[Decrypt:PHONE_FXT_AES] 키 적재 — {} · {}", keyPath, decryptor.describe());
             }
             return decryptor;
         }
@@ -81,6 +81,6 @@ public class PhoneSimAesDecryptor implements AudioDecryptor {
 
     @Override
     public String name() {
-        return "PHONE_SIM_AES";
+        return "PHONE_FXT_AES";
     }
 }

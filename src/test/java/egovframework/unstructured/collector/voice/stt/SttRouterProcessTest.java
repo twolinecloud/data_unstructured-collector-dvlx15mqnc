@@ -27,7 +27,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** STT 라우터(12-03 · 12-14 MOCK 제거) — 운영은 외부망 제논 전사를 건마다 거부 · PROCESS 는 전사와 WF9 원문서를 함께 돌려준다. 녹음 키 · 교정번호는 지어낸 값이다. */
+/** STT 라우터(12-03 · 12-14 테스트 제거) — 운영은 외부망 제논 전사를 건마다 거부 · PROCESS 는 전사와 WF9 원문서를 함께 돌려준다. 녹음 키 · 교정번호는 지어낸 값이다. */
 class SttRouterProcessTest {
 
     @TempDir
@@ -53,11 +53,11 @@ class SttRouterProcessTest {
         return s;
     }
 
-    private SttRouter router(SttMode m, GenonSttClient g, SttClient mockStt, String profile) {
-        return new SttRouter(state(m), List.of(mockStt, g, new ProcessSttClient(g)), env(profile));
+    private SttRouter router(SttMode m, GenonSttClient g, SttClient testStt, String profile) {
+        return new SttRouter(state(m), List.of(testStt, g, new ProcessSttClient(g)), env(profile));
     }
 
-    private static SttClient mockStt() {
+    private static SttClient testStt() {
         SttClient c = mock(SttClient.class);
         when(c.mode()).thenReturn("GENON");
         return c;
@@ -75,7 +75,7 @@ class SttRouterProcessTest {
     @DisplayName("같은 모드 구현이 둘이면 먼저 정렬된 것을 쓴다 · GENON 은 원문서 없음 · 온프레미스 주소면 운영도 통과")
     void firstImplWinsPerMode() throws Exception {
         GenonSttClient g = genon(GenonSttProperties.Mode.REST, "http://10.0.0.1", "", false, om);
-        SttClient first = mockStt();
+        SttClient first = testStt();
         VoiceFile f = phoneFile();
 
         SttRouter prod = router(SttMode.GENON, g, first, "prod");
@@ -90,7 +90,7 @@ class SttRouterProcessTest {
         GenonSttClient ext = genon(GenonSttProperties.Mode.REST,
                 "https://genos.genon.ai/api/gateway/code_serving/1007/11516", "test-key", true, om);
         assertThat(ext.externalHost()).isTrue();
-        SttRouter prod = router(SttMode.PROCESS, ext, mockStt(), "prod");
+        SttRouter prod = router(SttMode.PROCESS, ext, testStt(), "prod");
         assertThat(prod.externalNow()).isTrue();
         VoiceFile f = phoneFile();
         assertThatThrownBy(() -> prod.processed(f)).hasMessage(SttRouter.EXTERNAL_REFUSED);
@@ -98,7 +98,7 @@ class SttRouterProcessTest {
 
         GenonSttClient onPrem = genon(GenonSttProperties.Mode.REST, "http://stt-process.kcais.svc:8080", "", false, om);
         assertThat(onPrem.externalHost()).isFalse();
-        SttRouter ok = router(SttMode.PROCESS, onPrem, mockStt(), "prod");
+        SttRouter ok = router(SttMode.PROCESS, onPrem, testStt(), "prod");
         assertThat(ok.externalNow()).isFalse();
     }
 
@@ -130,7 +130,7 @@ class SttRouterProcessTest {
         server.start();
         try {
             GenonSttClient g = genon(GenonSttProperties.Mode.REST, "http://127.0.0.1:" + server.getAddress().getPort(), "", false, om);
-            SttRouter dev = router(SttMode.PROCESS, g, mockStt(), "local");
+            SttRouter dev = router(SttMode.PROCESS, g, testStt(), "local");
             VoiceFile f = phoneFile();
 
             ProcessSttClient.Processed p = dev.processed(f);
@@ -143,7 +143,7 @@ class SttRouterProcessTest {
 
             assertThat(sent.get()).contains(p.contactId()).contains("전화").contains("2026-11-16T14:05:07")
                     .doesNotContain("VRFC0000000009").doesNotContain("2026000456");
-            assertThat(router(SttMode.GENON, g, mockStt(), "local").processed(f)).as("PROCESS 아님").isNull();
+            assertThat(router(SttMode.GENON, g, testStt(), "local").processed(f)).as("PROCESS 아님").isNull();
         } finally {
             server.stop(0);
         }

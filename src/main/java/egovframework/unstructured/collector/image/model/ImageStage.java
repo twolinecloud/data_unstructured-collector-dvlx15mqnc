@@ -8,7 +8,6 @@ public enum ImageStage {
     DOC_ID("문서ID 조회", StepType.COLLECT),       // 공통파일기본 DOC_ID · 파일명 · 암호화 여부 — 청크마다 한 번
     INBOUND("동기화 폴더 대조", StepType.COLLECT),   // 동기화 폴더 대조 — 청크마다 한 번
     ACQUIRE("동기화 폴더에서 확보", StepType.COLLECT), // 대조 결과로 파일 집기 — 건마다, 못 받은 건은 대조 사유로 실패한다
-    VIRTUAL("가상 처리 지연", StepType.ANALYZE),    // 가상 처리 지연 — 건마다(시뮬레이션)
     DECRYPT("복호화", StepType.ANALYZE),         // 복호화 · 이미지 확인 — 건마다
     SAVE("저장", StepType.STORE),               // 저장 — 내부 저장소에 저장(건마다)
     MAP("DB 매핑", StepType.STORE);             // DB 매핑 — Admin DB 에 사진 매핑을 적재(건마다)

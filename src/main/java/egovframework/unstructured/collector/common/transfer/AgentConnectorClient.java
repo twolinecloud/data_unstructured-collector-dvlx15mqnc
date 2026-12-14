@@ -36,7 +36,7 @@ public class AgentConnectorClient {
 
     /** 응답 꼬리(요약 판독용) — 작은 Ack 는 통째로 담긴다. data-collector RESP_TAIL_BYTES 와 같다. */
     private static final int RESP_TAIL_BYTES = 64 * 1024;
-    /** 청크 레코드 수 상한 — 설정 · 시뮬레이터 덮어쓰기 모두 이 안에서. */
+    /** 청크 레코드 수 상한 — 설정 · 시험 화면 덮어쓰기 모두 이 안에서. */
     private static final int MAX_CHUNK_RECORDS = 10_000;
 
     /** 수신증 — 레코드 1건이 어느 런 · 어느 순번으로 받아들여졌는가. */
@@ -46,7 +46,7 @@ public class AgentConnectorClient {
 
         /** T4 · 배치 결과에 남길 위치 표기 — 디스크 경로 대신 "어디로 · 어느 런 · 몇 번 청크로 보냈는가". */
         public String location() {
-            return "agent-connector:" + ("MOCK".equals(mode) ? "mock" : endpoint) + "/" + runId + "#" + seq + "/" + fileName;
+            return "agent-connector:" + endpoint + "/" + runId + "#" + seq + "/" + fileName;
         }
     }
 
@@ -59,7 +59,7 @@ public class AgentConnectorClient {
             String fileName,               // 수신증 표기용 이름({@code {건ID}.json})
             ObjectNode rawDataset,         // 전송 대상 JSON(처리 메타 + 전사)
             Map<String, Object> metadata,  // 수신증에 남길 요약(kind · 키 · 글자 수 · 엔진)
-            String preview                 // 전사 미리보기(앞 200자) — 시뮬레이터 검증 화면용
+            String preview                 // 전사 미리보기(앞 200자) — 시험 화면 검증 화면용
     ) {}
 
     /** 에이전트 커넥터 전송 실패 — 그 건(또는 그 청크 · 뒤 청크의 건)만 SEND 실패다. */
@@ -135,64 +135,33 @@ public class AgentConnectorClient {
         }
     }
 
-    /** MOCK 전송을 받는 곳 — 시험 전용 내장 수신기가 구현한다. 운영 빌드에는 구현이 없다(기본 REST). */
-    public interface Loopback {
-
-        /** 수신 결과 — HTTP 상태와 응답 본문. */
-        record Ack(int status, Map<String, Object> body) {
-            public boolean ok() {
-                return status >= 200 && status < 300;
-            }
-        }
-
-        /** 청크 하나를 받는다 — 요청 헤더 조회(대소문자 무시) · 네트워크 바이트 그대로 · gzip 여부. */
-        Ack receive(java.util.function.Function<String, String> header, java.io.InputStream body, boolean gzipped);
-
-        /** 상태 — 화면용. */
-        Map<String, Object> status();
-
-        /** 장부를 비운다 — 런 ID 에 이 글자가 든 것만(null 이면 전부). 지운 수. */
-        int clear(String containing);
-    }
-
     private final AgentConnectorProperties props;
     private final ObjectMapper objectMapper;
-    /** MOCK 전송을 받는 곳 — 시험 전용(운영 빌드에는 없어 null). */
-    private final Loopback loopback;
     private final TransferRuns runs;
     private final Clock clock;
     private final Deque<Receipt> receipts = new ConcurrentLinkedDeque<>();
-    /** 시뮬레이터가 덮어쓴 청크 레코드 수(전송 재처리 시나리오 — 6건을 2건씩 3청크로). null 이면 설정값. */
-    private volatile Integer chunkRecordsOverride;
-    /** 시뮬레이터가 잠깐 바꾼 전송 모드(전송 재처리 시나리오 — 내장 수신기 장애 흉내는 MOCK 에서만 걸린다). null 이면 설정값. */
-    private volatile AgentConnectorProperties.Mode modeOverride;
     /** 마지막 전송 결과 — 화면용. */
     private volatile Report lastReport;
 
     @Autowired
-    public AgentConnectorClient(AgentConnectorProperties props, ObjectMapper objectMapper, ObjectProvider<Loopback> loopback,
-                       TransferRuns runs) {
-        this(props, objectMapper, loopback.getIfAvailable(), runs, Clock.systemDefaultZone());
+    public AgentConnectorClient(AgentConnectorProperties props, ObjectMapper objectMapper, TransferRuns runs) {
+        this(props, objectMapper, runs, Clock.systemDefaultZone());
     }
 
-    AgentConnectorClient(AgentConnectorProperties props, ObjectMapper objectMapper, Loopback loopback, TransferRuns runs, Clock clock) {
+    AgentConnectorClient(AgentConnectorProperties props, ObjectMapper objectMapper, TransferRuns runs, Clock clock) {
         this.props = props;
         this.objectMapper = objectMapper;
-        this.loopback = loopback;
         this.runs = runs;
         this.clock = clock;
         log.info("[Transfer] 전송 모드 {} · {} · gzip={} · 청크 {}건", props.mode(), endpoint(), props.gzip(), chunkRecords());
-        if (props.mode() == AgentConnectorProperties.Mode.MOCK && loopback == null) {
-            log.warn("[Transfer] agent-connector.mode=MOCK 인데 내장 수신기가 없다(시험 전용) — 전송이 모두 실패한다 · AGENT_CONNECTOR_MODE=REST");
-        }
     }
 
-    // ══════════════════════════════════════════════════════════════════════
+    // ════════════════════════════════════════════════════
     //  설정 · 상태
-    // ══════════════════════════════════════════════════════════════════════
+    // ════════════════════════════════════════════════════
 
     public String mode() {
-        return effectiveMode().name();
+        return props.mode().name();
     }
 
     /** 메모리에 남기는 수신증 상한 — 이보다 많이 보낸 배치는 수신증으로 건수를 대조할 수 없다. */
@@ -200,38 +169,16 @@ public class AgentConnectorClient {
         return props.keepReceipts();
     }
 
-    /** 수신 API 전체 주소(REST) — MOCK 이면 표기용 설명. */
+    /** 수신 API 전체 주소(REST). */
     public String endpoint() {
-        if (effectiveMode() == AgentConnectorProperties.Mode.MOCK) {
-            return "MOCK(수집기 내장 수신기 — 네트워크 없음 · " + props.transferPath() + " 규약)";
-        }
         return (StringUtils.hasText(props.baseUrl()) ? props.baseUrl().replaceAll("/+$", "") : "(base-url 비어 있음)")
                 + props.transferPath();
     }
 
-    /** 지금 쓰는 전송 모드 — 시뮬레이터가 잠깐 바꿨으면 그 값, 아니면 설정값({@code agent-connector.mode}). */
-    public AgentConnectorProperties.Mode effectiveMode() {
-        AgentConnectorProperties.Mode o = modeOverride;
-        return o != null ? o : props.mode();
-    }
-
-    /** 시뮬레이터 — 전송 모드를 잠깐 바꾼다(null 이면 설정값으로 되돌림). */
-    public void overrideMode(AgentConnectorProperties.Mode mode) {
-        this.modeOverride = mode == props.mode() ? null : mode;
-        log.info("[Transfer] 전송 모드 {}", modeOverride == null ? "설정값(" + props.mode() + ")" : modeOverride + " (시뮬레이터가 잠깐 바꿈)");
-    }
-
     /** 지금 쓰는 청크 레코드 수. */
     public int chunkRecords() {
-        Integer o = chunkRecordsOverride;
-        int v = o != null ? o : props.chunkRecords();
+        int v = props.chunkRecords();
         return Math.max(1, Math.min(MAX_CHUNK_RECORDS, v));
-    }
-
-    /** 시뮬레이터 — 청크 레코드 수를 덮어쓴다(null 이면 설정값으로 되돌림). */
-    public void overrideChunkRecords(Integer records) {
-        this.chunkRecordsOverride = records == null || records < 1 ? null : Math.min(MAX_CHUNK_RECORDS, records);
-        log.info("[Transfer] 청크 레코드 수 {}", chunkRecordsOverride == null ? "설정값(" + props.chunkRecords() + ")" : chunkRecordsOverride);
     }
 
     public Report lastReport() {
@@ -248,13 +195,8 @@ public class AgentConnectorClient {
         m.put("dataTypeCd", props.dataTypeCd());
         m.put("setTypeCd", props.setTypeCd());
         m.put("chunkRecords", chunkRecords());
-        m.put("chunkRecordsOverridden", chunkRecordsOverride != null);
         m.put("configMode", props.mode().name());
-        m.put("modeOverridden", modeOverride != null);
         m.put("receiptsKept", receipts.size());
-        if (effectiveMode() == AgentConnectorProperties.Mode.MOCK && loopback != null) {
-            m.put("receiver", loopback.status());
-        }
         m.put("runsFile", runs.filePath());
         Report r = lastReport;
         if (r != null) {
@@ -496,30 +438,7 @@ public class AgentConnectorClient {
             return new Sent(false, false, -1, "본문 직렬화 실패 — " + e.getMessage(), 0L);
         }
         Map<String, String> headers = headers(runId, execId, seq, last, targetCnt, records.size());
-        if (effectiveMode() == AgentConnectorProperties.Mode.MOCK) {
-            return mock(headers, body);
-        }
         return rest(headers, body);
-    }
-
-    /** MOCK — 네트워크 없이 내장 수신기(시험 전용)에 같은 바이트 · 같은 헤더를 넘긴다. */
-    private Sent mock(Map<String, String> headers, byte[] body) {
-        if (loopback == null) {
-            return new Sent(false, false, -1, "MOCK 내장 수신기가 없다(시험 전용) — agent-connector.mode=REST 로 둘 것", 0L);
-        }
-        byte[] wire = props.gzip() ? gzip(body) : body;
-        Map<String, String> ci = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
-        ci.putAll(headers);
-        if (props.gzip()) {
-            ci.put("Content-Encoding", "gzip");
-        }
-        Loopback.Ack ack = loopback.receive(ci::get, new ByteArrayInputStream(wire), props.gzip());
-        boolean dup = Boolean.TRUE.equals(ack.body().get("duplicate"));
-        boolean held = Boolean.TRUE.equals(ack.body().get("held"));
-        String msg = ack.ok() ? "MOCK " + ack.status() + (dup ? " duplicate" : "") + (held ? " held" : "")
-                : "에이전트 커넥터 HTTP " + ack.status() + " — " + ack.body().get("message");
-        Object reason = ack.body().get("holdReason");
-        return new Sent(ack.ok(), dup, ack.status(), msg, wire.length, held, reason == null ? null : reason.toString());
     }
 
     /** REST — 전이중 스트리밍(gzip + chunked)으로 보내고 2xx 를 확인한다. */
@@ -605,16 +524,5 @@ public class AgentConnectorClient {
             }
         }
         return out;
-    }
-
-    /** 시험 배치(EXEC_ID 에 TST)의 수신증 · 전송 런 · 내장 수신기 장부를 지운다 — [시뮬레이션 데이터 초기화]. */
-    public int clearTestReceipts() {
-        int before = receipts.size();
-        receipts.removeIf(r -> r.execId() != null && r.execId().toUpperCase().contains("TST"));
-        runs.clear("TST");
-        if (loopback != null) {
-            loopback.clear("TST");
-        }
-        return before - receipts.size();
     }
 }

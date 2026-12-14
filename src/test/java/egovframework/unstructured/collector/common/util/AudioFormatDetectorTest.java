@@ -53,7 +53,7 @@ class AudioFormatDetectorTest {
         Path dat = Files.createTempFile("unknown", ".DAT");
         Files.write(dat, "NOT-AN-AUDIO-HEADER".getBytes(StandardCharsets.US_ASCII));
 
-        assertThat(AudioFormatDetector.detect(dat, "mock_meet_001.m4a")).isEqualTo("m4a");
+        assertThat(AudioFormatDetector.detect(dat, "test_meet_001.m4a")).isEqualTo("m4a");
         assertThat(AudioFormatDetector.detect(dat, null)).isEqualTo(AudioFormatDetector.UNKNOWN);
         Files.deleteIfExists(dat);
     }

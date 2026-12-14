@@ -52,12 +52,12 @@ class BoramiSourceV5DefaultsTest {
     }
 
     @Test
-    @DisplayName("시뮬레이터 쓰기 — 로컬 H2·개발계 PostgreSQL 만 허용 · 운영 보라미(Oracle)·판별 불가 DB 는 거부")
-    void simWriteGuard() {
-        DbKindDetector.fixed(DbKindDetector.DbKind.H2).requireSimWritable("시험");
-        DbKindDetector.fixed(DbKindDetector.DbKind.POSTGRESQL).requireSimWritable("시험");
+    @DisplayName("시험 화면 쓰기 — 로컬 H2·개발계 PostgreSQL 만 허용 · 운영 보라미(Oracle)·판별 불가 DB 는 거부")
+    void seedWriteGuard() {
+        DbKindDetector.fixed(DbKindDetector.DbKind.H2).requireTestWritable("시험");
+        DbKindDetector.fixed(DbKindDetector.DbKind.POSTGRESQL).requireTestWritable("시험");
         for (DbKindDetector.DbKind k : List.of(DbKindDetector.DbKind.ORACLE, DbKindDetector.DbKind.UNKNOWN)) {
-            assertThatThrownBy(() -> DbKindDetector.fixed(k).requireSimWritable("시험"))
+            assertThatThrownBy(() -> DbKindDetector.fixed(k).requireTestWritable("시험"))
                     .isInstanceOf(IllegalStateException.class).hasMessageContaining("운영 원천에 쓰지 않는다");
         }
     }

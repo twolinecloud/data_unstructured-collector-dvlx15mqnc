@@ -2,7 +2,7 @@ package egovframework.unstructured.collector.image.batch;
 
 import egovframework.unstructured.collector.image.model.ImageStage;
 
-/** 의도적 실패(주입) — 시뮬레이터 6번 탭이 정한 건을 정한 단계에서 실패시킨다(SIM 검증에서만). */
+/** 의도적 실패(주입) — 시험 요청(injectFailures)이 정한 건을 정한 단계에서 실패시킨다(시험 검증에서만). */
 public class InjectedFailureException extends RuntimeException {
 
     private final transient ImageStage stage;

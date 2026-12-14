@@ -77,7 +77,7 @@ class SyncedFolderAcquirerTest {
 
     private static VoiceTarget target(String docId) {
         return new VoiceTarget(VoiceKind.MEET, "CORR1", "TARE-" + docId, docId, false, null, "/data001",
-                "mock_meet_001.m4a", null, LocalDateTime.now(), docId + ".m4a");
+                "test_meet_001.m4a", null, LocalDateTime.now(), docId + ".m4a");
     }
 
     private Path put(Path dir, String rel, byte[] body) throws IOException {
@@ -214,7 +214,7 @@ class SyncedFolderAcquirerTest {
         assertThat(got).as("루트에 온 사진은 오늘 날짜 폴더로").isEqualTo(tmp.resolve("photo/20261129/DOCP.jpg"));
         assertThat(rcvPhoto).doesNotExist();
         assertThat(a.photoSourcePath(got)).isEqualTo("photo/20261129/DOCP.jpg");
-        assertThat(a.photoSourceLabel(false)).isEqualTo("동기화 폴더(" + slash(photo) + " → " + slash(tmp.resolve("photo")) + ")");
+        assertThat(a.photoSourceLabel()).isEqualTo("동기화 폴더(" + slash(photo) + " → " + slash(tmp.resolve("photo")) + ")");
         assertThat(a.sortLine()).isEqualTo("후처리 정리 폴더 접견 " + slash(tmp.resolve("meet")) + " · 사진 " + slash(tmp.resolve("photo")));
         assertThat(acquirer().sortLine()).as("정리 폴더 없는 구성").startsWith("후처리 안 함");
     }
@@ -262,7 +262,6 @@ class SyncedFolderAcquirerTest {
         SyncedFolderAcquirer a = acquirer(Map.of("voice.inbound.naming", "ORIGINAL"));
 
         assertThat(a.mode()).isEqualTo("SYNCED(ORIGINAL)");
-        assertThat(a.photoSourceLabel(false)).isEqualTo("동기화 폴더(" + photo.toString().replace('\\', '/') + ")");
-        assertThat(a.photoSourceLabel(true)).endsWith(" · SIM 검증");
+        assertThat(a.photoSourceLabel()).isEqualTo("동기화 폴더(" + photo.toString().replace('\\', '/') + ")");
     }
 }

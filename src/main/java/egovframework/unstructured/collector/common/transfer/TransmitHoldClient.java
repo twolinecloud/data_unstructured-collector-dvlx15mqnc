@@ -89,7 +89,7 @@ public class TransmitHoldClient {
     /** 장부의 배치를 지금 보낸다. */
     public Release release(String execId, String requestedBy) {
         if (!isEnabled()) {
-            return new Release(0, false, null, "커넥터 미연동(MOCK 또는 주소 없음)", null);
+            return new Release(0, false, null, "커넥터 미연동(주소 없음)", null);
         }
         try {
             ResponseEntity<JsonNode> res = restTemplate.exchange(uri(HOLDS_PATH + "/" + execId.trim() + "/release"),

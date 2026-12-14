@@ -10,12 +10,12 @@ import egovframework.unstructured.collector.common.model.VoiceKind;
 import egovframework.unstructured.collector.common.util.InmatePidGenerator;
 import egovframework.unstructured.collector.image.batch.ImageCollectService;
 import egovframework.unstructured.collector.image.model.ImageStage;
-import egovframework.unstructured.collector.image.sim.ImageSimulationService;
-import egovframework.unstructured.collector.mock.DummyTarget;
-import egovframework.unstructured.collector.mock.SimInboundSync;
+import egovframework.unstructured.collector.image.seed.TestImageSeeder;
+import egovframework.unstructured.collector.fixture.TestTarget;
+import egovframework.unstructured.collector.fixture.TestInboundSync;
 import egovframework.unstructured.collector.voice.batch.IdempotencyGuard;
 import egovframework.unstructured.collector.voice.batch.VoiceCollectService;
-import egovframework.unstructured.collector.voice.source.SimulationDataService;
+import egovframework.unstructured.collector.voice.source.TestDataSeeder;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,23 +48,22 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 수용자 이미지 · 음성 처리 이력 — 로그 컬렉터 <b>T1 · T2 · T4</b> 적재(비정형 3단계 C05: COLLECT · ANALYZE · SEND/STORE).
  *
  * <p>진짜 로그 컬렉터는 PostgreSQL 전용이라 {@link FakeLogCollector}(실제 HTTP · H2 표)를 띄워 수집기가 보낸 그대로 받는다.
- * 로컬 H2(보라미 · Admin) · 전화/STT/에이전트 커넥터 MOCK · 복호화 REAL(테스트 키). 외부 주소는 테스트 속성으로 못 박는다
- * (Jenkins 는 dev 프로파일로 테스트한다). 데이터는 시험 픽스처(SIM)로 만들고, 실패는 의도적 실패 주입(시험 실행)이나
+ * 로컬 H2(보라미 · Admin) · 전화/STT/에이전트 커넥터 테스트 · 복호화 REAL(테스트 키). 외부 주소는 테스트 속성으로 못 박는다
+ * (Jenkins 는 dev 프로파일로 테스트한다). 데이터는 시험 픽스처(FXT)로 만들고, 실패는 의도적 실패 주입(시험 실행)이나
  * 실제 원인(동기화 폴더에 파일 없음 · 이미지가 아닌 파일)으로 낸다.</p>
  */
 @SpringBootTest(properties = {
         "image.admin-db.url=jdbc:h2:mem:admin-imglog;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE",
         "image.admin-db.username=sa",
         "image.admin-db.password=",
-        "voice.source.mode=MOCK",
+        "voice.source.mode=DIRECT_JDBC", "voice.source.direct-db.url=" + egovframework.unstructured.collector.common.config.BoramiTestDb.URL, "voice.source.direct-db.username=" + egovframework.unstructured.collector.common.config.BoramiTestDb.USER,
         "voice.phone.mode=ESB",
         "voice.stt.mode=GENON",
         "voice.decrypt.mode=REAL",
-        "agent-connector.mode=MOCK",
+        "agent-connector.mode=REST",
         "log-collector.enabled=true",
         "unstructured.admin.base-url=",
         "voice.batch.schedule-enabled=false",
-        "voice.sim.seed-on-startup=false",
         "voice.sync.wait-timeout-sec=10",
         "voice.sync.stable-check-ms=20"
 })
@@ -95,11 +94,11 @@ class ImageLogHistoryTest {
     @Autowired
     private ImageCollectService image;
     @Autowired
-    private ImageSimulationService imageSim;
+    private TestImageSeeder imageSeeder;
     @Autowired
-    private SimulationDataService voiceSim;
+    private TestDataSeeder voiceSeeder;
     @Autowired
-    private SimInboundSync inboundSync;
+    private TestInboundSync inboundSync;
     @Autowired
     private UnstructuredBatchService unstructured;
     @Autowired
@@ -115,16 +114,15 @@ class ImageLogHistoryTest {
     @Autowired
     private BoramiTableNames tables;
     @Autowired
-    private egovframework.unstructured.collector.voice.batch.VerificationService verification;
 
     private static final LocalDate D = LocalDate.now().minusDays(1);
 
     @BeforeEach
     @AfterEach
     void clean() throws IOException {
-        imageSim.clean();
-        voiceSim.clean();
-        boramiJdbc.update("DELETE FROM " + tables.irimPrbsBs() + " WHERE CORR_NO LIKE ?", ImageSimulationService.PREFIX + "%");
+        imageSeeder.clean();
+        voiceSeeder.clean();
+        boramiJdbc.update("DELETE FROM " + tables.irimPrbsBs() + " WHERE CORR_NO LIKE ?", TestImageSeeder.PREFIX + "%");
         idempotency.clearAll();
         emptyDir(Path.of(dirs.receivePhoto()));
         emptyDir(Path.of(dirs.receiveMeet()));
@@ -147,20 +145,13 @@ class ImageLogHistoryTest {
         }
     }
 
-    private static List<String> simCorrs(int n) {
-        return IntStream.rangeClosed(1, n).mapToObj(ImageSimulationService::corrNo).toList();
+    private static List<String> seedCorrs(int n) {
+        return IntStream.rangeClosed(1, n).mapToObj(TestImageSeeder::corrNo).toList();
     }
 
-    /** SIM 사진 i 번 수용자의 최신 사진(순번 2) DOC_ID — {@link ImageSimulationService#seed} 규칙. */
-    private static String simDocId(int i) {
-        return "SIMIMGD%05d2".formatted(i);
-    }
-
-    /** 수용자기본에 현재 수용자(수용상태 Y)로 넣는다 — 실제 수집(접두 없음)은 현재 수용자의 사진만 본다. */
-    private void activeInmates(List<String> corrs) {
-        for (String c : corrs) {
-            boramiJdbc.update("INSERT INTO " + tables.irimPrbsBs() + " (CORR_NO, ACMD_STTUS_CD) VALUES (?, 'Y')", c);
-        }
+    /** FXT 사진 i 번 수용자의 최신 사진(순번 2) DOC_ID — {@link TestImageSeeder#seed} 규칙. */
+    private static String seedDocId(int i) {
+        return "FXTIMGD%05d2".formatted(i);
     }
 
     /** 보라미 동기화 흉내가 사진 동기화 폴더에 넣어 둔 파일({DOC_ID}.jpg). */
@@ -170,9 +161,9 @@ class ImageLogHistoryTest {
         }
     }
 
-    /** 보라미 동기화 흉내로 SIM 사진을 사진 동기화 폴더에 다시 넣는다. */
+    /** 보라미 동기화 흉내로 FXT 사진을 사진 동기화 폴더에 다시 넣는다. */
     private void placePhotos() {
-        inboundSync.sync(new SimInboundSync.Request(Set.of(InboundKind.PHOTO), null, null, null, null, DummyTarget.SIMULATOR, null), "TEST");
+        inboundSync.sync(new TestInboundSync.Request(Set.of(InboundKind.PHOTO), null, null, null, null, TestTarget.SEEDER, null), "TEST");
     }
 
     private Map<String, Object> t1(String execId) {
@@ -195,18 +186,17 @@ class ImageLogHistoryTest {
     }
 
     @Test
-    @DisplayName("이미지 수집(접두 실행 = 시험) — T1(TEST_BATCH · TST 채번) · T2 3단계(COLLECT·ANALYZE·STORE 건수) · T4 사진 1장 = 1행(단계 · 상태 · 경로 · 가명ID)")
+    @DisplayName("이미지 수집(시험 실행) — T1(TEST_BATCH · TST 채번) · T2 3단계(COLLECT·ANALYZE·STORE 건수) · T4 사진 1장 = 1행(단계 · 상태 · 경로 · 가명ID)")
     void imageRunWritesT1T2T4() {
-        imageSim.seed(4);
-        List<String> corrs = simCorrs(4);
+        imageSeeder.seed(4);
+        List<String> corrs = seedCorrs(4);
         // 의도적 실패 주입 — 수신(수집) · 복호화(분석) · DB 매핑(저장) 한 건씩
         Map<String, ImageStage> inject = Map.of(corrs.get(1), ImageStage.ACQUIRE, corrs.get(2), ImageStage.DECRYPT,
                 corrs.get(3), ImageStage.MAP);
         Map<String, String> stepOf = Map.of(corrs.get(1), "COLLECT", corrs.get(2), "ANALYZE", corrs.get(3), "STORE");
 
-        ImageCollectService.ImageRunResult r = image.run(new ImageCollectService.ImageRunRequest(null, ImageSimulationService.PREFIX,
-                null, 2, false, 0L, "API", true, null, inject));
-        assertThat(r.execId()).as("로그 컬렉터가 채번한 실행 ID — 접두 실행은 늘 시험 실행").matches("\\d{8}TST\\d{3}");
+        ImageCollectService.ImageRunResult r = image.run(new ImageCollectService.ImageRunRequest(null, null, 2, false, "API", true, inject));
+        assertThat(r.execId()).as("로그 컬렉터가 채번한 실행 ID — 시험 실행").matches("\\d{8}TST\\d{3}");
         assertThat(r.injectedFail()).isEqualTo(3);
 
         Map<String, Object> b = t1(r.execId());
@@ -238,7 +228,7 @@ class ImageLogHistoryTest {
         for (String corr : corrs) {
             Map<String, Object> row = t4.get(pid.of(corr));
             assertThat(row).as("가명ID 로 남는다 — 교정번호 원문이 아니다 %s", corr).isNotNull();
-            assertThat((String) row.get("rec_file_id")).as("이미지 공통파일ID(사진 원본 키)").startsWith("SIMIMGF").endsWith("2");
+            assertThat((String) row.get("rec_file_id")).as("이미지 공통파일ID(사진 원본 키)").startsWith("FXTIMGF").endsWith("2");
             String step = stepOf.get(corr);
             if (step == null) {
                 assertThat(row.get("proc_sts_cd")).isEqualTo("SUCCESS");
@@ -260,15 +250,13 @@ class ImageLogHistoryTest {
     @Test
     @DisplayName("이미지 재처리(긴급 재처리) — 원배치를 같은 EXEC_ID 로 다시 연다: 새 배치 없음 · 실패했던 2건이 원배치 T4 에서 SUCCESS 로 · T1 성공")
     void imageReprocessReopensOrigin() throws IOException {
-        imageSim.seed(4);
-        List<String> corrs = simCorrs(4);
-        activeInmates(corrs);
+        imageSeeder.seed(4);
+        List<String> corrs = seedCorrs(4);   // 시드가 수용자기본(수용상태 Y)도 넣는다 — 실제 수집이 현재 수용자로 집는다
         // 원배치의 실제 실패 2건 — 동기화 폴더에 사진이 없다(수집) · 받은 파일이 이미지가 아니다(분석)
-        Files.delete(placedPhoto(simDocId(2)));
-        Files.write(placedPhoto(simDocId(3)), "not an image".getBytes(StandardCharsets.UTF_8));
+        Files.delete(placedPhoto(seedDocId(2)));
+        Files.write(placedPhoto(seedDocId(3)), "not an image".getBytes(StandardCharsets.UTF_8));
 
-        ImageCollectService.ImageRunResult first = image.run(new ImageCollectService.ImageRunRequest(corrs, null, null, 2, false,
-                0L, "SCHEDULER", false, false, null));
+        ImageCollectService.ImageRunResult first = image.run(new ImageCollectService.ImageRunRequest(corrs, null, 2, false, "SCHEDULER", false, null));
         assertThat(first.execId()).as("실제 수집(접두 없음) — UNS 채번").matches("\\d{8}UNS\\d{3}");
         Map<String, Object> b0 = t1(first.execId());
         assertThat(b0.get("job_id")).isEqualTo("IMAGE_COLLECT");
@@ -310,10 +298,10 @@ class ImageLogHistoryTest {
     @DisplayName("음성 T1 대상 건수 — 앞선 배치가 이미 처리해 건너뛴 건은 빼고 센다(성공률 = 성공 ÷ 이번 대상 · 개발계 TST004 50% 회귀)")
     void voiceT1TargetExcludesAlreadyProcessed() {
         BatchWindow w = BatchWindow.manual(D.atStartOfDay(), D.plusDays(1).atStartOfDay());
-        voiceSim.seedPerf(0, 3);   // 어제 전화 3건
+        voiceSeeder.seedPerf(0, 3);   // 어제 전화 3건
         voice.run(w, List.of(VoiceKind.PHONE), "SCHEDULER", false);   // 지금 있는 전화 건을 모두 처리(멱등 표식)
 
-        voiceSim.seedPerf(0, 5);   // 다시 만든다 — 같은 키 3건(처리 표식이 남음) + 새 2건
+        voiceSeeder.seedPerf(0, 5);   // 다시 만든다 — 같은 키 3건(처리 표식이 남음) + 새 2건
         var r = voice.run(w, List.of(VoiceKind.PHONE), "SCHEDULER", false);
 
         assertThat(r.skippedCnt()).as("앞 배치가 끝낸 건은 건너뜀").isGreaterThanOrEqualTo(3);
@@ -323,58 +311,4 @@ class ImageLogHistoryTest {
         assertThat(b.get("exec_sts_cd")).isEqualTo("SUCCESS");
     }
 
-    @Test
-    @DisplayName("음성 T4 도 단계 코드를 싣는다 — 성공 SEND · 실패는 실패한 단계(ERR_STACK 에도 [단계])")
-    void voiceT4CarriesStepType() throws IOException {
-        voiceSim.seedPerf(3, 0);   // 어제 접견 3건 — 보라미 동기화(흉내)가 녹음을 동기화 폴더에 넣는다
-        // 한 건은 녹음이 오지 않았다 — 수집(COLLECT) 실패
-        List<Path> placed;
-        try (Stream<Path> s = Files.walk(Path.of(dirs.receiveMeet()))) {
-            placed = s.filter(Files::isRegularFile).sorted().toList();
-        }
-        assertThat(placed).as("접견 3건의 녹음이 동기화 폴더에 있다").hasSize(3);
-        Files.delete(placed.get(0));
-
-        var r = voice.run(BatchWindow.manual(D.atStartOfDay(), D.plusDays(1).atStartOfDay()), List.of(VoiceKind.MEET), "SCHEDULER", false);
-        List<Map<String, Object>> t4 = logc.rows("SELECT * FROM tb_file_proc_log WHERE exec_id = ?", r.execId());
-        assertThat(t4).hasSize(3);
-        assertThat(t4).filteredOn(x -> "SUCCESS".equals(x.get("proc_sts_cd"))).hasSize(2)
-                .allSatisfy(x -> assertThat(x.get("step_type_cd")).isEqualTo("SEND"));
-        assertThat(t4).filteredOn(x -> "FAIL".equals(x.get("proc_sts_cd"))).singleElement()
-                .satisfies(x -> {
-                    assertThat(x.get("step_type_cd")).isEqualTo("COLLECT");
-                    assertThat((String) x.get("err_stack")).as("ERR_STACK 에도 [단계]").matches("(?s)\\[[A-Z]+] \\[COLLECT] .*");
-                });
-        assertThat(t2(r.execId()).keySet()).containsExactlyInAnyOrder("COLLECT", "ANALYZE", "DEIDENT", "SEND");
-
-        // T4 단계별 이력 — 로그 컬렉터 GET …/file-procs 를 실제 HTTP 로 읽는다
-        Map<String, Object> st = verification.t4Steps(r.execId());
-        assertThat(st).containsEntry("available", true).containsEntry("source", "COLUMN");
-        @SuppressWarnings("unchecked")
-        Map<String, Map<String, Long>> byStep = (Map<String, Map<String, Long>>) st.get("byStep");
-        assertThat(byStep.keySet()).containsExactly("COLLECT", "SEND");
-        assertThat(byStep.get("COLLECT")).containsEntry("FAIL", 1L);
-        assertThat(byStep.get("SEND")).containsEntry("SUCCESS", 2L);
-        @SuppressWarnings("unchecked")
-        List<Map<String, Object>> rows = (List<Map<String, Object>>) st.get("rows");
-        assertThat(rows).hasSize(3).allSatisfy(x -> assertThat(x.get("stepSource")).isEqualTo("COLUMN"));
-        @SuppressWarnings("unchecked")
-        Map<String, Object> db = (Map<String, Object>) verification.db(r.execId()).get("t4Steps");
-        assertThat(db).as("검증 조회에도 같은 단계별 이력이 실린다").containsEntry("available", true);
-    }
-
-    @Test
-    @DisplayName("접두 실행(SIMIMG…)은 시험 데이터 전용 — 늘 TEST_BATCH(TST 채번) · 작업명 '(시험)'")
-    void simImageRunIsTestBatch() {
-        imageSim.seed(2);
-        ImageCollectService.ImageRunResult r = image.run(new ImageCollectService.ImageRunRequest(null, ImageSimulationService.PREFIX,
-                null, 2, false, 0L, "API", null, true, null));
-        assertThat(r.execId()).matches("\\d{8}TST\\d{3}");
-        Map<String, Object> b = t1(r.execId());
-        assertThat(b.get("job_id")).isEqualTo("TEST_BATCH");
-        assertThat(b.get("job_nm")).isEqualTo(ImageCollectService.JOB_NM + "(시험)");
-        assertThat(b.get("exec_sts_cd")).isEqualTo("SUCCESS");
-        assertThat(logc.rows("SELECT * FROM tb_file_proc_log WHERE exec_id = ?", r.execId())).hasSize(2);
-        imageSim.clean();
-    }
 }

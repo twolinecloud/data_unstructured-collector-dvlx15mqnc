@@ -6,8 +6,8 @@
 공통파일 표(`sm.tb_smsm_cmfi_bs`)에 없었다. 사진 1,661행 · 수용자 979명이 이 8개 키를 함께 쓰고 있어,
 실제 이미지 배치가 매번 **979명 중 972명**을 `공통파일기본(TB_SMSM_CMFI_BS)에 CMMN_FILE_ID=… 가 없다` 로 수집(COLLECT) 실패했다.
 
-`sm.tb_smsm_cmfi_bs` 는 개발계에 실 테이블이 없어 **수집기가 만든 MOCK_DEV 표**다
-(`src/main/resources/sql/common_file_mock_table_postgres.sql`). 정형 수집기는 이 표를 읽지 않는다.
+`sm.tb_smsm_cmfi_bs` 는 개발계에 실 테이블이 없어 **수집기가 만든 참조 표(REF_DEV)**다
+(`src/main/resources/sql/common_file_ref_table_postgres.sql`). 정형 수집기는 이 표를 읽지 않는다.
 
 ## 파일
 
@@ -21,7 +21,7 @@
 개발계 사진 동기화 폴더에 따로 넣어야 받는다.
 
 > 2026-10-05 적용 당시에는 키마다 XVARM FILEKEY 1행(`xvarm.asyscontentelement`)도 넣어 개발계 PV 의 대시보드 더미 사진을 가리키게 했고,
-> 내장 Mock 브로커가 그 파일을 복사해 받았다. 2026-12-04 XVARM 제거로 FILEKEY · 브로커 부분은 지웠다(아래 결과 표는 그때 기록이다).
+> 당시 수집기의 브로커가 그 파일을 복사해 받았다. 2026-12-04 XVARM 제거로 FILEKEY · 브로커 부분은 지웠다(아래 결과 표는 그때 기록이다).
 
 ## 적용 (개발계 borami-db — 비밀번호는 파드 환경 변수, 출력 안 함)
 

@@ -53,7 +53,7 @@ public class IdempotencyGuard {
         }
     }
 
-    /** 표식을 지운다(재처리·시연 초기화용). */
+    /** 표식을 지운다(재처리용). */
     public boolean clear(VoiceTarget target) {
         try {
             return Files.deleteIfExists(markerOf(target));
@@ -63,7 +63,7 @@ public class IdempotencyGuard {
         }
     }
 
-    /** 표식을 전부 지운다(시연 초기화). 처리한 건수를 돌려준다. */
+    /** 표식을 전부 지운다(시험 정리). 처리한 건수를 돌려준다. */
     public int clearAll() {
         Path dir = markerDir();
         if (!Files.isDirectory(dir)) {
@@ -87,7 +87,7 @@ public class IdempotencyGuard {
         }
     }
 
-    /** 이름이 조건에 맞는 표식만 지운다 — 용도별 초기화(시뮬레이터 / 대시보드 더미)가 서로의 표식을 건드리지 않게. */
+    /** 이름이 조건에 맞는 표식만 지운다 — 용도별 초기화(시험 화면 / 대시보드 더미)가 서로의 표식을 건드리지 않게. */
     public int clearMatching(java.util.function.Predicate<String> name) {
         Path dir = markerDir();
         if (!Files.isDirectory(dir)) {

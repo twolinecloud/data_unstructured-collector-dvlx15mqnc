@@ -6,8 +6,6 @@ import com.fasterxml.jackson.core.JsonToken;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.log4j.Log4j2;
-import org.springframework.scheduling.annotation.Scheduled;
-import org.springframework.stereotype.Component;
 
 import java.io.FilterInputStream;
 import java.io.IOException;
@@ -24,10 +22,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.zip.GZIPInputStream;
 
-/** 에이전트 커넥터 bypass 수신기 흉내(MOCK) — 커넥터 없이도(로컬 · 시연) 전송 규약을 끝까지 검증하는 수신단. */
+/** 에이전트 커넥터 bypass 수신기 흉내(테스트) — 커넥터 없이도 전송 규약을 끝까지 검증하는 수신단. */
 @Log4j2
-@Component
-public class AgentConnectorMockReceiver implements AgentConnectorClient.Loopback {
+public class TestConnectorReceiver {
 
     /** 장애 흉내. */
     public enum FaultMode {
@@ -52,7 +49,23 @@ public class AgentConnectorMockReceiver implements AgentConnectorClient.Loopback
     private final AtomicLong faultRejected = new AtomicLong();
     private final AtomicLong totalChunks = new AtomicLong();
 
-    public AgentConnectorMockReceiver(AgentConnectorProperties props, ObjectMapper objectMapper) {
+    /** 테스트 수신기의 해제 상한 · 유실 판정 시간(운영 설정과 무관). */
+    private volatile long maxDecompressedBytes = 536870912L;
+    static final int GAP_TIMEOUT_SEC = 60;
+
+    /** 수신 결과 — HTTP 상태와 응답 본문. */
+    public record Ack(int status, Map<String, Object> body) {
+        public boolean ok() {
+            return status >= 200 && status < 300;
+        }
+    }
+
+    /** 해제 상한을 바꾼다(413 시험용). */
+    public void maxDecompressedBytes(long bytes) {
+        this.maxDecompressedBytes = bytes;
+    }
+
+    public TestConnectorReceiver(AgentConnectorProperties props, ObjectMapper objectMapper) {
         this.props = props;
         this.objectMapper = objectMapper;
         this.jsonFactory = objectMapper.getFactory();
@@ -63,7 +76,6 @@ public class AgentConnectorMockReceiver implements AgentConnectorClient.Loopback
     // ══════════════════════════════════════════════════════════════════════
 
     /** 청크 하나를 받는다. */
-    @Override
     public Ack receive(
             java.util.function.Function<String, String> header,  // 요청 헤더 조회(대소문자 무시) — 없으면 null
             InputStream body,                                    // 요청 본문(네트워크 바이트 그대로 — gzip 이면 압축된 채)
@@ -101,8 +113,8 @@ public class AgentConnectorMockReceiver implements AgentConnectorClient.Loopback
                 r.rejected.add(seq);
                 r.lastSeenAt = LocalDateTime.now().withNano(0);
             }
-            log.warn("[TransferMock] 장애 흉내 503 — runId={} seq={} ({})", runId, seq, faultLabel());
-            return reject(503, "UNAVAILABLE", "(MOCK) 에이전트 커넥터 수신 장애 — " + faultLabel() + " · seq " + seq);
+            log.warn("[TestConnector] 장애 흉내 503 — runId={} seq={} ({})", runId, seq, faultLabel());
+            return reject(503, "UNAVAILABLE", "(테스트) 에이전트 커넥터 수신 장애 — " + faultLabel() + " · seq " + seq);
         }
 
         // 중복 확인은 있는 장부로만 — 거절(400 · 413)로 끝날 요청이 빈 장부를 만들지 않게 장부는 받아들일 때 연다
@@ -113,7 +125,7 @@ public class AgentConnectorMockReceiver implements AgentConnectorClient.Loopback
                     long bytes = drainQuietly(body);
                     seen.duplicates++;
                     seen.lastSeenAt = LocalDateTime.now().withNano(0);
-                    log.info("[TransferMock] 중복 청크(멱등) runId={} seq={} bytes={}", runId, seq, bytes);
+                    log.info("[TestConnector] 중복 청크(멱등) runId={} seq={} bytes={}", runId, seq, bytes);
                     return new Ack(200, ackBody(seen, seq, last, true, bytes, 0L, 0));
                 }
             }
@@ -124,7 +136,7 @@ public class AgentConnectorMockReceiver implements AgentConnectorClient.Loopback
         Parsed p;
         try {
             InputStream plain = gzipped ? new GZIPInputStream(wire, 64 * 1024) : wire;
-            LimitedInputStream limited = new LimitedInputStream(plain, props.mockMaxDecompressedBytes());
+            LimitedInputStream limited = new LimitedInputStream(plain, maxDecompressedBytes);
             p = parse(limited);
             p.rawBytes = limited.count;
         } catch (IOException | RuntimeException e) {
@@ -132,9 +144,9 @@ public class AgentConnectorMockReceiver implements AgentConnectorClient.Loopback
                 drainQuietly(body);
                 return reject(400, "BAD_BODY", "본문을 읽지 못함 — " + e.getClass().getSimpleName() + ": " + e.getMessage());
             }
-            log.warn("[TransferMock] 해제 상한 초과 413 — runId={} seq={} 상한 {}MB", runId, seq,
-                    props.mockMaxDecompressedBytes() / (1024 * 1024));
-            return reject(413, "PAYLOAD_TOO_LARGE", "해제 상한 " + props.mockMaxDecompressedBytes() / (1024 * 1024)
+            log.warn("[TestConnector] 해제 상한 초과 413 — runId={} seq={} 상한 {}MB", runId, seq,
+                    maxDecompressedBytes / (1024 * 1024));
+            return reject(413, "PAYLOAD_TOO_LARGE", "해제 상한 " + maxDecompressedBytes / (1024 * 1024)
                     + "MB 초과 — 청크를 더 잘게 나눠 보내세요(권장 50MB)");
         }
         if (p.headerRunId != null && !p.headerRunId.equals(runId)) {
@@ -178,7 +190,7 @@ public class AgentConnectorMockReceiver implements AgentConnectorClient.Loopback
             } else {
                 r.duplicates++;
             }
-            log.info("[TransferMock] 청크 수신 runId={} seq={} last={} 레코드 {} · 압축 {}B → 해제 {}B · {}", runId, seq, last,
+            log.info("[TestConnector] 청크 수신 runId={} seq={} last={} 레코드 {} · 압축 {}B → 해제 {}B · {}", runId, seq, last,
                     p.records, wire.count, p.rawBytes, r.state);
             return new Ack(200, ackBody(r, seq, last, duplicate, wire.count, p.rawBytes, p.records));
         }
@@ -409,7 +421,7 @@ public class AgentConnectorMockReceiver implements AgentConnectorClient.Loopback
                     r.state = "INGEST-GAP";
                     r.gapAt = LocalDateTime.now().withNano(0).toString();
                     swept.add(r.runId);
-                    log.warn("[TransferMock] 유실 판정 INGEST-GAP — runId={} 빈 순번 {} · 마지막 {}", r.runId, r.missingSeqs(),
+                    log.warn("[TestConnector] 유실 판정 INGEST-GAP — runId={} 빈 순번 {} · 마지막 {}", r.runId, r.missingSeqs(),
                             r.lastSeq < 0 ? "미수신" : r.lastSeq);
                 }
             }
@@ -422,15 +434,7 @@ public class AgentConnectorMockReceiver implements AgentConnectorClient.Loopback
         return m;
     }
 
-    @Scheduled(fixedDelayString = "${agent-connector.mock-sweep-ms:30000}", initialDelayString = "${agent-connector.mock-sweep-ms:30000}")
-    void scheduledSweep() {
-        if (props.mode() == AgentConnectorProperties.Mode.MOCK && !runs.isEmpty()) {
-            sweep(props.mockGapTimeoutSec());
-        }
-    }
-
     /** 장부를 비운다 — runId 접두(예: TST)만 지우거나, null 이면 전부. */
-    @Override
     public int clear(String containing) {
         int before = runs.size();
         if (containing == null) {
@@ -450,7 +454,7 @@ public class AgentConnectorMockReceiver implements AgentConnectorClient.Loopback
         this.faultMode = mode == null ? FaultMode.UP : mode;
         this.failFromSeq = this.faultMode == FaultMode.FAIL_FROM_SEQ ? Math.max(1, fromSeq) : 0;
         this.faultSetAt = LocalDateTime.now().withNano(0).toString();
-        log.warn("[TransferMock] 장애 설정 — {}", faultLabel());
+        log.warn("[TestConnector] 장애 설정 — {}", faultLabel());
         return fault();
     }
 
@@ -477,14 +481,13 @@ public class AgentConnectorMockReceiver implements AgentConnectorClient.Loopback
     }
 
     /** 상태 — 화면 · 헬스용. */
-    @Override
     public Map<String, Object> status() {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("fault", fault());
         m.put("runs", runs.size());
         m.put("chunks", totalChunks.get());
-        m.put("maxDecompressedMb", props.mockMaxDecompressedBytes() / (1024 * 1024));
-        m.put("gapTimeoutSec", props.mockGapTimeoutSec());
+        m.put("maxDecompressedMb", maxDecompressedBytes / (1024 * 1024));
+        m.put("gapTimeoutSec", GAP_TIMEOUT_SEC);
         return m;
     }
 
@@ -527,8 +530,7 @@ public class AgentConnectorMockReceiver implements AgentConnectorClient.Loopback
             super(in);
         }
 
-        @Override
-        public int read() throws IOException {
+            public int read() throws IOException {
             int b = super.read();
             if (b >= 0) {
                 count++;
@@ -536,8 +538,7 @@ public class AgentConnectorMockReceiver implements AgentConnectorClient.Loopback
             return b;
         }
 
-        @Override
-        public int read(byte[] b, int off, int len) throws IOException {
+            public int read(byte[] b, int off, int len) throws IOException {
             int n = super.read(b, off, len);
             if (n > 0) {
                 count += n;
@@ -572,8 +573,7 @@ public class AgentConnectorMockReceiver implements AgentConnectorClient.Loopback
             this.limit = limit;
         }
 
-        @Override
-        public int read() throws IOException {
+            public int read() throws IOException {
             int b = super.read();
             if (b >= 0 && ++count > limit) {
                 throw new LimitExceeded();
@@ -581,8 +581,7 @@ public class AgentConnectorMockReceiver implements AgentConnectorClient.Loopback
             return b;
         }
 
-        @Override
-        public int read(byte[] b, int off, int len) throws IOException {
+            public int read(byte[] b, int off, int len) throws IOException {
             int n = super.read(b, off, len);
             if (n > 0) {
                 count += n;

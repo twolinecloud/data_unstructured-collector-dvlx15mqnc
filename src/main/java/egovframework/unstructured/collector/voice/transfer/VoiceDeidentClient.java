@@ -23,7 +23,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** 음성 전사 비식별 — STT 를 마친 건마다 에이전트 커넥터 {@code POST /api/v1/pipeline/deident/voice} 를 부른다(T2 DEIDENT). */
@@ -45,8 +44,6 @@ public class VoiceDeidentClient {
         }
     }
 
-    private static final Pattern RRN = Pattern.compile("\\d{6}-?[1-4]\\d{6}");
-    private static final Pattern PHONE = Pattern.compile("01[016789]-?\\d{3,4}-?\\d{4}");
     /** 잔존 유형 낱말 — 커넥터가 주는 값이지만 사유 문구(T4)에 그대로 들어가므로 모양을 거른다. */
     private static final Pattern RESIDUAL_TYPE = Pattern.compile("[A-Z][A-Z_]{1,19}");
 
@@ -95,16 +92,13 @@ public class VoiceDeidentClient {
         if (!enabled) {
             return "OFF";
         }
-        return connector.effectiveMode() == AgentConnectorProperties.Mode.MOCK ? "MOCK" : (mask ? "DEIDENT" : "BYPASS");
+        return mask ? "DEIDENT" : "BYPASS";
     }
 
     /** 한 건 비식별 — ⚠ 실패(DeidentException: 커넥터 오류 · 빈 응답 · 주소 미설정 · 격리)면 호출자는 원문을 보내지 않는다. */
     public Result deident(String execId, VoiceTarget target, String inmatePid, SttResult stt) {
         List<String> segs = stt.hasSegments()
                 ? stt.segments().stream().map(SttResult.Segment::text).toList() : null;
-        if (connector.effectiveMode() == AgentConnectorProperties.Mode.MOCK) {
-            return mockMask(stt.text(), segs);
-        }
         if (!StringUtils.hasText(props.baseUrl())) {
             throw new DeidentException("에이전트 커넥터 주소가 비어 있다 — agent-connector.base-url(AGENT_CONNECTOR_BASE_URL)");
         }
@@ -168,37 +162,5 @@ public class VoiceDeidentClient {
             }
         }
         return out.isEmpty() ? "유형 미상" : String.join(",", out);
-    }
-
-    /** MOCK — 주민번호 · 전화번호 숫자만 별표로(길이 유지). 외부 호출 없음. */
-    static Result mockMask(String text, List<String> segs) {
-        int[] found = {0};
-        String out = maskDigits(text, found);
-        List<String> outSegs = null;
-        if (segs != null) {
-            outSegs = new ArrayList<>(segs.size());
-            for (String s : segs) {
-                outSegs.add(maskDigits(s, new int[1]));
-            }
-        }
-        return new Result(out, outSegs, "MOCK", null, found[0]);
-    }
-
-    private static String maskDigits(String s, int[] count) {
-        if (s == null || s.isEmpty()) {
-            return s;
-        }
-        String out = s;
-        for (Pattern p : List.of(RRN, PHONE)) {
-            Matcher m = p.matcher(out);
-            StringBuilder sb = new StringBuilder();
-            while (m.find()) {
-                count[0]++;
-                m.appendReplacement(sb, Matcher.quoteReplacement(m.group().replaceAll("\\d", "*")));
-            }
-            m.appendTail(sb);
-            out = sb.toString();
-        }
-        return out;
     }
 }

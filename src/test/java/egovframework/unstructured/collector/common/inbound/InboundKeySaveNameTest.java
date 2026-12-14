@@ -55,7 +55,7 @@ class InboundKeySaveNameTest {
     }
 
     @Test
-    @DisplayName("찾는 이름은 stem(소문자) · 사유 문구는 {이름}.* · 시뮬레이터가 넣는 이름은 {이름}.{확장자}")
+    @DisplayName("찾는 이름은 stem(소문자) · 사유 문구는 {이름}.* · 시험 화면이 넣는 이름은 {이름}.{확장자}")
     void lookupLabelAndPlacedName() {
         InboundKey k = InboundKey.meet(meet("2026001", "T-77", "F0001"));
         assertThat(k.lookupName(InboundNaming.SAVE_NAME)).isEqualTo("meet_2026001_20261201_t-77_f0001");

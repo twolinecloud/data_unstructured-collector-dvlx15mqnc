@@ -114,13 +114,14 @@ class ChatbotPhotoClientContractTest {
 
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry registry) {
-        registry.add("voice.source.mode", () -> "MOCK");
+        registry.add("voice.source.mode", () -> "DIRECT_JDBC");
+        registry.add("voice.source.direct-db.url", () -> egovframework.unstructured.collector.common.config.BoramiTestDb.URL);
+        registry.add("voice.source.direct-db.username", () -> egovframework.unstructured.collector.common.config.BoramiTestDb.USER);
         registry.add("voice.decrypt.mode", () -> "SKIP");
         registry.add("log-collector.enabled", () -> "false");
         registry.add("agent-connector.enabled", () -> "false");
         registry.add("unstructured.admin.base-url", () -> "");
         registry.add("voice.batch.schedule-enabled", () -> "false");
-        registry.add("voice.sim.seed-on-startup", () -> "false");
         registry.add("voice.dirs.base-dir", () -> tmp.toString().replace('\\', '/'));
         // Admin DB 는 H2 로 못 박는다 — Jenkins 는 dev 프로파일로 테스트한다(ImagePipelineTest 참고)
         registry.add("image.admin-db.url", () -> "jdbc:h2:mem:admin-chatbot;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE");

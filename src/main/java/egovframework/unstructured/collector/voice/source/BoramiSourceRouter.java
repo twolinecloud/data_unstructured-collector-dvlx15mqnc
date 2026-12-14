@@ -32,9 +32,7 @@ public class BoramiSourceRouter implements BoramiSourceClient {
     }
 
     private BoramiSourceClient current() {
-        // MOCK(로컬 H2)도 JDBC 로 조회한다 — 라우터가 H2 로 붙여 준다
-        String mode = state.source() == egovframework.unstructured.collector.common.config.VoiceProperties.SourceMode.MOCK
-                ? "DIRECT_JDBC" : state.source().name();
+        String mode = state.source().name();
         BoramiSourceClient impl = byMode.get(mode);
         if (impl == null) {
             throw new IllegalStateException("보라미 조회 구현이 없다: " + mode + " (등록: " + byMode.keySet() + ")");

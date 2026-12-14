@@ -25,8 +25,6 @@ import java.util.stream.Stream;
 @RequiredArgsConstructor
 public class VoiceDirState {
 
-    /** 시뮬레이션 원본(개발 · 로컬 전용) — 시뮬레이션 데이터 생성이 DB 파일명과 1:1 인 더미 파일을 놓는 곳(VOICE_SIM_ORIGINAL_DIR). */
-    public static final String REL_SIM_ORIGINAL = "sim/original_voice_files";
     public static final String REL_RECEIVE_MEET = "esb/meet";
     public static final String REL_RECEIVE_PHONE = "esb/phone";
     /** 복호화(라이브러리) 작업 폴더 — 평문 음성 · 멱등 표식(.processed) · 사진 미도착 장부(inbound). */
@@ -41,9 +39,8 @@ public class VoiceDirState {
     /** 옛 배치의 부모 폴더(2026-12-02 전 {ROOT}/xvram/…) — 기동 때 새 자리로 옮긴다. */
     static final String LEGACY_PARENT = "xvram";
 
-    /** 화면 표기 순서·라벨 — 시뮬레이터 상단 서브헤더와 같다. */
+    /** 화면 표기 순서·라벨 — 시험 화면 상단 서브헤더와 같다. */
     public static final List<String[]> LABELS = List.of(
-            new String[] {"simOriginal", "시뮬레이션 원본", "더미 음성 파일이 놓이는 곳 (개발 · 로컬 시뮬레이션 데이터 생성 · 운영은 만들지 않음)"},
             new String[] {"receiveMeet", "ESB 수신 (접견)", "보라미 동기화(ESB)가 접견 녹음을 넣는 곳"},
             new String[] {"receivePhone", "ESB 수신 (전화)", "ESB 전화 프로바이더가 떨구는 곳"},
             new String[] {"work", "복호화", "복호화 산출물 · 멱등 표식 · 사진 미도착 장부"});
@@ -56,7 +53,6 @@ public class VoiceDirState {
     private String wf9SpoolDir;
 
     private volatile String baseDir;
-    private volatile String simOriginal;
     private volatile String receiveMeet;
     private volatile String receivePhone;
     private volatile String work;
@@ -65,13 +61,12 @@ public class VoiceDirState {
     void init() {
         Map<String, String> c = configured();
         this.baseDir = c.get("baseDir");
-        this.simOriginal = c.get("simOriginal");
         this.receiveMeet = c.get("receiveMeet");
         this.receivePhone = c.get("receivePhone");
         this.work = c.get("work");
         migrateLegacyLayout();
-        log.info("[Dirs] ROOT_DIR={} · 시뮬레이션 원본={}{} · 수신(접견={} 전화={}) · 복호화={} · 결과는 PV 에 남기지 않음(에이전트 커넥터 전송)",
-                baseDir, simOriginal, env.simulationAllowed() ? "" : "(운영 · 만들지 않음)", receiveMeet, receivePhone, work);
+        log.info("[Dirs] ROOT_DIR={} · 수신(접견={} 전화={}) · 복호화={} · 결과는 PV 에 남기지 않음(에이전트 커넥터 전송)",
+                baseDir, receiveMeet, receivePhone, work);
         ensureDirs();
     }
 
@@ -87,9 +82,6 @@ public class VoiceDirState {
             if (norm(wf9SpoolDir).isEmpty()) {
                 moveLegacy(legacy.resolve(REL_WF9_SPOOL), Path.of(work).resolveSibling(REL_WF9_SPOOL));
             }
-        }
-        if (norm(d.simOriginal()).isEmpty()) {
-            moveLegacy(legacy.resolve("original_voice_files"), Path.of(simOriginal));
         }
         try (Stream<Path> left = Files.list(legacy)) {
             long n = left.count();
@@ -162,7 +154,6 @@ public class VoiceDirState {
     }
 
     public String baseDir() { return baseDir; }
-    public String simOriginal() { return simOriginal; }
     public String receiveMeet() { return receiveMeet; }
     public String receivePhone() { return receivePhone; }
     public String work() { return work; }
@@ -187,12 +178,7 @@ public class VoiceDirState {
         return Path.of(kind == VoiceKind.MEET ? receiveMeet : receivePhone);
     }
 
-    /** 시뮬레이션 원본 폴더 — 접견·전화 더미 파일이 같은 폴더에 놓인다(이름으로 구분 · 개발 · 로컬 전용). */
-    public Path simOriginalDir(VoiceKind kind) {
-        return Path.of(simOriginal);
-    }
-
-    /** 표준 폴더를 만든다(CREATE_IF_NOT_EXISTS) — 앱 기동 · 경로 변경 · 시뮬레이션 데이터 생성/초기화 때. ROOT_DIR 밖 ESB 수신 폴더는 만들지 않는다(없으면 missing · 경고). */
+    /** 표준 폴더를 만든다(CREATE_IF_NOT_EXISTS) — 앱 기동 · 경로 변경 · 시험 데이터 생성/초기화 때. ROOT_DIR 밖 ESB 수신 폴더는 만들지 않는다(없으면 missing · 경고). */
     public Map<String, String> ensureDirs() {
         Map<String, String> out = new LinkedHashMap<>();
         List<String[]> labels = new ArrayList<>(LABELS);
@@ -202,10 +188,6 @@ public class VoiceDirState {
             labels.add(new String[] {"sortedPhoto", "후처리 정리 (사진)", "대조로 도착이 확인된 사진을 날짜 폴더로 옮겨 두는 곳"});
         }
         for (String[] l : labels) {
-            if ("simOriginal".equals(l[0]) && !env.simulationAllowed()) {
-                out.put(l[0], "skipped");   // 시뮬레이션 원본 — 운영 저장소에는 만들지 않는다
-                continue;
-            }
             String d = switch (l[0]) {
                 case "receivePhoto" -> receivePhoto();
                 case "sortedMeet" -> sortedMeet();
@@ -247,7 +229,6 @@ public class VoiceDirState {
     public Map<String, String> snapshot() {
         Map<String, String> m = new LinkedHashMap<>();
         m.put("baseDir", baseDir);
-        m.put("simOriginal", simOriginal);
         m.put("receiveMeet", receiveMeet);
         m.put("receivePhone", receivePhone);
         m.put("work", work);
@@ -260,7 +241,6 @@ public class VoiceDirState {
         Map<String, String> std = layoutOf(env.rootDir());
         Map<String, String> m = new LinkedHashMap<>();
         m.put("baseDir", std.get("baseDir"));
-        m.put("simOriginal", or(d.simOriginal(), std.get("simOriginal")));
         m.put("receiveMeet", or(d.receiveMeet(), std.get("receiveMeet")));
         m.put("receivePhone", or(d.receivePhone(), std.get("receivePhone")));
         m.put("work", or(d.work(), std.get("work")));
@@ -277,14 +257,13 @@ public class VoiceDirState {
         String b = norm(root);
         Map<String, String> m = new LinkedHashMap<>();
         m.put("baseDir", b);
-        m.put("simOriginal", b + "/" + REL_SIM_ORIGINAL);
         m.put("receiveMeet", b + "/" + REL_RECEIVE_MEET);
         m.put("receivePhone", b + "/" + REL_RECEIVE_PHONE);
         m.put("work", b + "/" + REL_WORK);
         return m;
     }
 
-    /** 시뮬레이터 프리셋 — 이 환경 기본 · Windows 로컬 · Linux/K8s PV 표준 배치. */
+    /** 시험 화면 프리셋 — 이 환경 기본 · Windows 로컬 · Linux/K8s PV 표준 배치. */
     public List<Map<String, Object>> presets() {
         List<Map<String, Object>> out = new ArrayList<>();
         out.add(preset("이 환경 기본 (" + (env.isWindows() ? "Windows" : "Linux") + ")", "configured", configured()));
@@ -313,7 +292,7 @@ public class VoiceDirState {
             String val = norm(e.getValue());
             if (!before.containsKey(key)) {
                 throw new IllegalArgumentException("알 수 없는 디렉터리 키: " + key
-                        + " (baseDir/simOriginal/receiveMeet/receivePhone/work)");
+                        + " (baseDir/receiveMeet/receivePhone/work)");
             }
             if (val.isEmpty()) {
                 throw new IllegalArgumentException(key + " 경로가 비어 있다");
@@ -321,7 +300,6 @@ public class VoiceDirState {
             next.put(key, val);
         }
         this.baseDir = next.get("baseDir");
-        this.simOriginal = next.get("simOriginal");
         this.receiveMeet = next.get("receiveMeet");
         this.receivePhone = next.get("receivePhone");
         this.work = next.get("work");

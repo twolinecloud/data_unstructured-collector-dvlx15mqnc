@@ -111,10 +111,10 @@ class ImagePhotoFileControllerTest {
     @DisplayName("200 — PNG 는 image/png (확장자로 판별)")
     void servesPng() throws Exception {
         byte[] png = png();
-        Path p = storePhoto("SIMIMG00001", 1, "png", png);
-        map("SIMIMG00001", 1, p.toString());
+        Path p = storePhoto("FXTIMG00001", 1, "png", png);
+        map("FXTIMG00001", 1, p.toString());
 
-        mvc.perform(get(URL, "SIMIMG00001"))
+        mvc.perform(get(URL, "FXTIMG00001"))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(MediaType.IMAGE_PNG))
                 .andExpect(content().bytes(png));

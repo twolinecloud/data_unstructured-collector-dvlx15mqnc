@@ -21,13 +21,13 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * 전화 복호화(시뮬레이션) — <b>Mock 데이터만 푼다.</b>
+ * 전화 복호화(테스트 픽스처) — <b>테스트 데이터만 푼다.</b>
  *
  * <p>여기서 지키려는 경계가 둘이다. 하나는 "로컬에서 REAL 전 구간이 돌아야 한다" —
- * Mock 제공자가 암호화한 것을 같은 키로 풀어 낸다. 다른 하나는 "실물 경로로 새면 안 된다" —
+ * 테스트 제공자가 암호화한 것을 같은 키로 풀어 낸다. 다른 하나는 "실물 경로로 새면 안 된다" —
  * ESB 연계에서는 이 복호화기가 손대지 않아 {@link PhoneAriaDecryptor} 가 사양 미확정을 말한다.</p>
  */
-class PhoneSimAesDecryptorTest {
+class TestPhoneDecryptorTest {
 
     private static final String KEY = "LOCAL_TEST_KEY_0123456789abcdefg";
     private static final String IV = "0000000000000000";
@@ -37,16 +37,16 @@ class PhoneSimAesDecryptorTest {
 
     private Path keyFile;
     private VoiceModeState modeState;
-    private PhoneSimAesDecryptor decryptor;
+    private TestPhoneDecryptor decryptor;
 
     private static VoiceTarget phone(boolean encrypted) {
-        return new VoiceTarget(VoiceKind.PHONE, "SIM00000000000001", "SIM-PHONE-001", "DOC1",
-                encrypted, null, "/src", "mock_phone_001.wav", null, LocalDateTime.now());
+        return new VoiceTarget(VoiceKind.PHONE, "FXT00000000000001", "FXT-PHONE-001", "DOC1",
+                encrypted, null, "/src", "test_phone_001.wav", null, LocalDateTime.now());
     }
 
     private static VoiceTarget meet() {
-        return new VoiceTarget(VoiceKind.MEET, "SIM00000000000002", "SIM-MEET-001", "DOC2",
-                true, null, "/src", "mock_meet_001.m4a", null, LocalDateTime.now());
+        return new VoiceTarget(VoiceKind.MEET, "FXT00000000000002", "FXT-MEET-001", "DOC2",
+                true, null, "/src", "test_meet_001.m4a", null, LocalDateTime.now());
     }
 
     @BeforeEach
@@ -72,20 +72,20 @@ class PhoneSimAesDecryptorTest {
 
         modeState = mock(VoiceModeState.class);
 
-        decryptor = new PhoneSimAesDecryptor(props, dirs, modeState);
+        decryptor = new TestPhoneDecryptor(props, dirs, modeState);
     }
 
     private VoiceFile encryptedPhoneFile() throws Exception {
         byte[] plain = SilentWav.of(1);
         byte[] cipher = MediaDecryptor.of(KEY, IV, "AES", "CBC", "PKCS5Padding", java.nio.charset.StandardCharsets.UTF_8).encrypt(plain);
-        Path f = tmp.resolve("mock_phone_001.wav");
+        Path f = tmp.resolve("test_phone_001.wav");
         Files.write(f, cipher);
         return new VoiceFile(phone(true), f, cipher.length, "wav", false);
     }
 
     @Test
-    @DisplayName("Mock 제공자가 암호화한 것을 되돌린다 — 원본 바이트와 같아야 한다")
-    void roundTripsMockData() throws Exception {
+    @DisplayName("테스트 제공자가 암호화한 것을 되돌린다 — 원본 바이트와 같아야 한다")
+    void roundTripsFixtureData() throws Exception {
         byte[] plain = SilentWav.of(1);
         VoiceFile in = encryptedPhoneFile();
 
@@ -105,8 +105,8 @@ class PhoneSimAesDecryptorTest {
     }
 
     @Test
-    @DisplayName("전화 Mock 이면 맡는다")
-    void supportsMockPhone() {
+    @DisplayName("전화 테스트 데이터면 맡는다")
+    void supportsFixturePhone() {
         assertThat(decryptor.supports(new VoiceFile(phone(true), tmp, 1, "wav", false))).isTrue();
     }
 
@@ -128,7 +128,7 @@ class PhoneSimAesDecryptorTest {
             decryptor.decrypt(in);
             org.junit.jupiter.api.Assertions.fail("평문을 풀었다고 넘어가면 안 된다");
         } catch (IllegalStateException e) {
-            assertThat(e.getMessage()).contains("전화 복호화 실패(시뮬레이션)");
+            assertThat(e.getMessage()).contains("전화 복호화 실패(테스트 픽스처)");
         }
     }
 

@@ -11,9 +11,9 @@ class SourceSttPicksTest {
     @Test
     @DisplayName("150건 3% → 5건을 고르게 · 0% → 없음 · 100% → 전부")
     void spreadsEvenly() {
-        assertThat(SimulationDataService.sourceSttPicks(150, 3)).containsExactly(16, 46, 76, 106, 136);
-        assertThat(SimulationDataService.sourceSttPicks(150, 0)).isEmpty();
-        assertThat(SimulationDataService.sourceSttPicks(5, 100)).containsExactly(1, 2, 3, 4, 5);
-        assertThat(SimulationDataService.sourceSttPicks(0, 3)).isEmpty();
+        assertThat(TestDataSeeder.sourceSttPicks(150, 3)).containsExactly(16, 46, 76, 106, 136);
+        assertThat(TestDataSeeder.sourceSttPicks(150, 0)).isEmpty();
+        assertThat(TestDataSeeder.sourceSttPicks(5, 100)).containsExactly(1, 2, 3, 4, 5);
+        assertThat(TestDataSeeder.sourceSttPicks(0, 3)).isEmpty();
     }
 }

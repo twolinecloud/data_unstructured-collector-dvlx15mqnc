@@ -31,7 +31,7 @@ public class ListingInboundLocator implements InboundLocator {
 
     private static final DateTimeFormatter YMD = DateTimeFormatter.BASIC_ISO_DATE;
 
-    /** 종류별 동기화 폴더 — 런타임 경로({@link VoiceDirState})를 그때그때 읽는다(시뮬레이터가 경로를 바꿀 수 있다). */
+    /** 종류별 동기화 폴더 — 런타임 경로({@link VoiceDirState})를 그때그때 읽는다(시험 화면이 경로를 바꿀 수 있다). */
     private final Function<InboundKind, Path> roots;
     /** 종류별 ESB 후처리 정리 폴더 — null 을 돌려주면 정리 폴더를 보지 않는다. */
     private final Function<InboundKind, Path> sortedRoots;

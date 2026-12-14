@@ -60,7 +60,7 @@ public final class StaleFiles {
         return deleteMatching(dir, name -> true);
     }
 
-    /** 위와 같되, 파일명이 조건에 맞는 것만 지운다 — 용도별 초기화(시뮬레이터 / 대시보드 더미)가 서로의 파일을 건드리지 않게. */
+    /** 위와 같되, 파일명이 조건에 맞는 것만 지운다 — 용도별 초기화(시험 화면 / 대시보드 더미)가 서로의 파일을 건드리지 않게. */
     public static Result deleteMatching(Path dir, java.util.function.Predicate<String> name) {
         if (!Files.isDirectory(dir)) {
             return new Result(0, List.of());

@@ -26,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * 에이전트 커넥터 전송 — data-collector 와 같은 양식(gzip · chunked · 유실검증 헤더 · 2xx) · 순서대로 · 실패하면 멈춤 ·
- * 재처리 이어달리기, 그리고 내장 수신기(MOCK)의 장부 · 멱등 · 헤더 누락 · 해제 상한 · 유실 판정.
+ * 재처리 이어달리기, 그리고 내장 수신기(테스트)의 장부 · 멱등 · 헤더 누락 · 해제 상한 · 유실 판정.
  */
 class AgentConnectorClientTest {
 
@@ -34,22 +34,40 @@ class AgentConnectorClientTest {
 
     static AgentConnectorProperties props(AgentConnectorProperties.Mode mode, String baseUrl, int chunkRecords, long maxDecompressed) {
         return new AgentConnectorProperties(mode, baseUrl, "/api/v1/learn/transfer", true, "UNSTRUCTURED", "VOICE",
-                chunkRecords, 50L * 1024 * 1024, 1000, 5000, 100, maxDecompressed, 60);
+                chunkRecords, 50L * 1024 * 1024, 1000, 5000, 100);
     }
 
-    private AgentConnectorClient client(AgentConnectorProperties p, AgentConnectorMockReceiver receiver, TransferRuns runs) {
-        return new AgentConnectorClient(p, om, receiver, runs, java.time.Clock.systemDefaultZone());
+    private final java.util.List<TestConnectorServer> servers = new java.util.ArrayList<>();
+
+    /** 수신기를 로컬 HTTP 커넥터로 띄우고, 그 주소로 REST 전송하는 클라이언트를 만든다. */
+    private AgentConnectorClient client(AgentConnectorProperties p, TestConnectorReceiver receiver, TransferRuns runs) {
+        try {
+            TestConnectorServer srv = new TestConnectorServer(receiver);
+            servers.add(srv);
+            AgentConnectorProperties withUrl = new AgentConnectorProperties(p.mode(), srv.url(), p.transferPath(), p.gzip(),
+                    p.dataTypeCd(), p.setTypeCd(), p.chunkRecords(), p.maxPayloadBytes(), p.connectTimeoutMs(),
+                    p.readTimeoutMs(), p.keepReceipts());
+            return new AgentConnectorClient(withUrl, om, runs, java.time.Clock.systemDefaultZone());
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void stopConnectors() {
+        servers.forEach(TestConnectorServer::close);
+        servers.clear();
     }
 
     private AgentConnectorClient.Record rec(String execId, int i) {
         ObjectNode raw = om.createObjectNode();
-        raw.put("recFileId", "SIM-MEET-" + String.format("%03d", i));
+        raw.put("recFileId", "FXT-MEET-" + String.format("%03d", i));
         raw.put("kind", "MEET");
         raw.put("inmatePid", "PID" + i);
         raw.put("charCount", 10 + i);
         raw.putObject("transcript").put("text", "전사 " + i);
-        return new AgentConnectorClient.Record("VOICE", execId, "SIM-MEET-" + String.format("%03d", i),
-                "SIM0000000000000" + i, "meet-SIM-MEET-" + i + ".json", raw, Map.of("kind", "MEET"), "전사 " + i);
+        return new AgentConnectorClient.Record("VOICE", execId, "FXT-MEET-" + String.format("%03d", i),
+                "FXT0000000000000" + i, "meet-FXT-MEET-" + i + ".json", raw, Map.of("kind", "MEET"), "전사 " + i);
     }
 
     /** 레코드 n 건을 쌓고 보낸다 — 받아들여진 키 · 실패 사유를 모은다. */
@@ -64,11 +82,11 @@ class AgentConnectorClientTest {
     }
 
     @Test
-    @DisplayName("MOCK — 6건을 2건씩 3청크(seq 1~3, 마지막만 last) 로 보내고 수신 장부가 COMPLETE 로 마감된다")
-    void mockSendsChunksInOrderAndCloses() {
-        AgentConnectorMockReceiver recv = new AgentConnectorMockReceiver(props(AgentConnectorProperties.Mode.MOCK, "", 2, 512L << 20), om);
+    @DisplayName("테스트 커넥터(REST) — 6건을 2건씩 3청크(seq 1~3, 마지막만 last) 로 보내고 수신 장부가 COMPLETE 로 마감된다")
+    void testConnectorSendsChunksInOrderAndCloses() {
+        TestConnectorReceiver recv = new TestConnectorReceiver(props(AgentConnectorProperties.Mode.REST, "", 2, 512L << 20), om);
         TransferRuns runs = TransferRuns.inMemory();
-        AgentConnectorClient c = client(props(AgentConnectorProperties.Mode.MOCK, "", 2, 512L << 20), recv, runs);
+        AgentConnectorClient c = client(props(AgentConnectorProperties.Mode.REST, "", 2, 512L << 20), recv, runs);
         List<String> ok = new ArrayList<>();
         Map<String, String> failed = new TreeMap<>();
 
@@ -92,17 +110,17 @@ class AgentConnectorClientTest {
         assertThat(runs.isOpen("20261005TST001")).isFalse();
         assertThat(c.receipts("20261005TST001")).hasSize(6).allSatisfy(r -> {
             assertThat(r.runId()).isEqualTo("20261005TST001");
-            assertThat(r.location()).startsWith("agent-connector:mock/20261005TST001#");
+            assertThat(r.location()).startsWith("agent-connector:http://127.0.0.1:").contains("/20261005TST001#");
         });
     }
 
     @Test
     @DisplayName("3번 청크에서 503 → 1·2번만 받아들여지고 멈춘다(PARTIAL) · 정상화 뒤 재처리가 원배치 런을 3번부터 이어 마감한다")
     void partialFailureThenResumeContinuesOriginRun() {
-        AgentConnectorMockReceiver recv = new AgentConnectorMockReceiver(props(AgentConnectorProperties.Mode.MOCK, "", 2, 512L << 20), om);
+        TestConnectorReceiver recv = new TestConnectorReceiver(props(AgentConnectorProperties.Mode.REST, "", 2, 512L << 20), om);
         TransferRuns runs = TransferRuns.inMemory();
-        AgentConnectorClient c = client(props(AgentConnectorProperties.Mode.MOCK, "", 2, 512L << 20), recv, runs);
-        recv.setFault(AgentConnectorMockReceiver.FaultMode.FAIL_FROM_SEQ, 3);
+        AgentConnectorClient c = client(props(AgentConnectorProperties.Mode.REST, "", 2, 512L << 20), recv, runs);
+        recv.setFault(TestConnectorReceiver.FaultMode.FAIL_FROM_SEQ, 3);
         List<String> ok = new ArrayList<>();
         Map<String, String> failed = new TreeMap<>();
 
@@ -116,7 +134,7 @@ class AgentConnectorClientTest {
         assertThat(recv.ledger("20261005UNS001").get("state")).isEqualTo("RECEIVING");
 
         // 정상화 → 재처리(새 실행 ID)는 실패한 2건만 다시 쌓는다 — 원배치 런을 3번부터 이어 받는다
-        recv.setFault(AgentConnectorMockReceiver.FaultMode.UP, 0);
+        recv.setFault(TestConnectorReceiver.FaultMode.UP, 0);
         AgentConnectorClient.Session s = c.openSession("20261005UNS002", "20261005UNS001");
         List<String> ok2 = new ArrayList<>();
         for (int i = 5; i <= 6; i++) {
@@ -141,10 +159,10 @@ class AgentConnectorClientTest {
     @Test
     @DisplayName("수신 서버 다운 → 1번부터 실패 · 뒤 청크는 NOT_SENT(FAIL) · 재처리는 같은 런을 1번부터 다시 보낸다")
     void downFailsAllThenResumeFromFirst() {
-        AgentConnectorMockReceiver recv = new AgentConnectorMockReceiver(props(AgentConnectorProperties.Mode.MOCK, "", 2, 512L << 20), om);
+        TestConnectorReceiver recv = new TestConnectorReceiver(props(AgentConnectorProperties.Mode.REST, "", 2, 512L << 20), om);
         TransferRuns runs = TransferRuns.inMemory();
-        AgentConnectorClient c = client(props(AgentConnectorProperties.Mode.MOCK, "", 2, 512L << 20), recv, runs);
-        recv.setFault(AgentConnectorMockReceiver.FaultMode.DOWN, 0);
+        AgentConnectorClient c = client(props(AgentConnectorProperties.Mode.REST, "", 2, 512L << 20), recv, runs);
+        recv.setFault(TestConnectorReceiver.FaultMode.DOWN, 0);
         Map<String, String> failed = new TreeMap<>();
 
         AgentConnectorClient.Report first = sendAll(c, "20261005UNS003", null, 6, new ArrayList<>(), failed);
@@ -154,7 +172,7 @@ class AgentConnectorClientTest {
         assertThat(failed).hasSize(6);
         assertThat(failed.values()).filteredOn(v -> v.contains("앞 청크(seq 1) 실패로 미전송")).hasSize(4);
 
-        recv.setFault(AgentConnectorMockReceiver.FaultMode.UP, 0);
+        recv.setFault(TestConnectorReceiver.FaultMode.UP, 0);
         AgentConnectorClient.Report again = sendAll(c, "20261005UNS004", "20261005UNS003", 6, new ArrayList<>(), new TreeMap<>());
         assertThat(again.continued()).isTrue();
         assertThat(again.chunks()).extracting(AgentConnectorClient.Chunk::seq).containsExactly(1, 2, 3);
@@ -164,9 +182,9 @@ class AgentConnectorClientTest {
     @Test
     @DisplayName("마감된 원배치 런은 이어 받지 않는다 — 재처리 실행 ID 로 새 런")
     void closedOriginRunStartsNewRun() {
-        AgentConnectorMockReceiver recv = new AgentConnectorMockReceiver(props(AgentConnectorProperties.Mode.MOCK, "", 50, 512L << 20), om);
+        TestConnectorReceiver recv = new TestConnectorReceiver(props(AgentConnectorProperties.Mode.REST, "", 50, 512L << 20), om);
         TransferRuns runs = TransferRuns.inMemory();
-        AgentConnectorClient c = client(props(AgentConnectorProperties.Mode.MOCK, "", 50, 512L << 20), recv, runs);
+        AgentConnectorClient c = client(props(AgentConnectorProperties.Mode.REST, "", 50, 512L << 20), recv, runs);
         sendAll(c, "20261005UNS005", null, 2, new ArrayList<>(), new TreeMap<>());
 
         AgentConnectorClient.Report again = sendAll(c, "20261005UNS006", "20261005UNS005", 1, new ArrayList<>(), new TreeMap<>());
@@ -179,9 +197,9 @@ class AgentConnectorClientTest {
     @Test
     @DisplayName("같은 EXEC_ID 로 다시 연 배치 — 앞 런이 마감됐으면 새 런(<실행 ID>-R…)으로 1번부터(마감된 런에 2번을 붙이면 수신단이 빈 순번을 기다린다 · 10-16 E2E)")
     void reopenedSameExecIdAfterClosedRunStartsNewRun() {
-        AgentConnectorMockReceiver recv = new AgentConnectorMockReceiver(props(AgentConnectorProperties.Mode.MOCK, "", 50, 512L << 20), om);
+        TestConnectorReceiver recv = new TestConnectorReceiver(props(AgentConnectorProperties.Mode.REST, "", 50, 512L << 20), om);
         TransferRuns runs = TransferRuns.inMemory();
-        AgentConnectorClient c = client(props(AgentConnectorProperties.Mode.MOCK, "", 50, 512L << 20), recv, runs);
+        AgentConnectorClient c = client(props(AgentConnectorProperties.Mode.REST, "", 50, 512L << 20), recv, runs);
         sendAll(c, "20261016UNS010", null, 2, new ArrayList<>(), new TreeMap<>());
         assertThat(runs.isOpen("20261016UNS010")).isFalse();
 
@@ -198,13 +216,13 @@ class AgentConnectorClientTest {
     @Test
     @DisplayName("같은 EXEC_ID 로 다시 연 배치 — 앞 런이 중간 실패로 열려 있으면 그 런을 실패 순번부터 이어 마감한다")
     void reopenedSameExecIdContinuesOpenRun() {
-        AgentConnectorMockReceiver recv = new AgentConnectorMockReceiver(props(AgentConnectorProperties.Mode.MOCK, "", 2, 512L << 20), om);
+        TestConnectorReceiver recv = new TestConnectorReceiver(props(AgentConnectorProperties.Mode.REST, "", 2, 512L << 20), om);
         TransferRuns runs = TransferRuns.inMemory();
-        AgentConnectorClient c = client(props(AgentConnectorProperties.Mode.MOCK, "", 2, 512L << 20), recv, runs);
-        recv.setFault(AgentConnectorMockReceiver.FaultMode.FAIL_FROM_SEQ, 2);
+        AgentConnectorClient c = client(props(AgentConnectorProperties.Mode.REST, "", 2, 512L << 20), recv, runs);
+        recv.setFault(TestConnectorReceiver.FaultMode.FAIL_FROM_SEQ, 2);
         sendAll(c, "20261016UNS013", null, 4, new ArrayList<>(), new TreeMap<>());
         assertThat(runs.isOpen("20261016UNS013")).isTrue();
-        recv.setFault(AgentConnectorMockReceiver.FaultMode.UP, 0);
+        recv.setFault(TestConnectorReceiver.FaultMode.UP, 0);
 
         AgentConnectorClient.Report again = sendAll(c, "20261016UNS013", "20261016UNS013", 2, new ArrayList<>(), new TreeMap<>());
 
@@ -215,7 +233,7 @@ class AgentConnectorClientTest {
 
     // ── 내장 수신기 ──────────────────────────────────────────────────────
 
-    private AgentConnectorMockReceiver.Ack post(AgentConnectorMockReceiver recv, Map<String, String> h, byte[] body, boolean gz) {
+    private TestConnectorReceiver.Ack post(TestConnectorReceiver recv, Map<String, String> h, byte[] body, boolean gz) {
         Map<String, String> ci = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         ci.putAll(h);
         return recv.receive(ci::get, new ByteArrayInputStream(gz ? AgentConnectorClient.gzip(body) : body), gz);
@@ -238,7 +256,7 @@ class AgentConnectorClientTest {
     @Test
     @DisplayName("수신기 — 헤더 누락 400 · 레코드 수 불일치 400 · 중복 청크 200 duplicate · 강제 중단 뒤 같은 런 재전송으로 마감")
     void receiverHeadersDuplicateAndResend() {
-        AgentConnectorMockReceiver recv = new AgentConnectorMockReceiver(props(AgentConnectorProperties.Mode.MOCK, "", 2, 512L << 20), om);
+        TestConnectorReceiver recv = new TestConnectorReceiver(props(AgentConnectorProperties.Mode.REST, "", 2, 512L << 20), om);
 
         assertThat(post(recv, Map.of("X-Seq", "1"), body("R1", 1), true).status()).isEqualTo(400);
         assertThat(post(recv, h("R1", 1, false, 6, 3), body("R1", 2), true).status()).isEqualTo(400);
@@ -247,11 +265,11 @@ class AgentConnectorClientTest {
         assertThat(post(recv, h("R1", 2, false, 6, 2), body("R1", 2), true).status()).isEqualTo(200);
         // ⏸ 강제 중단 — 3번을 보내지 않았다
         assertThat(recv.ledger("R1").get("state")).isEqualTo("RECEIVING");
-        AgentConnectorMockReceiver.Ack dup = post(recv, h("R1", 2, false, 6, 2), body("R1", 2), true);
+        TestConnectorReceiver.Ack dup = post(recv, h("R1", 2, false, 6, 2), body("R1", 2), true);
         assertThat(dup.status()).isEqualTo(200);
         assertThat(dup.body().get("duplicate")).isEqualTo(true);
         // 같은 런으로 3번(마지막) 재전송 → 마감 · 중복 아님
-        AgentConnectorMockReceiver.Ack r3 = post(recv, h("R1", 3, true, 6, 2), body("R1", 2), true);
+        TestConnectorReceiver.Ack r3 = post(recv, h("R1", 3, true, 6, 2), body("R1", 2), true);
         assertThat(r3.body().get("duplicate")).isEqualTo(false);
         assertThat(recv.ledger("R1").get("state")).isEqualTo("COMPLETE");
     }
@@ -259,7 +277,7 @@ class AgentConnectorClientTest {
     @Test
     @DisplayName("수신기 — 2번이 빠진 채 1 · 3(last) 를 받으면 GAP_SUSPECT → 스윕으로 INGEST-GAP")
     void receiverGapSweep() {
-        AgentConnectorMockReceiver recv = new AgentConnectorMockReceiver(props(AgentConnectorProperties.Mode.MOCK, "", 2, 512L << 20), om);
+        TestConnectorReceiver recv = new TestConnectorReceiver(props(AgentConnectorProperties.Mode.REST, "", 2, 512L << 20), om);
         post(recv, h("R2", 1, false, 6, 2), body("R2", 2), true);
         post(recv, h("R2", 3, true, 6, 2), body("R2", 2), true);
         assertThat(recv.ledger("R2").get("state")).isEqualTo("GAP_SUSPECT");
@@ -274,7 +292,8 @@ class AgentConnectorClientTest {
     @Test
     @DisplayName("수신기 — 해제 상한을 넘는 압축 폭탄은 끝까지 풀지 않고 413")
     void receiverBombIs413() throws Exception {
-        AgentConnectorMockReceiver recv = new AgentConnectorMockReceiver(props(AgentConnectorProperties.Mode.MOCK, "", 2, 1024 * 1024), om);
+        TestConnectorReceiver recv = new TestConnectorReceiver(props(AgentConnectorProperties.Mode.REST, "", 2, 1024 * 1024), om);
+        recv.maxDecompressedBytes(1024 * 1024);
         ByteArrayOutputStream bos = new ByteArrayOutputStream();
         try (GZIPOutputStream gz = new GZIPOutputStream(bos)) {
             gz.write("{\"header\":{\"runId\":\"R3\"},\"payload\":[".getBytes(StandardCharsets.UTF_8));
@@ -288,7 +307,7 @@ class AgentConnectorClientTest {
         Map<String, String> ci = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         ci.putAll(h("R3", 1, true, 0, 0));
 
-        AgentConnectorMockReceiver.Ack a = recv.receive(ci::get, new ByteArrayInputStream(bos.toByteArray()), true);
+        TestConnectorReceiver.Ack a = recv.receive(ci::get, new ByteArrayInputStream(bos.toByteArray()), true);
 
         assertThat(a.status()).isEqualTo(413);
         assertThat(bos.size()).isLessThan(64 * 1024);   // 보낸 것은 작다(압축비)
@@ -324,7 +343,7 @@ class AgentConnectorClientTest {
         try {
             String base = "http://127.0.0.1:" + server.getAddress().getPort() + "/zen";
             AgentConnectorProperties p = props(AgentConnectorProperties.Mode.REST, base, 2, 512L << 20);
-            AgentConnectorClient c = client(p, new AgentConnectorMockReceiver(p, om), TransferRuns.inMemory());
+            AgentConnectorClient c = new AgentConnectorClient(p, om, TransferRuns.inMemory(), java.time.Clock.systemDefaultZone());
             Map<String, String> failed = new TreeMap<>();
 
             AgentConnectorClient.Report rep = sendAll(c, "20261005UNS009", null, 5, new ArrayList<>(), failed);
@@ -345,7 +364,7 @@ class AgentConnectorClientTest {
             assertThat(b1.path("header").path("collectDtm").asText()).endsWith("+09:00");
             assertThat(b1.path("header").path("setTypeCd").asText()).isEqualTo("VOICE");
             assertThat(b1.path("payload")).hasSize(2);
-            assertThat(b1.path("payload").get(0).path("managementNo").asText()).startsWith("SIM");
+            assertThat(b1.path("payload").get(0).path("managementNo").asText()).startsWith("FXT");
             assertThat(failed).hasSize(3);
             assertThat(failed.values()).anyMatch(v -> v.contains("에이전트 커넥터 HTTP 503"));
         } finally {
@@ -393,7 +412,7 @@ class AgentConnectorClientTest {
         try {
             String base = "http://127.0.0.1:" + server.getAddress().getPort();
             AgentConnectorProperties p = props(AgentConnectorProperties.Mode.REST, base, 2, 512L << 20);
-            AgentConnectorClient c = client(p, new AgentConnectorMockReceiver(p, om), TransferRuns.inMemory());
+            AgentConnectorClient c = new AgentConnectorClient(p, om, TransferRuns.inMemory(), java.time.Clock.systemDefaultZone());
             List<String> ok = new ArrayList<>();
             Map<String, String> failed = new TreeMap<>();
 
@@ -441,7 +460,7 @@ class AgentConnectorClientTest {
         try {
             AgentConnectorProperties p = props(AgentConnectorProperties.Mode.REST,
                     "http://127.0.0.1:" + server.getAddress().getPort(), 2, 512L << 20);
-            AgentConnectorClient c = client(p, new AgentConnectorMockReceiver(p, om), TransferRuns.inMemory());
+            AgentConnectorClient c = new AgentConnectorClient(p, om, TransferRuns.inMemory(), java.time.Clock.systemDefaultZone());
             List<String> ok = new ArrayList<>();
             Map<String, String> failed = new TreeMap<>();
 
@@ -467,32 +486,10 @@ class AgentConnectorClientTest {
     }
 
     @Test
-    @DisplayName("전송 모드 덮어쓰기 — 설정이 REST 여도 시뮬레이터가 잠깐 MOCK 으로 보낼 수 있고, 되돌리면 설정값(REST)")
-    void modeOverrideSendsToMockThenBack() {
-        AgentConnectorProperties p = props(AgentConnectorProperties.Mode.REST, "", 50, 512L << 20);
-        AgentConnectorMockReceiver receiver = new AgentConnectorMockReceiver(p, om);
-        AgentConnectorClient c = client(p, receiver, TransferRuns.inMemory());
-
-        c.overrideMode(AgentConnectorProperties.Mode.MOCK);
-        assertThat(c.mode()).isEqualTo("MOCK");
-        assertThat(c.status()).containsEntry("configMode", "REST").containsEntry("modeOverridden", true);
-        AgentConnectorClient.Report rep = sendAll(c, "20261006TST900", null, 2, new ArrayList<>(), new TreeMap<>());
-        assertThat(rep.delivered()).isEqualTo(2);
-        assertThat(receiver.ledger("20261006TST900")).isNotNull();
-
-        c.overrideMode(null);
-        assertThat(c.mode()).isEqualTo("REST");
-        assertThat(c.status()).containsEntry("modeOverridden", false);
-        Map<String, String> failed = new TreeMap<>();
-        sendAll(c, "20261006TST901", null, 1, new ArrayList<>(), failed);
-        assertThat(failed.values()).allMatch(v -> v.contains("base-url"));   // REST 로 돌아가 주소 없음 실패
-    }
-
-    @Test
     @DisplayName("REST 인데 주소가 비면 보내지 않고 그 런의 레코드 전부 실패")
     void restWithoutBaseUrlFails() {
         AgentConnectorProperties p = props(AgentConnectorProperties.Mode.REST, "", 50, 512L << 20);
-        AgentConnectorClient c = client(p, new AgentConnectorMockReceiver(p, om), TransferRuns.inMemory());
+        AgentConnectorClient c = new AgentConnectorClient(p, om, TransferRuns.inMemory(), java.time.Clock.systemDefaultZone());
         Map<String, String> failed = new TreeMap<>();
 
         AgentConnectorClient.Report rep = sendAll(c, "20261005UNS010", null, 2, new ArrayList<>(), failed);

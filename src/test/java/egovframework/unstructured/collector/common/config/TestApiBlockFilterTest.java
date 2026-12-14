@@ -24,58 +24,54 @@ import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** 운영 안전장치 — 개발 · 로컬이 아니면 시뮬레이터 · 장애 주입 API 에 닿지 못한다. */
-class MockApiBlockFilterTest {
+/** 운영 안전장치 — 개발 · 로컬이 아니면 시험 화면 · 장애 주입 API 에 닿지 못한다. */
+class TestApiBlockFilterTest {
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
-            .withUserConfiguration(MockApiBlockFilter.class);
+            .withUserConfiguration(TestApiBlockFilter.class);
 
     @ParameterizedTest
     @ValueSource(strings = {"prod", "staging", "test"})
     @DisplayName("개발 · 로컬이 아니면 필터가 켜진다 — 새 환경도 닫힌 쪽으로 간다")
     void activeOutsideDevAndLocal(String profile) {
         runner.withPropertyValues("spring.profiles.active=" + profile)
-                .run(ctx -> assertThat(ctx).hasSingleBean(MockApiBlockFilter.class));
+                .run(ctx -> assertThat(ctx).hasSingleBean(TestApiBlockFilter.class));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"dev", "local"})
-    @DisplayName("개발 · 로컬은 필터가 없다 — 시뮬레이터가 그대로 동작한다")
+    @DisplayName("개발 · 로컬은 필터가 없다 — 시험 화면이 그대로 동작한다")
     void inactiveOnDevAndLocal(String profile) {
         runner.withPropertyValues("spring.profiles.active=" + profile)
-                .run(ctx -> assertThat(ctx).doesNotHaveBean(MockApiBlockFilter.class));
+                .run(ctx -> assertThat(ctx).doesNotHaveBean(TestApiBlockFilter.class));
     }
 
     @Test
     @DisplayName("막는 범위 — 정확히 그 경로와 그 아래만")
     void blockedPaths() {
-        assertThat(MockApiBlockFilter.isBlocked("/api/v1/mock")).isTrue();
-        assertThat(MockApiBlockFilter.isBlocked("/api/v1/mock/modes/commonFile")).isTrue();
-        assertThat(MockApiBlockFilter.isBlocked("/api/v1/voice/faults")).isTrue();
-        assertThat(MockApiBlockFilter.isBlocked("/api/v1/voice/faults/SEND")).isTrue();
+        assertThat(TestApiBlockFilter.isBlocked("/api/v1/test")).isTrue();
+        assertThat(TestApiBlockFilter.isBlocked("/api/v1/test/modes/commonFile")).isTrue();
 
-        assertThat(MockApiBlockFilter.isBlocked("/api/v1/mockingbird")).isFalse();
-        assertThat(MockApiBlockFilter.isBlocked("/api/v1/voice/faultsX")).isFalse();
-        assertThat(MockApiBlockFilter.isBlocked("/api/v1/voice/status")).isFalse();
-        assertThat(MockApiBlockFilter.isBlocked("/internal/unstructured/run")).isFalse();
-        assertThat(MockApiBlockFilter.isBlocked(null)).isFalse();
+        assertThat(TestApiBlockFilter.isBlocked("/api/v1/testimony")).isFalse();
+        assertThat(TestApiBlockFilter.isBlocked("/api/v1/voice/status")).isFalse();
+        assertThat(TestApiBlockFilter.isBlocked("/internal/unstructured/run")).isFalse();
+        assertThat(TestApiBlockFilter.isBlocked(null)).isFalse();
     }
 
     @Test
-    @DisplayName("운영 시험 실행 차단 — 음성 직접 실행 · 멱등 초기화 · 시뮬레이터 화면 · 샘플은 막고, 정기 배치 · admin 연동 · 사진 수동 실행은 둔다")
+    @DisplayName("운영 시험 실행 차단 — 음성 직접 실행 · 멱등 초기화 · 시험 화면 화면 · 샘플은 막고, 정기 배치 · admin 연동 · 사진 수동 실행은 둔다")
     void blocksTestRunsButKeepsOperations() {
         for (String p : new String[]{"/api/v1/voice/batches/daily", "/api/v1/voice/batches/periodic", "/api/v1/voice/batches/manual",
-                "/api/v1/voice/batches/resume", "/api/v1/voice/batches/on-demand", "/api/v1/voice/idempotency",
-                "/unstructured_collector_simulator.html", "/voice_collector_simulator.html", "/samples", "/samples/음성/a.wav"}) {
-            assertThat(MockApiBlockFilter.isBlocked(p)).as(p).isTrue();
+                "/api/v1/voice/batches/resume", "/api/v1/voice/batches/on-demand", "/api/v1/voice/idempotency"}) {
+            assertThat(TestApiBlockFilter.isBlocked(p)).as(p).isTrue();
         }
         for (String p : new String[]{"/api/v1/voice/batches/dailyX", "/api/v1/voice/batches/preserved", "/api/v1/voice/batches/progress",
                 "/api/v1/voice/batches/cancel", "/api/v1/voice/batches/pending", "/api/v1/voice/batches/watermark",
                 "/api/v1/image/batches", "/api/v1/image/progress", "/api/v1/image/cancel",
                 "/internal/batch/run", "/internal/batch/reprocess", "/internal/batch/cloud-send", "/internal/batch/status",
                 "/internal/schedule/refresh", "/internal/collect/unstructured-incremental", "/internal/collect/reprocess",
-                "/actuator/health", "/samplesX"}) {
-            assertThat(MockApiBlockFilter.isBlocked(p)).as(p).isFalse();
+                "/actuator/health"}) {
+            assertThat(TestApiBlockFilter.isBlocked(p)).as(p).isFalse();
         }
     }
 
@@ -90,12 +86,14 @@ class MockApiBlockFilterTest {
 
         @DynamicPropertySource
         static void props(DynamicPropertyRegistry registry) {
-            registry.add("voice.source.mode", () -> "MOCK");
+            registry.add("voice.source.mode", () -> "DIRECT_JDBC");
+        registry.add("voice.source.direct-db.url", () -> egovframework.unstructured.collector.common.config.BoramiTestDb.URL);
+        registry.add("voice.source.direct-db.username", () -> egovframework.unstructured.collector.common.config.BoramiTestDb.USER);
             registry.add("voice.dirs.base-dir", () -> tmp.toString());
             registry.add("voice.dirs.receive-meet", () -> tmp.resolve("raw/meet").toString());
             registry.add("voice.dirs.receive-phone", () -> tmp.resolve("raw/phone").toString());
             registry.add("voice.dirs.work", () -> tmp.resolve("work").toString());
-            registry.add("voice.dirs.sim-original", () -> tmp.resolve("sim_original").toString());
+            registry.add("test.seed-original-dir", () -> tmp.resolve("seed_original").toString());
             registry.add("log-collector.enabled", () -> "false");
             registry.add("voice.batch.schedule-enabled", () -> "false");
         }
@@ -104,8 +102,8 @@ class MockApiBlockFilterTest {
         @TestConfiguration
         static class FilterOn {
             @Bean
-            MockApiBlockFilter mockApiBlockFilter() {
-                return new MockApiBlockFilter();
+            TestApiBlockFilter testApiBlockFilter() {
+                return new TestApiBlockFilter();
             }
         }
 
@@ -124,37 +122,16 @@ class MockApiBlockFilterTest {
         @DisplayName("장애 주입 · 모드 변경 호출이 404 와 안내 문구를 받는다")
         void blocksWithMessage() throws Exception {
             for (String[] c : new String[][]{
-                    {"PUT", "/api/v1/voice/faults/SEND?mode=ALL"},
-                    {"DELETE", "/api/v1/voice/faults"},
-                    {"GET", "/api/v1/voice/faults"},
-                    {"PUT", "/api/v1/mock/modes/commonFile?value=REAL"},
-                    {"GET", "/api/v1/mock/modes"},
+                    {"PUT", "/api/v1/test/modes/commonFile?value=REAL"},
+                    {"GET", "/api/v1/test/modes"},
                     {"POST", "/api/v1/voice/batches/daily?test=true"},
                     {"POST", "/api/v1/voice/batches/manual?test=true"},
                     {"POST", "/api/v1/voice/batches/on-demand"},
-                    {"DELETE", "/api/v1/voice/idempotency"},
-                    {"GET", "/unstructured_collector_simulator.html"},
-                    {"GET", "/voice_collector_simulator.html"},
-                    {"GET", "/samples/%EC%9D%8C%EC%84%B1/a.wav"}}) {
+                    {"DELETE", "/api/v1/voice/idempotency"}}) {
                 HttpResponse<String> r = send(c[0], c[1]);
                 assertThat(r.statusCode()).as(c[0] + " " + c[1]).isEqualTo(404);
                 assertThat(r.body()).as(c[1]).contains("운영 환경에서는 제공하지 않는 API 입니다");
             }
-        }
-
-        @ParameterizedTest
-        @ValueSource(strings = {
-                "/api/v1/voice/%66aults/SEND?mode=ALL",
-                "/api/v1/voice/faults;x=1/SEND?mode=ALL",
-                "/api/v1/voice/faults/SEND;x=1?mode=ALL",
-                "//api/v1/voice/faults/SEND?mode=ALL",
-                "/api/v1/./voice/faults/SEND?mode=ALL",
-                "/api/v1/mock/../voice/faults/SEND?mode=ALL",
-                "/api/v1/voice/faults/SEND/?mode=ALL"})
-        @DisplayName("경로를 꼬아 불러도 막힌 경로에 닿지 않는다(4xx)")
-        void trickyPathsCannotTurnFaultOn(String rawPath) throws Exception {
-            HttpResponse<String> r = send("PUT", rawPath);
-            assertThat(r.statusCode()).as(rawPath).isBetween(400, 499);
         }
 
         @Test

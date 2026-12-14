@@ -3,7 +3,7 @@ package egovframework.unstructured.collector.image;
 import egovframework.unstructured.collector.common.config.BoramiTableNames;
 import egovframework.unstructured.collector.image.batch.ImageCollectService;
 import egovframework.unstructured.collector.image.model.ImageFormat;
-import egovframework.unstructured.collector.image.sim.ImageSimulationService;
+import egovframework.unstructured.collector.image.seed.TestImageSeeder;
 import egovframework.unstructured.collector.image.store.InmatePhotoRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,11 +35,10 @@ import static org.assertj.core.api.Assertions.assertThat;
         "image.admin-db.username=sa",
         "image.admin-db.password=",
         "image.decrypt=ENC_YN",
-        "voice.source.mode=MOCK",
+        "voice.source.mode=DIRECT_JDBC", "voice.source.direct-db.url=" + egovframework.unstructured.collector.common.config.BoramiTestDb.URL, "voice.source.direct-db.username=" + egovframework.unstructured.collector.common.config.BoramiTestDb.USER,
         "voice.decrypt.mode=REAL",
         "log-collector.enabled=false",
         "agent-connector.enabled=false",
-        "voice.sim.seed-on-startup=false",
         "voice.sync.wait-timeout-sec=10",
         "voice.sync.stable-check-ms=20"
 })
@@ -62,7 +61,7 @@ class ImagePipelineEncYnTest {
     @Autowired
     private ImageCollectService collect;
     @Autowired
-    private ImageSimulationService sim;
+    private TestImageSeeder seeder;
     @Autowired
     private InmatePhotoRepository photos;
     @Autowired
@@ -72,30 +71,29 @@ class ImagePipelineEncYnTest {
 
     @BeforeEach
     void clean() {
-        sim.clean();
+        seeder.clean();
     }
 
     @AfterEach
     void cleanAfter() {
-        sim.clean();
+        seeder.clean();
     }
 
     @Test
     @DisplayName("ENC_YN · REAL — 더미 원본은 암호문 .jpg.enc · 메타 'Y', 수집이 RVS 키로 풀어 원문과 같은 사진을 저장한다")
     void encYnDecryptsEncryptedOriginals() throws Exception {
-        sim.seed(2);
-        Path original = sim.originalDir().resolve(ImageSimulationService.corrNo(1) + "_2.jpg.enc");
+        seeder.seed(2);
+        Path original = seeder.originalDir().resolve(TestImageSeeder.corrNo(1) + "_2.jpg.enc");
         assertThat(original).isRegularFile();
         assertThat(ImageFormat.detect(Files.readAllBytes(original))).as("원본은 암호문").isNull();
         assertThat(boramiJdbc.queryForList("SELECT DISTINCT CMMN_FILE_ENC_YN FROM " + tables.smsmCmfiBs()
-                + " WHERE CMMN_FILE_ID LIKE 'SIMIMGF%'", String.class)).containsExactly("Y");
+                + " WHERE CMMN_FILE_ID LIKE 'FXTIMGF%'", String.class)).containsExactly("Y");
 
-        ImageCollectService.ImageRunResult r = collect.run(new ImageCollectService.ImageRunRequest(null,
-                ImageSimulationService.PREFIX, null, 2, false, 0L, "TEST", true, null, null));
+        ImageCollectService.ImageRunResult r = collect.run(new ImageCollectService.ImageRunRequest(null, null, 2, false, "TEST", true, null));
 
         assertThat(r.success()).as("실패: %s", r.outcomes()).isEqualTo(2);
-        List<Map<String, Object>> rows = photos.listByPrefix(ImageSimulationService.PREFIX, 10);
+        List<Map<String, Object>> rows = photos.listByPrefix(TestImageSeeder.PREFIX, 10);
         Map<String, String> paths = rows.stream().collect(Collectors.toMap(m -> (String) m.get("corr_no"), m -> (String) m.get("photo_path")));
-        assertThat(sim.verifyPlain(paths)).as("복호화 결과 = 원문").hasSize(2).doesNotContainValue(false);
+        assertThat(seeder.verifyPlain(paths)).as("복호화 결과 = 원문").hasSize(2).doesNotContainValue(false);
     }
 }

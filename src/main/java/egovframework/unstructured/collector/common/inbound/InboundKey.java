@@ -107,7 +107,7 @@ public record InboundKey(
         return nameFor(naming) + ".*";
     }
 
-    /** 보라미가 이 건을 폴더에 넣을 때의 이름 — 동기화 폴더 흉내(시뮬레이터)가 쓴다. */
+    /** 보라미가 이 건을 폴더에 넣을 때의 이름 — 동기화 폴더 흉내(시험 화면)가 쓴다. */
     public String placedName(InboundNaming naming, String fallbackExt) {
         if (naming == InboundNaming.MANIFEST || !searchable(naming)) {
             return null;

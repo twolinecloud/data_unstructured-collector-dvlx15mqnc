@@ -3,7 +3,7 @@ package egovframework.unstructured.collector.batch;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import egovframework.unstructured.collector.voice.batch.IdempotencyGuard;
-import egovframework.unstructured.collector.voice.source.SimulationDataService;
+import egovframework.unstructured.collector.voice.source.TestDataSeeder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -42,7 +42,9 @@ class AdminLinkE2ETest {
 
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry registry) {
-        registry.add("voice.source.mode", () -> "MOCK");
+        registry.add("voice.source.mode", () -> "DIRECT_JDBC");
+        registry.add("voice.source.direct-db.url", () -> egovframework.unstructured.collector.common.config.BoramiTestDb.URL);
+        registry.add("voice.source.direct-db.username", () -> egovframework.unstructured.collector.common.config.BoramiTestDb.USER);
         registry.add("log-collector.enabled", () -> "false");
         registry.add("unstructured.admin.base-url", () -> "");
         registry.add("voice.batch.schedule-enabled", () -> "false");
@@ -50,7 +52,7 @@ class AdminLinkE2ETest {
         registry.add("voice.dirs.receive-meet", () -> tmp.resolve("raw/meet").toString());
         registry.add("voice.dirs.receive-phone", () -> tmp.resolve("raw/phone").toString());
         registry.add("voice.dirs.work", () -> tmp.resolve("work").toString());
-        registry.add("voice.dirs.sim-original", () -> tmp.resolve("sim_original").toString());
+        registry.add("test.seed-original-dir", () -> tmp.resolve("seed_original").toString());
         registry.add("voice.sync.wait-timeout-sec", () -> "15");
         registry.add("voice.sync.stable-check-ms", () -> "50");
         // 바로 실행이 음성 뒤에 이미지도 돈다(개발계 기본과 같게). Admin DB 는 H2 로 못 박는다 — Jenkins 는 dev 프로파일로 테스트한다
@@ -65,7 +67,7 @@ class AdminLinkE2ETest {
     @Autowired
     private ObjectMapper om;
     @Autowired
-    private SimulationDataService sim;
+    private TestDataSeeder seeder;
     @Autowired
     private IdempotencyGuard idempotency;
     @Autowired
@@ -75,7 +77,7 @@ class AdminLinkE2ETest {
     void seed() {
         await().atMost(60, TimeUnit.SECONDS).until(() -> !runner.isRunning());
         idempotency.clearAll();   // 시딩보다 먼저 — 시딩 직후 보라미 동기화 흉내는 처리 표식이 남은 접견을 넣지 않는다
-        sim.seed();
+        seeder.seed();
     }
 
     @Test

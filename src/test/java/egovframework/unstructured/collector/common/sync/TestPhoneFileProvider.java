@@ -21,7 +21,7 @@ import java.nio.file.StandardOpenOption;
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @RequiredArgsConstructor
-public class MockPhoneFileProvider implements PhoneFileProvider {
+public class TestPhoneFileProvider implements PhoneFileProvider {
 
     /** 더미 WAV 길이(초). */
     private static final int WAV_SECONDS = 2;
@@ -46,10 +46,10 @@ public class MockPhoneFileProvider implements PhoneFileProvider {
             byte[] wav = SilentWav.of(WAV_SECONDS);
             byte[] body = maybeEncrypt(wav, target);
             Files.write(file, body, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
-            log.info("[PhoneFile:MOCK] 더미 파일 생성 — {} ({} bytes{})", file.getFileName(), body.length,
+            log.info("[PhoneFile:테스트] 더미 파일 생성 — {} ({} bytes{})", file.getFileName(), body.length,
                     body == wav ? "" : ", 암호화");
         } catch (IOException e) {
-            throw new UncheckedIOException("Mock 전화 파일 생성 실패: " + file, e);
+            throw new UncheckedIOException("테스트 전화 파일 생성 실패: " + file, e);
         }
     }
 
@@ -60,14 +60,14 @@ public class MockPhoneFileProvider implements PhoneFileProvider {
         }
         String keyPath = props.decrypt().rvsKeyPath();
         if (!org.springframework.util.StringUtils.hasText(keyPath)) {
-            log.warn("[PhoneFile:MOCK] 복호화 REAL 인데 키 경로가 없어 평문으로 둡니다 — voice.decrypt.rvs-key-path");
+            log.warn("[PhoneFile:테스트] 복호화 REAL 인데 키 경로가 없어 평문으로 둡니다 — voice.decrypt.rvs-key-path");
             return plain;
         }
         try {
             return egovframework.unstructured.collector.common.decrypt.MediaDecryptor
                     .fromKeyFile(Path.of(keyPath.trim())).encrypt(plain);
         } catch (Exception e) {
-            log.warn("[PhoneFile:MOCK] 더미 암호화 실패 — 평문으로 둡니다 ({})", e.getMessage());
+            log.warn("[PhoneFile:테스트] 더미 암호화 실패 — 평문으로 둡니다 ({})", e.getMessage());
             return plain;
         }
     }

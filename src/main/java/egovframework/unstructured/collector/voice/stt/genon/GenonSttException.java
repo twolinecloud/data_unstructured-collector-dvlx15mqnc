@@ -2,7 +2,7 @@ package egovframework.unstructured.collector.voice.stt.genon;
 
 import java.util.Map;
 
-/** 제논 호출 실패 — 종류({@link Kind})별로 시뮬레이터 상태 코드와 배치 실패 분류가 갈린다. */
+/** 제논 호출 실패 — 종류({@link Kind})별로 시험 화면 상태 코드와 배치 실패 분류가 갈린다. */
 public class GenonSttException extends RuntimeException {
 
     public enum Kind {

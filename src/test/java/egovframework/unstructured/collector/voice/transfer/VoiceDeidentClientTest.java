@@ -22,7 +22,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * 음성 전사 비식별 클라이언트 — 커넥터 계약(요청 본문 · 응답 text/segments), 실패 시 원문 미전송(예외), MOCK 의 숫자 가림.
+ * 음성 전사 비식별 클라이언트 — 커넥터 계약(요청 본문 · 응답 text/segments), 실패 시 원문 미전송(예외), 테스트 의 숫자 가림.
  */
 class VoiceDeidentClientTest {
 
@@ -32,17 +32,16 @@ class VoiceDeidentClientTest {
 
     private static AgentConnectorProperties props(AgentConnectorProperties.Mode mode, String base) {
         return new AgentConnectorProperties(mode, base, "/api/v1/learn/transfer", true, "UNSTRUCTURED", "VOICE",
-                50, 50L * 1024 * 1024, 1000, 5000, 100, 512L << 20, 60);
+                50, 50L * 1024 * 1024, 1000, 5000, 100);
     }
 
     private static VoiceTarget target() {
-        return new VoiceTarget(egovframework.unstructured.collector.common.model.VoiceKind.PHONE, "SIM00000000000001",
+        return new VoiceTarget(egovframework.unstructured.collector.common.model.VoiceKind.PHONE, "FXT00000000000001",
                 "VRFC0001", "DOC1", true, null, "/src", "a.wav", null, java.time.LocalDateTime.now());
     }
 
     private VoiceDeidentClient client(AgentConnectorProperties p, boolean mask) {
         AgentConnectorClient connector = mock(AgentConnectorClient.class);
-        when(connector.effectiveMode()).thenReturn(p.mode());
         return new VoiceDeidentClient(connector, p, om, true, mask, "/api/v1/pipeline/deident/voice");
     }
 
@@ -65,7 +64,7 @@ class VoiceDeidentClientTest {
         try {
             VoiceDeidentClient c = client(props(AgentConnectorProperties.Mode.REST,
                     "http://127.0.0.1:" + server.getAddress().getPort() + "/"), true);
-            SttResult stt = new SttResult(RAW, "MOCK", 3.0, false, "ko",
+            SttResult stt = new SttResult(RAW, "TEST", 3.0, false, "ko",
                     List.of(new SttResult.Segment(0, 0, 1, "A1"), new SttResult.Segment(1, 1, 2, "B2")));
 
             VoiceDeidentClient.Result r = c.deident("20261013UNS001", target(), "VP01", stt);
@@ -104,7 +103,7 @@ class VoiceDeidentClientTest {
         try {
             VoiceDeidentClient c = client(props(AgentConnectorProperties.Mode.REST,
                     "http://127.0.0.1:" + server.getAddress().getPort()), true);
-            assertThatThrownBy(() -> c.deident("E", target(), "VP", new SttResult(RAW, "MOCK", 1, false)))
+            assertThatThrownBy(() -> c.deident("E", target(), "VP", new SttResult(RAW, "TEST", 1, false)))
                     .isInstanceOf(VoiceDeidentClient.DeidentException.class)
                     .hasMessageContaining("HTTP 500")
                     .hasMessageNotContaining("010-1234-5678")
@@ -118,23 +117,8 @@ class VoiceDeidentClientTest {
     @DisplayName("REST 인데 주소가 비었으면 — 예외(원문을 보내지 않는다)")
     void restWithoutBaseUrl() {
         VoiceDeidentClient c = client(props(AgentConnectorProperties.Mode.REST, ""), true);
-        assertThatThrownBy(() -> c.deident("E", target(), "VP", new SttResult(RAW, "MOCK", 1, false)))
+        assertThatThrownBy(() -> c.deident("E", target(), "VP", new SttResult(RAW, "TEST", 1, false)))
                 .isInstanceOf(VoiceDeidentClient.DeidentException.class);
-    }
-
-    @Test
-    @DisplayName("MOCK — 커넥터를 부르지 않고 주민번호 · 전화번호 숫자만 가린다(길이 유지) · 구간도")
-    void mockMasksDigits() {
-        VoiceDeidentClient c = client(props(AgentConnectorProperties.Mode.MOCK, ""), true);
-        SttResult stt = new SttResult(RAW, "MOCK", 3.0, false, "ko",
-                List.of(new SttResult.Segment(0, 0, 1, "010-1234-5678"), new SttResult.Segment(1, 1, 2, "안녕")));
-
-        VoiceDeidentClient.Result r = c.deident("E", target(), "VP", stt);
-
-        assertThat(r.text()).doesNotContain("010-1234-5678").doesNotContain("900101-1234567").hasSameSizeAs(RAW);
-        assertThat(r.segments()).containsExactly("***-****-****", "안녕");
-        assertThat(r.piiItemCnt()).isEqualTo(2);
-        assertThat(c.mode()).isEqualTo("MOCK");
     }
 
     @Test
@@ -156,7 +140,7 @@ class VoiceDeidentClientTest {
         try {
             VoiceDeidentClient c = client(props(AgentConnectorProperties.Mode.REST,
                     "http://127.0.0.1:" + server.getAddress().getPort()), true);
-            assertThatThrownBy(() -> c.deident("E", target(), "VP", new SttResult(RAW, "MOCK", 1, false)))
+            assertThatThrownBy(() -> c.deident("E", target(), "VP", new SttResult(RAW, "TEST", 1, false)))
                     .isInstanceOf(VoiceDeidentClient.DeidentException.class)
                     .hasMessage("[RECONCILE] 비식별 후 잔존 개인정보 1건(PHONE) — 격리 · 전송 제외")
                     .hasMessageNotContaining("010-1234-5678")
@@ -223,10 +207,9 @@ class VoiceDeidentClientTest {
         try {
             AgentConnectorProperties p = new AgentConnectorProperties(AgentConnectorProperties.Mode.REST,
                     "http://127.0.0.1:" + server.getAddress().getPort(), "/api/v1/learn/transfer", true, "UNSTRUCTURED",
-                    "VOICE", 50, 50L * 1024 * 1024, 1000, 1000, 100, 512L << 20, 60);
+                    "VOICE", 50, 50L * 1024 * 1024, 1000, 1000, 100);
             AgentConnectorClient connector = mock(AgentConnectorClient.class);
-            when(connector.effectiveMode()).thenReturn(AgentConnectorProperties.Mode.REST);
-            SttResult stt = new SttResult(RAW, "MOCK", 3.0, false, "ko", List.of());
+            SttResult stt = new SttResult(RAW, "TEST", 3.0, false, "ko", List.of());
 
             VoiceDeidentClient common = new VoiceDeidentClient(connector, p, om, true, true, "/api/v1/pipeline/deident/voice");
             assertThatThrownBy(() -> common.deident("20261209UNS001", target(), "VP01", stt))

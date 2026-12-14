@@ -8,7 +8,7 @@ import egovframework.unstructured.collector.common.model.ProcStatus;
 import egovframework.unstructured.collector.common.model.VoiceKind;
 import egovframework.unstructured.collector.common.model.VoiceTarget;
 import egovframework.unstructured.collector.voice.source.BoramiSourceRouter;
-import egovframework.unstructured.collector.voice.source.SimulationDataService;
+import egovframework.unstructured.collector.voice.source.TestDataSeeder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -58,21 +58,23 @@ class SpeclMultiRowBatchTest {
 
     @DynamicPropertySource
     static void dirs(DynamicPropertyRegistry registry) {
-        registry.add("voice.source.mode", () -> "MOCK");
+        registry.add("voice.source.mode", () -> "DIRECT_JDBC");
+        registry.add("voice.source.direct-db.url", () -> egovframework.unstructured.collector.common.config.BoramiTestDb.URL);
+        registry.add("voice.source.direct-db.username", () -> egovframework.unstructured.collector.common.config.BoramiTestDb.USER);
         registry.add("log-collector.enabled", () -> "false");
         registry.add("voice.dirs.base-dir", () -> tmp.toString());
         registry.add("voice.dirs.receive-meet", () -> tmp.resolve("raw/meet").toString());
         registry.add("voice.dirs.receive-phone", () -> tmp.resolve("raw/phone").toString());
         registry.add("voice.dirs.work", () -> tmp.resolve("work").toString());
-        registry.add("voice.dirs.sim-original", () -> tmp.resolve("sim_original").toString());
+        registry.add("test.seed-original-dir", () -> tmp.resolve("seed_original").toString());
         registry.add("voice.sync.wait-timeout-sec", () -> "15");
         registry.add("voice.sync.stable-check-ms", () -> "50");
     }
 
-    private static final String KEY = "SIM-MEET-001";
+    private static final String KEY = "FXT-MEET-001";
 
     @Autowired private VoiceCollectService collect;
-    @Autowired private SimulationDataService sim;
+    @Autowired private TestDataSeeder seeder;
     @Autowired private IdempotencyGuard idempotency;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private BoramiTableNames tables;
@@ -82,7 +84,7 @@ class SpeclMultiRowBatchTest {
     @BeforeEach
     void seed() {
         idempotency.clearAll();
-        sim.seed();
+        seeder.seed();
         clearInvocations(logCollector);
     }
 
@@ -125,7 +127,7 @@ class SpeclMultiRowBatchTest {
         jdbc.update("INSERT INTO " + tables.imscPtprDt()
                         + " (CORR_NO, PTCR_PRSR_DTL_SN, SPECL_MNG_SE_CD, PTCR_PRSR_SE_CD, PTCR_PRSR_APNT_YMD, PTCR_PRSR_RMV_YMD,"
                         + "  CRT_DT, CRT_USR_ID, MDFCN_DT, MDFCN_USR_ID) VALUES (?,?,?,?,?,?,?,?,?,?)",
-                SimulationDataService.corrNo(1), 2, "3", "A01", "20260201", null, ts, "simadm", ts, "simadm");
+                TestDataSeeder.corrNo(1), 2, "3", "A01", "20260201", null, ts, "fxtadm", ts, "fxtadm");
 
         assertProcessedOnce(runMeet(workers), baseline);
     }

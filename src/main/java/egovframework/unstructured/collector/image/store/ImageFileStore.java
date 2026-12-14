@@ -124,7 +124,7 @@ public class ImageFileStore {
         return c.decryptor();
     }
 
-    /** 이 수용자의 저장 폴더를 지운다 — 시뮬레이션 정리용. */
+    /** 이 수용자의 저장 폴더를 지운다 — 시험 데이터 정리용. */
     public int deleteCorrDir(String corrNo) {
         Path dir = outputRoot().resolve(safe(corrNo));
         if (!Files.isDirectory(dir)) {

@@ -1,4 +1,4 @@
-package egovframework.unstructured.collector.mock;
+package egovframework.unstructured.collector.fixture;
 
 import egovframework.unstructured.collector.common.config.BoramiTableNames;
 import egovframework.unstructured.collector.common.config.VoiceDirState;
@@ -54,11 +54,11 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
-/** 보라미 동기화 흉내 — 시뮬레이션 · 더미 데이터에 맞춰 동기화 폴더에 파일을 넣는다(개발계 · 로컬 전용). */
+/** 보라미 동기화 흉내 — 시험 데이터 · 더미 데이터에 맞춰 동기화 폴더에 파일을 넣는다(개발계 · 로컬 전용). */
 @Log4j2
 @Component
 @Profile({"dev", "local"})
-public class SimInboundSync {
+public class TestInboundSync {
 
     /** 종류마다 한 번에 넣는 최대 건수 — 요청 상한이 이보다 커도 여기서 자른다. */
     static final int HARD_LIMIT = 5000;
@@ -73,7 +73,7 @@ public class SimInboundSync {
     private final SourceFileAcquirer acquirer;
     private final BoramiSourceClient source;
     private final IdempotencyGuard idempotency;
-    private final SimMediaBodies bodies;
+    private final TestMediaBodies bodies;
     private final BoramiTableNames tables;
     private final ImageProperties imageProps;
     private final JdbcTemplate jdbc;
@@ -88,10 +88,10 @@ public class SimInboundSync {
     private volatile ScheduledExecutorService fixer;
     private volatile Map<String, Object> lastRun;
 
-    public SimInboundSync(VoiceProperties props, VoiceDirState dirs, SourceFileAcquirer acquirer, BoramiSourceClient source,
-                          IdempotencyGuard idempotency, SimMediaBodies bodies, BoramiTableNames tables,
+    public TestInboundSync(VoiceProperties props, VoiceDirState dirs, SourceFileAcquirer acquirer, BoramiSourceClient source,
+                          IdempotencyGuard idempotency, TestMediaBodies bodies, BoramiTableNames tables,
                           ImageProperties imageProps, JdbcTemplate jdbc,
-                          @Value("${voice.sim.inbound-sync-auto:true}") boolean auto) {
+                          @Value("${voice.fixture.inbound-sync-auto:true}") boolean auto) {
         this.props = props;
         this.acquirer = acquirer;
         this.source = source;
@@ -112,7 +112,7 @@ public class SimInboundSync {
             LocalDateTime to,        // 접견 구간(제외) — 비우면 지금 + 1분
             Integer days,            // {@code from} 이 없을 때 며칠 전 00:00 부터(0~31 · 기본 1 = 어제 00:00)
             Integer limit,           // 종류마다 최대 건수(1~{@value #HARD_LIMIT} · 기본 {@code voice.batch.max-files-per-run})
-            DummyTarget target,      // 용도 — 시뮬레이터(접견 {@code SIM-MEET-} · 사진 {@code SIMIMG}) · 대시보드({@code DMY-MEET-} · {@code DMYIMG}) · 비우면 둘 다
+            TestTarget target,      // 용도 — 시험 화면(접견 {@code FXT-MEET-} · 사진 {@code FXTIMG}) · 대시보드({@code DMY-MEET-} · {@code DMYIMG}) · 비우면 둘 다
             Faults faults            // 장애 흉내 — 비우면 없음
     ) {
 
@@ -196,14 +196,14 @@ public class SimInboundSync {
 
     /** 데이터를 만든 직후 — 자동이 켜져 있을 때만. 깨져도 데이터 생성은 그대로 끝난다. */
     @EventListener
-    public void onSeeded(SimSeededEvent e) {
+    public void onSeeded(TestSeededEvent e) {
         if (!auto) {
             return;
         }
         try {
             sync(new Request(e.kinds(), e.from(), e.to(), null, null, e.target(), null), "AUTO:" + e.source());
         } catch (RuntimeException ex) {
-            log.warn("[SimInbound] 자동 동기화 흉내 실패(데이터 생성은 그대로 · 화면에서 다시 할 수 있다) — {} · {}", e.source(), ex.toString());
+            log.warn("[TestInbound] 자동 동기화 흉내 실패(데이터 생성은 그대로 · 화면에서 다시 할 수 있다) — {} · {}", e.source(), ex.toString());
         }
     }
 
@@ -224,7 +224,7 @@ public class SimInboundSync {
         if (!from.isBefore(to)) {
             throw new IllegalArgumentException("접견 구간이 비었다: " + from + " ~ " + to);
         }
-        List<DummyTarget> owners = r.target() == null ? List.of(DummyTarget.values()) : List.of(r.target());
+        List<TestTarget> owners = r.target() == null ? List.of(TestTarget.values()) : List.of(r.target());
 
         boolean locked;
         try {
@@ -252,7 +252,7 @@ public class SimInboundSync {
             }
             if (kinds.contains(InboundKind.PHOTO)) {
                 Map<String, Object> m = new LinkedHashMap<>();
-                List<String> prefixes = owners.stream().map(DummyTarget::imagePrefix).toList();
+                List<String> prefixes = owners.stream().map(TestTarget::imagePrefix).toList();
                 m.put("prefixes", prefixes);
                 List<Item> items = photoItems(prefixes, limit, m);
                 out.put("photo", place(InboundKind.PHOTO, items, faults, gen, m));
@@ -262,7 +262,7 @@ public class SimInboundSync {
             out.put("pendingFixes", pendingFixes.get());
             out.put("line", line(out));
             lastRun = java.util.Collections.unmodifiableMap(withoutNulls(out));
-            log.info("[SimInbound] 보라미 동기화 흉내({}) — {}", trigger, out.get("line"));
+            log.info("[TestInbound] 보라미 동기화 흉내({}) — {}", trigger, out.get("line"));
             return out;
         } finally {
             lock.unlock();
@@ -324,7 +324,7 @@ public class SimInboundSync {
                     out.put(label, removed);
                 } catch (IOException | RuntimeException e) {
                     out.put(label + "Error", e.getMessage());
-                    log.warn("[SimInbound] 지운 가상 행의 동기화 파일 정리 실패 — {} · {}", kind, e.toString());
+                    log.warn("[TestInbound] 지운 가상 행의 동기화 파일 정리 실패 — {} · {}", kind, e.toString());
                 }
             }
         } finally {
@@ -333,13 +333,13 @@ public class SimInboundSync {
         return out;
     }
 
-    /** 가상 건인가 — 건 키(접견 {@code SIM-MEET-} · {@code DMY-MEET-} · 사진 교정번호 {@code SIMIMG} · {@code DMYIMG})로 본다. */
+    /** 가상 건인가 — 건 키(접견 {@code FXT-MEET-} · {@code DMY-MEET-} · 사진 교정번호 {@code FXTIMG} · {@code DMYIMG})로 본다. */
     static boolean synthetic(InboundKey k) {
         String biz = k.bizKey();
         if (biz == null) {
             return false;
         }
-        for (DummyTarget t : DummyTarget.values()) {
+        for (TestTarget t : TestTarget.values()) {
             if (k.kind() == InboundKind.MEET ? biz.startsWith(t.prefix() + "-MEET-") : biz.startsWith(t.imagePrefix())) {
                 return true;
             }
@@ -358,7 +358,7 @@ public class SimInboundSync {
     // ── 대상 ─────────────────────────────────────────────────────────────
 
     /** 접견 — 배치와 같은 조회(특이수용자 → 녹취 → 공통파일)를 페이지로. 가상 키 · 미처리 · 이름 있는 건만. */
-    private List<Item> meetItems(BatchWindow window, List<DummyTarget> owners, int limit, Map<String, Object> m) {
+    private List<Item> meetItems(BatchWindow window, List<TestTarget> owners, int limit, Map<String, Object> m) {
         InboundNaming naming = props.inbound().naming();
         Predicate<VoiceTarget> processed = idempotency.snapshot();
         List<String> codes = props.batch().speclMngSeCd();
@@ -537,7 +537,7 @@ public class SimInboundSync {
                 }
             } catch (IOException | RuntimeException e) {
                 failed++;
-                log.warn("[SimInbound:{}] 넣지 못했다 — {} ({})", kind, it.key().expectedLabel(naming), e.toString());
+                log.warn("[TestInbound:{}] 넣지 못했다 — {} ({})", kind, it.key().expectedLabel(naming), e.toString());
             }
         }
         m.put("placed", placed);
@@ -569,14 +569,14 @@ public class SimInboundSync {
             try {
                 locked = lock.tryLock(60, TimeUnit.SECONDS);
                 if (!locked || generation.get() != gen) {
-                    log.info("[SimInbound] 바로잡기 건너뜀 — {}", locked ? "새 흉내가 시작됐다" : "흉내가 오래 돌고 있다");
+                    log.info("[TestInbound] 바로잡기 건너뜀 — {}", locked ? "새 흉내가 시작됐다" : "흉내가 오래 돌고 있다");
                     return;
                 }
                 job.run();
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             } catch (IOException | RuntimeException e) {
-                log.warn("[SimInbound] 바로잡기 실패 — {}", e.toString());
+                log.warn("[TestInbound] 바로잡기 실패 — {}", e.toString());
             } finally {
                 if (locked) {
                     lock.unlock();
@@ -593,7 +593,7 @@ public class SimInboundSync {
                 f = fixer;
                 if (f == null) {
                     f = Executors.newSingleThreadScheduledExecutor(r -> {
-                        Thread t = new Thread(r, "sim-inbound-fix");
+                        Thread t = new Thread(r, "seed-inbound-fix");
                         t.setDaemon(true);
                         return t;
                     });

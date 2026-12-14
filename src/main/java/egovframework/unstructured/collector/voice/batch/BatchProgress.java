@@ -97,7 +97,7 @@ public class BatchProgress {
                 .describeRound(kindLabel, round, expected, arrived, next);
     }
 
-    /** 이 건을 시작한다 — 화면에 "처리 중: mock_phone_003.wav" 로 뜬다. */
+    /** 이 건을 시작한다 — 화면에 "처리 중: test_phone_003.wav" 로 뜬다. */
     public void startFile(VoiceTarget target) {
         if (!running) {
             return;

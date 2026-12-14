@@ -11,10 +11,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * 테이블명 조립 — <b>같은 SQL 이 Mock(H2)과 실제 보라미 양쪽에서 돌게 하는 장치</b>.
+ * 테이블명 조립 — <b>같은 SQL 이 테스트(H2)과 실제 보라미 양쪽에서 돌게 하는 장치</b>.
  *
  * <p>실제 보라미는 테이블이 스키마로 나뉘어 있고({@code im.} / {@code re.} / {@code sm.}),
- * H2 Mock 은 평평하다. 이 차이를 SQL 두 벌이 아니라 설정으로 흡수한다.</p>
+ * H2 테스트 DB 는 평평하다. 이 차이를 SQL 두 벌이 아니라 설정으로 흡수한다.</p>
  *
  * <p>조립 결과는 MyBatis {@code ${}} 로 <b>치환</b>되므로(바인딩이 아니다) 형식 검증이 필수다.</p>
  */
@@ -31,17 +31,15 @@ class BoramiTableNamesTest {
                 new VoiceProperties.Source(VoiceProperties.SourceMode.DIRECT_JDBC, "", "",
                         new VoiceProperties.Schema(imsc, rerd, smsm, ""),
                         new VoiceProperties.Flag("Y", "Y", "N", "Y"),
-                        commonFileMode, new VoiceProperties.CommonFileMock("sm"),
-                        new VoiceProperties.LocalH2("jdbc:h2:mem:t", "sa", "", 10, 0),
+                        commonFileMode, new VoiceProperties.CommonFileRef("sm"),
                         new VoiceProperties.DirectDb("jdbc:postgresql://localhost:1/x", "", "u", "", 1000, 1, 0, 60000, true)),
                 new VoiceProperties.Phone(VoiceProperties.PhoneMode.ESB),
                 new VoiceProperties.Sync(10, 5, EsbFileNamingPolicy.Policy.ORIGINAL),
-                new VoiceProperties.Dirs("b", "m", "p", "w", "", "", "", ""),
+                new VoiceProperties.Dirs("b", "m", "p", "w", "", "", ""),
                 new VoiceProperties.Decrypt(VoiceProperties.DecryptMode.SKIP, ""),
                 new VoiceProperties.Stt(VoiceProperties.SttMode.PROCESS, "", 30),
                 new VoiceProperties.Batch(20, false,
                         List.of("0", "1"), List.of("1", "4", "5", "7"), 500, "VOICE_ANALYSIS", "TEST_BATCH", "UNSTRUCTURED", false),
-                new VoiceProperties.Sim(false),
                 VoiceProperties.Inbound.defaults());
         egovframework.unstructured.collector.common.config.VoiceModeState mode = new egovframework.unstructured.collector.common.config.VoiceModeState(p);
         mode.resetToConfigured();
@@ -49,19 +47,19 @@ class BoramiTableNamesTest {
     }
 
     @Test
-    @DisplayName("공통파일 MOCK_DEV — 공통파일기본은 설정 스키마 대신 우리가 만든 sm 을 본다")
-    void mockDevUsesOwnSchemas() {
-        BoramiTableNames t = tables("im", "re", "", VoiceProperties.CommonFileMode.MOCK_DEV, DbKindDetector.DbKind.POSTGRESQL);
+    @DisplayName("공통파일 REF_DEV — 공통파일기본은 설정 스키마 대신 우리가 만든 sm 을 본다")
+    void testDevUsesOwnSchemas() {
+        BoramiTableNames t = tables("im", "re", "", VoiceProperties.CommonFileMode.REF_DEV, DbKindDetector.DbKind.POSTGRESQL);
 
         assertThat(t.smsmCmfiBs()).isEqualTo("sm.TB_SMSM_CMFI_BS");
         assertThat(t.imscPtprDt()).isEqualTo("im.TB_IMSC_PTPR_DT");
-        assertThat(t.isCommonFileMock()).isTrue();
+        assertThat(t.isCommonFileRef()).isTrue();
     }
 
     @Test
     @DisplayName("H2 는 공통파일 모드·설정 스키마와 무관하게 전부 평평하다 — 스키마(im/re/sm)는 개발계 DB 에만 붙는다")
     void h2IsAlwaysFlat() {
-        BoramiTableNames t = tables("im", "re", "sm", VoiceProperties.CommonFileMode.MOCK_DEV, DbKindDetector.DbKind.H2);
+        BoramiTableNames t = tables("im", "re", "sm", VoiceProperties.CommonFileMode.REF_DEV, DbKindDetector.DbKind.H2);
 
         assertThat(t.smsmCmfiBs()).isEqualTo("TB_SMSM_CMFI_BS");
         assertThat(t.imscPtprDt()).isEqualTo("TB_IMSC_PTPR_DT");
@@ -70,7 +68,7 @@ class BoramiTableNamesTest {
     }
 
     @Test
-    @DisplayName("스키마가 비면 테이블명만 쓴다 — H2 Mock 은 평평하다")
+    @DisplayName("스키마가 비면 테이블명만 쓴다 — H2 테스트 DB 는 평평하다")
     void unqualifiedWhenSchemaBlank() {
         BoramiTableNames t = tables("", "", "");
 

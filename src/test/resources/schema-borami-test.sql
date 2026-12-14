@@ -1,5 +1,5 @@
 -- ════════════════════════════════════════════════════════════════════════════
---  보라미 Mock 스키마 — 음성 수집이 조회하는 4개 테이블
+--  보라미 테스트 스키마 — 음성 수집이 조회하는 4개 테이블
 -- ════════════════════════════════════════════════════════════════════════════
 --  출처: c9uviulsfMXZ-비정형-120926-021740.pdf (교정본부 제공 전수 컬럼 정의)
 --
@@ -90,7 +90,7 @@ CREATE TABLE TB_SMSM_CMFI_BS (
 -- ── 사용자통화내역 (전화) ───────────────────────────────────────────────────
 --   ⚠ RCVER_NM·ACQT_RLTNS_NM·INTRL_TELNO 는 개인정보다.
 --     수집 서비스는 이 값들을 읽지도, 하류로 넘기지도 않는다(VoiceTarget 참조).
---     Mock 에도 실제 같은 값을 넣지 않는다.
+--     테스트 에도 실제 같은 값을 넣지 않는다.
 CREATE TABLE TB_IMPH_UCDR_DS (
     VRFC_ESTL_ID            VARCHAR(50)   NOT NULL,  -- 검증고유ID (TUID) — 파일명·멱등 키
     PCALL_KND_CD            VARCHAR(5)    NOT NULL,
@@ -149,7 +149,7 @@ CREATE TABLE TB_IRIM_BSIF_DS (
 
 -- ── 수용자기본 (이미지 수집은 수용상태만 읽는다) — 실제 보라미 ir.TB_IRIM_PRBS_BS ─────────────
 --   교정번호 1:1. 수용상태 C 정문출소 / I 이송 / N 출소 / Y 수용(정형 수집기 structure.json). 사진 수집은
---   image.active-status-codes(기본 Y,I,C)인 수용자만 집는다. 합성 데이터(SIMIMG · DMYIMG)는 이 표에 넣지 않는다.
+--   image.active-status-codes(기본 Y,I,C)인 수용자만 집는다. 합성 데이터(FXTIMG · DMYIMG)는 이 표에 넣지 않는다.
 CREATE TABLE TB_IRIM_PRBS_BS (
     CORR_NO            VARCHAR(18)   NOT NULL,   -- 교정번호
     CORR_INSTT_CD      VARCHAR(7),               -- 교정기관코드

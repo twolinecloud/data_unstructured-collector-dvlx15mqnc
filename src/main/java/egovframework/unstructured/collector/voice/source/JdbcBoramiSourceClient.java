@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 
-/** DB 직결 조회 — 로컬 Mock 보라미(H2) · 개발계 {@code borami-db} · 운영 보라미 DB 프록시(11-16 회의 · 풀 없이 동시 2)를 본다. */
+/** DB 직결 조회 — 로컬 테스트 보라미(H2) · 개발계 {@code borami-db} · 운영 보라미 DB 프록시(11-16 회의 · 풀 없이 동시 2)를 본다. */
 @Log4j2
 @Component
 @RequiredArgsConstructor
@@ -64,7 +64,7 @@ public class JdbcBoramiSourceClient implements BoramiSourceClient {
                 %s 조회 실패 — 스키마·테이블 설정이 실제 DB 와 맞는지 확인할 것.
                   현재 대상: %s
                   설정 키  : voice.source.schema.{imsc,rerd,smsm,irim} · voice.source.direct-db.url
-                  참고     : 개발계는 공통파일기본을 모의 표로 만든다(common-file-mode=MOCK_DEV) · 운영은 REAL(실 sm 스키마)
+                  참고     : 개발계는 공통파일기본을 참조 표로 만든다(common-file-mode=REF_DEV) · 운영은 REAL(실 sm 스키마)
                   원인     : %s"""
                 .formatted(what, tables.describe(), rootMessage(e));
         log.error("[Source:JDBC] {}", msg);

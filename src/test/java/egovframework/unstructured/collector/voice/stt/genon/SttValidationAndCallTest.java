@@ -41,7 +41,7 @@ import static org.assertj.core.api.Assertions.within;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
- * 제논 STT — 사전 검증(20MB · 600초 · 포맷)과 호출(MOCK · REST)을 고정한다.
+ * 제논 STT — 사전 검증(20MB · 600초 · 포맷)과 호출(테스트 · REST)을 고정한다.
  *
  * <p>REST 는 진짜 제논 대신 <b>이 JVM 안의 HTTP 서버</b>를 부른다 — 소켓 · multipart · 헤더가 실제로 오간다.
  * 가짜 서버의 응답 모양은 2026-11-06 실측(성공 · 400 · 401 · HTTP 200 본문의 '동시 진행 한도')을 그대로 옮겼다.
@@ -65,8 +65,8 @@ class SttValidationAndCallTest {
     /** 2026-11-06 실측 — /audio/process 성공(사인파 입력이라 segments 가 비었다). */
     private static final String PROCESS_BODY = """
             {"function":"contact_risk_analysis","input":{
-              "contact_records":[{"contact_id":"CONTACT-SIM-001","contact_type":"접견","occurred_at":"2026-11-06T10:00:00+09:00"}],
-              "speech_results":[{"contact_id":"CONTACT-SIM-001","segments":[],"prosody_events":[],"prosody_status":"not_run",
+              "contact_records":[{"contact_id":"CONTACT-FXT-001","contact_type":"접견","occurred_at":"2026-11-06T10:00:00+09:00"}],
+              "speech_results":[{"contact_id":"CONTACT-FXT-001","segments":[],"prosody_events":[],"prosody_status":"not_run",
                                  "audio_events":[],"audio_status":"analyzed","duration_ms":3000.0}]}}""";
 
     @TempDir
@@ -252,18 +252,18 @@ class SttValidationAndCallTest {
                 new SttResult.Segment(1, 1.5, 3.0, "면회 갈게요"));
 
         replies.add(new Reply(200, PROCESS_BODY));
-        GenonCall p = rest.processContactAudio(wav.toFile(), "CONTACT-SIM-001", "접견",
+        GenonCall p = rest.processContactAudio(wav.toFile(), "CONTACT-FXT-001", "접견",
                 Instant.parse("2026-11-06T01:00:00Z"));
         Captured pc = received.get(1);
         assertThat(pc.path()).isEqualTo("/audio/process");
         assertThat(new String(pc.body(), StandardCharsets.UTF_8))
-                .contains("name=\"contact_id\"\r\n\r\nCONTACT-SIM-001\r\n")
+                .contains("name=\"contact_id\"\r\n\r\nCONTACT-FXT-001\r\n")
                 .contains("name=\"contact_type\"\r\n\r\n접견\r\n")
                 .contains("name=\"occurred_at\"\r\n\r\n2026-11-06T10:00:00+09:00\r\n");
         assertThat(p.body().path("function").asText()).isEqualTo("contact_risk_analysis");
 
         assertThrows(IllegalArgumentException.class, () -> rest.processContactAudio(wav.toFile(),
-                "CONTACT-SIM-001", "면회", Instant.now()), "contact_type 은 접견 · 전화만");
+                "CONTACT-FXT-001", "면회", Instant.now()), "contact_type 은 접견 · 전화만");
     }
 
     @Test

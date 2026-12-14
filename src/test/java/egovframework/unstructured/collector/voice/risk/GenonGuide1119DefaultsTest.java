@@ -39,7 +39,7 @@ class GenonGuide1119DefaultsTest {
             assertThat(g.maxConcurrency()).as("키 한도 동시 1건").isEqualTo(1);
             assertThat(g.queueTimeoutSec()).as("앞 건 하나가 시한까지 쥐어도 기다린다").isGreaterThan(g.timeoutSec());
             assertThat(g.chunkMaxSec()).as("조각 하나는 운영 상한 30분 이하").isEqualTo(1800);
-            assertThat(g.mode()).as("MOCK 없음 — 기본은 실호출(키 없으면 건마다 설정 오류)").isEqualTo(GenonSttProperties.Mode.REST);
+            assertThat(g.mode()).as("테스트 없음 — 기본은 실호출(키 없으면 건마다 설정 오류)").isEqualTo(GenonSttProperties.Mode.REST);
             assertThat(g.apiKey()).as("키는 레포에 없다").isEmpty();
         }
         assertThat(yml("genon.stt", GenonSttProperties.class).keyExpiresOn()).isEqualTo("2026-12-11");
@@ -57,7 +57,7 @@ class GenonGuide1119DefaultsTest {
             assertThat(w.portalEndpoint()).isEqualTo("pt6i_10rw_jsd9");
             assertThat(w.deidTimeoutSec()).as("커넥터가 AI-R 을 600초까지 기다린다").isGreaterThan(600);
             assertThat(w.enabled()).as("외부망 · Secret 결정 전까지 꺼 둔다").isFalse();
-            assertThat(w.portalMode()).as("MOCK 없음 — 기본은 실호출(키 없으면 작업자가 멈춤)").isEqualTo(RiskWf9Properties.PortalMode.REST);
+            assertThat(w.portalMode()).as("테스트 없음 — 기본은 실호출(키 없으면 작업자가 멈춤)").isEqualTo(RiskWf9Properties.PortalMode.REST);
             assertThat(w.hasAuthKey()).as("AuthKey 는 레포에 없다").isFalse();
             // 2026-11-25 Code Serving 직접 호출(가이드 v4 · 제논 메일 11-25)
             assertThat(w.servingRunUrl()).isEqualTo("https://genos.genon.ai/api/gateway/code_serving/709/10721/run");

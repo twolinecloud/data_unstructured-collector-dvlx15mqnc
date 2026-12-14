@@ -88,8 +88,8 @@ public class InboundConfig {
         m.put("VOICE_SCHEMA_XVARM", "XVARM 표를 읽지 않는다");
         m.put("VOICE_XVARM_MOCK_SCHEMA_XVARM", "XVARM 모의 표를 만들지 않는다");
         m.put("VOICE_XVARM_MODE", "이름이 바뀌었다 → VOICE_COMMON_FILE_MODE");
-        m.put("VOICE_XVARM_MOCK_SCHEMA_SMSM", "이름이 바뀌었다 → VOICE_COMMON_FILE_MOCK_SCHEMA");
-        m.put("VOICE_XVARM_ORIGINAL_DIR", "이름이 바뀌었다 → VOICE_SIM_ORIGINAL_DIR");
+        m.put("VOICE_XVARM_MOCK_SCHEMA_SMSM", "이름이 바뀌었다 → VOICE_COMMON_FILE_REF_SCHEMA");
+        m.put("VOICE_XVARM_ORIGINAL_DIR", "더는 쓰지 않는다(시험 데이터 원본 폴더 없음)");
         return java.util.Collections.unmodifiableMap(m);
     }
 }

@@ -27,7 +27,7 @@ public class BoramiTableNames {
         return qualify(realSchema(schema().imsc()), "TB_IMSC_PTPR_DT");
     }
 
-    /** H2(로컬 Mock)는 항상 평평하다 — 설정 스키마(im/re/sm)는 개발계·운영 DB 에만 붙는다. */
+    /** H2(로컬 테스트)는 항상 평평하다 — 설정 스키마(im/re/sm)는 개발계·운영 DB 에만 붙는다. */
     private String realSchema(String configured) {
         return db.isH2() ? "" : configured;
     }
@@ -42,17 +42,17 @@ public class BoramiTableNames {
         return qualify(smsmSchema(), "TB_SMSM_CMFI_BS");
     }
 
-    /** 공통파일기본이 놓인 스키마 — MOCK_DEV 면 우리가 만든 곳, REAL 이면 설정값. H2 는 항상 평평. */
+    /** 공통파일기본이 놓인 스키마 — REF_DEV 면 우리가 만든 곳, REAL 이면 설정값. H2 는 항상 평평. */
     public String smsmSchema() {
         if (db.isH2()) {
             return "";
         }
-        return isCommonFileMock() ? props.source().commonFileMock().schema() : schema().smsm();
+        return isCommonFileRef() ? props.source().commonFileRef().schema() : schema().smsm();
     }
 
-    /** 공통파일기본을 우리가 만든 표(MOCK_DEV)로 보나 — 개발계 borami-db 에 이 표가 없다. */
-    public boolean isCommonFileMock() {
-        return modeState.commonFile() == VoiceProperties.CommonFileMode.MOCK_DEV;
+    /** 공통파일기본을 우리가 만든 표(REF_DEV)로 보나 — 개발계 borami-db 에 이 표가 없다. */
+    public boolean isCommonFileRef() {
+        return modeState.commonFile() == VoiceProperties.CommonFileMode.REF_DEV;
     }
 
     /** 수용자 이미지 내역 — 실제 {@code ir.TB_IRIM_BSIF_DS}. 사진은 {@code IMAGE_SE_CD='1'} */

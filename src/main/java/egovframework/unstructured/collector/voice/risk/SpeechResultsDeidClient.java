@@ -30,7 +30,6 @@ public class SpeechResultsDeidClient {
 
     private final ObjectMapper om;
     private final Supplier<String> baseUrl;
-    private final Supplier<Boolean> mock;
     private final String path;
     private final RestTemplate rest;
 
@@ -38,15 +37,13 @@ public class SpeechResultsDeidClient {
     public SpeechResultsDeidClient(AgentConnectorClient connector, AgentConnectorProperties connectorProps,
                                    RiskWf9Properties props, ObjectMapper objectMapper) {
         this(objectMapper, connectorProps::baseUrl,
-                () -> connector.effectiveMode() == AgentConnectorProperties.Mode.MOCK,
                 props.deidPath(), connectorProps.connectTimeoutMs(), props.deidTimeoutSec());
     }
 
-    SpeechResultsDeidClient(ObjectMapper om, Supplier<String> baseUrl, Supplier<Boolean> mock, String path,
+    SpeechResultsDeidClient(ObjectMapper om, Supplier<String> baseUrl, String path,
                             int connectTimeoutMs, int readTimeoutSec) {
         this.om = om;
         this.baseUrl = baseUrl;
-        this.mock = mock;
         this.path = path == null || path.isBlank() ? "/api/v1/deid/speech-results" : path.strip();
         JdkClientHttpRequestFactory f = new JdkClientHttpRequestFactory(HttpClient.newBuilder()
                 .connectTimeout(Duration.ofMillis(Math.max(500, connectTimeoutMs))).build());
@@ -54,11 +51,8 @@ public class SpeechResultsDeidClient {
         this.rest = new RestTemplate(f);
     }
 
-    /** 부를 수 없는 까닭 — 부를 수 있으면 null. MOCK 전송 모드에는 커넥터가 없다. */
+    /** 부를 수 없는 까닭 — 부를 수 있으면 null. */
     public String blocker() {
-        if (Boolean.TRUE.equals(mock.get())) {
-            return "에이전트 커넥터가 MOCK 모드(비식별할 곳이 없다)";
-        }
         if (!StringUtils.hasText(baseUrl.get())) {
             return "에이전트 커넥터 주소가 비었다(agent-connector.base-url)";
         }

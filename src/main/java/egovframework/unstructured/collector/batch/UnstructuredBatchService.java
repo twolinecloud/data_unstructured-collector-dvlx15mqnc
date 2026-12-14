@@ -385,7 +385,7 @@ public class UnstructuredBatchService {
             try {
                 // 음성과 같은 창 — 사진도 그 창 안에서 생성·수정된 최신 사진만(1201 수집쿼리) · 주기 창은 기다리지 않고 한 번만 본다(WaitPolicy)
                 ImageCollectService.ImageRunResult r = image.runForWindow(new ImageCollectService.ImageRunRequest(
-                        null, null, null, null, false, 0L, p.triggerBy(), false, false, null), p.window());
+                        null, null, null, false, p.triggerBy(), false, null), p.window());
                 sum += " · 이미지 execId=%s 대상%d 성공%d 실패%d 건너뜀%d".formatted(
                         r.execId(), r.total(), r.success(), r.fail(), r.skipped());
             } catch (RuntimeException e) {
@@ -439,7 +439,7 @@ public class UnstructuredBatchService {
             try {
                 ImageCollectService.ImageRunResult r = image.runReopened(new ImageCollectService.ImageRunRequest(
                         null, null,
-                        null, null, false, 0L, p.triggerBy(), p.testRun(), p.testRun(), null), id, failedRows, imageWindowOf(b));
+                        null, false, p.triggerBy(), p.testRun(), null), id, failedRows, imageWindowOf(b));
                 lines.add("%s 이미지 대상%d 성공%d 실패%d 건너뜀%d · 원래 실패 %d".formatted(
                         id, r.total(), r.success(), r.fail(), r.skipped(), failedRows.size()));
             } catch (RuntimeException e) {

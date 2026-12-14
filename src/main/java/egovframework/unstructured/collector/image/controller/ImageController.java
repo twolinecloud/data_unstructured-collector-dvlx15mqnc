@@ -63,7 +63,7 @@ public class ImageController {
         m.put("updatePhotoRef", props.updatePhotoRef());
         Map<String, Object> admin = adminDb.probe();
         if (Boolean.TRUE.equals(admin.get("photoTable"))) {
-            admin.put("mapping", photos.stats("SIMIMG"));
+            admin.put("mapping", photos.stats());
         }
         m.put("admin", admin);
         m.put("mapTable", adminDb.table(AdminDb.PHOTO_TABLE));
@@ -81,7 +81,6 @@ public class ImageController {
                     - 다시 받는 건은 매핑을 UPSERT 한다 — 몇 번 다시 돌려도 키 중복 없이 있으면 갱신 · 없으면 넣기(멱등)
                     - 더 최신 사진이 이미 매핑된 수용자는 덮지 않는다(STALE)
                     - 한 건의 오류는 그 건만 실패로 남기고 다음 건을 계속한다
-                    - 6번 탭이 남겨 둔 SIM(`SIMIMG…`) 행은 대상에서 뺀다
                     - `arrivedOnly=true` — N차 초기 적재. 동기화 폴더에 **도착한 사진만** 처리하고 기다리지 않는다.
                       안 온 수용자는 실패 · 미도착 장부로 남기지 않고 `notArrived` 로만 센다(0 이 되면 초기 적재 끝)
                     - `sampleCheck` — 성공 건 중 n 건(0~50 · arrivedOnly 기본 5)을 다시 읽어 매핑 행 · 저장 파일 · 이미지 형식을 확인한다(`sampleCheck` 결과)
@@ -90,7 +89,7 @@ public class ImageController {
     @PostMapping("/batches")
     public ImageCollectService.ImageRunResult run(@RequestBody(required = false) ImageCollectService.ImageRunRequest req) {
         ImageCollectService.ImageRunRequest r = req == null ? null : new ImageCollectService.ImageRunRequest(
-                req.corrNos(), req.corrNoPrefix(), req.limit(), req.workers(), req.force(), req.virtualLatencyMs(), "API", false, false,
+                req.corrNos(), req.limit(), req.workers(), req.force(), "API", false,
                 null, req.arrivedOnly(), req.sampleCheck());
         return collect.run(r);
     }

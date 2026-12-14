@@ -3,7 +3,7 @@ package egovframework.unstructured.collector.image;
 import egovframework.unstructured.collector.common.config.BoramiTableNames;
 import egovframework.unstructured.collector.image.batch.ImageCollectService;
 import egovframework.unstructured.collector.image.model.ImageOutcome;
-import egovframework.unstructured.collector.image.sim.ImageSimulationService;
+import egovframework.unstructured.collector.image.seed.TestImageSeeder;
 import egovframework.unstructured.collector.image.store.InmatePhotoRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,11 +33,10 @@ import static org.assertj.core.api.Assertions.assertThat;
         "image.admin-db.username=sa",
         "image.admin-db.password=",
         "image.chunk-size=2",
-        "voice.source.mode=MOCK",
+        "voice.source.mode=DIRECT_JDBC", "voice.source.direct-db.url=" + egovframework.unstructured.collector.common.config.BoramiTestDb.URL, "voice.source.direct-db.username=" + egovframework.unstructured.collector.common.config.BoramiTestDb.USER,
         "voice.decrypt.mode=REAL",
         "log-collector.enabled=false",
         "agent-connector.enabled=false",
-        "voice.sim.seed-on-startup=false",
         "voice.sync.wait-timeout-sec=10",
         "voice.sync.stable-check-ms=20",
         // 동기화 폴더는 한 번만 본다 — 시드는 파일을 바로 넣고, RLCHK 는 파일이 없어 기다리면 예산(로컬 1분)만큼 늦다
@@ -62,7 +61,7 @@ class ImageChunkedRunTest {
     @Autowired
     private ImageCollectService collect;
     @Autowired
-    private ImageSimulationService sim;
+    private TestImageSeeder seeder;
     @Autowired
     private InmatePhotoRepository photos;
     @Autowired
@@ -72,7 +71,7 @@ class ImageChunkedRunTest {
 
     @BeforeEach
     void clean() {
-        sim.clean();
+        seeder.clean();
         boramiJdbc.update("DELETE FROM " + tables.irimBsifDs() + " WHERE CORR_NO LIKE 'RLCHK%'");
         boramiJdbc.update("DELETE FROM " + tables.irimPrbsBs() + " WHERE CORR_NO LIKE 'RLCHK%'");
         boramiJdbc.update("DELETE FROM " + tables.smsmCmfiBs() + " WHERE CMMN_FILE_ID LIKE 'RLCHKF%'");
@@ -86,18 +85,16 @@ class ImageChunkedRunTest {
     @Test
     @DisplayName("5명 · 청크 2 — 2 · 2 · 1 청크를 다 돌고 0건에서 끝나 5명 전원 성공(상한 없이)")
     void processesEveryChunk() {
-        sim.seed(5);
+        seeder.seed(5);
 
-        ImageCollectService.ImageRunResult r = collect.run(new ImageCollectService.ImageRunRequest(null,
-                ImageSimulationService.PREFIX, null, 2, false, 0L, "TEST", true, null, null));
+        ImageCollectService.ImageRunResult r = collect.run(new ImageCollectService.ImageRunRequest(null, null, 2, false, "TEST", true, null));
 
         assertThat(r.total()).isEqualTo(5);
         assertThat(r.success()).as("실패: %s", r.outcomes()).isEqualTo(5);
         assertThat(r.outcomes()).extracting(ImageOutcome::corrNo).doesNotHaveDuplicates().isSorted();
-        assertThat(photos.stats(ImageSimulationService.PREFIX).get("sim")).isEqualTo(5L);
+        assertThat(photos.countByPrefix(TestImageSeeder.PREFIX)).isEqualTo(5L);
 
-        ImageCollectService.ImageRunResult again = collect.run(new ImageCollectService.ImageRunRequest(null,
-                ImageSimulationService.PREFIX, null, 2, false, 0L, "TEST", true, null, null));
+        ImageCollectService.ImageRunResult again = collect.run(new ImageCollectService.ImageRunRequest(null, null, 2, false, "TEST", true, null));
         assertThat(again.total()).as("다시 돌려도 전원을 본다 — 건너뛴 건이 앞자리를 막지 않는다").isEqualTo(5);
         assertThat(again.skipped()).isEqualTo(5);
     }
@@ -105,14 +102,13 @@ class ImageChunkedRunTest {
     @Test
     @DisplayName("limit 3 · 청크 2 — 총 3명에서 멈춘다(청크를 넘어 총수로 자른다)")
     void limitAcrossChunks() {
-        sim.seed(5);
+        seeder.seed(5);
 
-        ImageCollectService.ImageRunResult r = collect.run(new ImageCollectService.ImageRunRequest(null,
-                ImageSimulationService.PREFIX, 3, 2, false, 0L, "TEST", true, null, null));
+        ImageCollectService.ImageRunResult r = collect.run(new ImageCollectService.ImageRunRequest(null, 3, 2, false, "TEST", true, null));
 
         assertThat(r.total()).isEqualTo(3);
         assertThat(r.outcomes()).extracting(ImageOutcome::corrNo)
-                .containsExactly(ImageSimulationService.corrNo(1), ImageSimulationService.corrNo(2), ImageSimulationService.corrNo(3));
+                .containsExactly(TestImageSeeder.corrNo(1), TestImageSeeder.corrNo(2), TestImageSeeder.corrNo(3));
     }
 
     @Test
@@ -131,8 +127,7 @@ class ImageChunkedRunTest {
             }
         }
 
-        ImageCollectService.ImageRunResult r = collect.run(new ImageCollectService.ImageRunRequest(null, null, null, 2, false,
-                0L, "TEST", true, null, null));
+        ImageCollectService.ImageRunResult r = collect.run(new ImageCollectService.ImageRunRequest(null, null, 2, false, "TEST", true, null));
 
         List<String> seen = r.outcomes().stream().map(ImageOutcome::corrNo).filter(c -> c.startsWith("RLCHK")).toList();
         assertThat(seen).containsExactly("RLCHK0", "RLCHK2", "RLCHK4");

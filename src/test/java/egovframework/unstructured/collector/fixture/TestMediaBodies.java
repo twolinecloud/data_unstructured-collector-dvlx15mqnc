@@ -1,6 +1,6 @@
-package egovframework.unstructured.collector.mock;
+package egovframework.unstructured.collector.fixture;
 
-import egovframework.unstructured.collector.common.config.MockDatasetState;
+import egovframework.unstructured.collector.common.config.TestDatasetState;
 import egovframework.unstructured.collector.common.config.VoiceModeState;
 import egovframework.unstructured.collector.common.config.VoiceProperties;
 import egovframework.unstructured.collector.common.decrypt.MediaDecryptor;
@@ -16,15 +16,15 @@ import org.springframework.util.StringUtils;
 
 import java.nio.file.Path;
 
-/** 보라미 동기화 흉내({@link SimInboundSync})가 넣을 파일 본문 — 시뮬레이션 · 더미 원본과 같은 더미 녹음 · 사진(개발계 · 로컬 전용). */
+/** 보라미 동기화 흉내({@link TestInboundSync})가 넣을 파일 본문 — 시험 데이터 · 더미 원본과 같은 더미 녹음 · 사진(개발계 · 로컬 전용). */
 @Log4j2
 @Component
 @Profile({"dev", "local"})
 @RequiredArgsConstructor
-public class SimMediaBodies {
+public class TestMediaBodies {
 
     private final VoiceProperties props;
-    private final MockDatasetState dataset;
+    private final TestDatasetState dataset;
     private final VoiceModeState modeState;
     private final ImageProperties imageProps;
 
@@ -33,7 +33,7 @@ public class SimMediaBodies {
         return maybeEncrypt(SilentWav.of(dataset.wavSeconds()), target.encrypted(), true);
     }
 
-    /** 사진 본문 — 더미 사진({@code SampleImage.jpeg(교정번호)} · SIM 검증이 이 해시를 본다). 사진 평문 정책(image.decrypt=SKIP)이면 평문. */
+    /** 사진 본문 — 더미 사진({@code SampleImage.jpeg(교정번호)} · 시험 검증이 이 해시를 본다). 사진 평문 정책(image.decrypt=SKIP)이면 평문. */
     public byte[] photoBody(String seed, boolean encrypted) {
         return maybeEncrypt(SampleImage.jpeg(seed), encrypted && imageProps.decrypt() == ImageProperties.Decrypt.ENC_YN, false);
     }
@@ -46,14 +46,14 @@ public class SimMediaBodies {
         String keyPath = props.decrypt().rvsKeyPath();
         if (!StringUtils.hasText(keyPath)) {
             if (warnNoKey) {
-                log.warn("[SimInbound] 복호화 REAL 인데 키 경로가 없어 평문으로 둡니다 — voice.decrypt.rvs-key-path");
+                log.warn("[TestInbound] 복호화 REAL 인데 키 경로가 없어 평문으로 둡니다 — voice.decrypt.rvs-key-path");
             }
             return plain;
         }
         try {
             return MediaDecryptor.fromKeyFile(Path.of(keyPath.trim())).encrypt(plain);
         } catch (Exception e) {
-            log.warn("[SimInbound] 더미 암호화 실패 — 평문으로 둡니다 ({})", e.getMessage());
+            log.warn("[TestInbound] 더미 암호화 실패 — 평문으로 둡니다 ({})", e.getMessage());
             return plain;
         }
     }

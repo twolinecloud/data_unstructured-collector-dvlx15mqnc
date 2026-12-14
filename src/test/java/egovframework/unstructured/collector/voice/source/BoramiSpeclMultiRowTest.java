@@ -32,7 +32,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @SpringBootTest
 @ActiveProfiles("local")
-@TestPropertySource(properties = "voice.source.mode=MOCK")
+@TestPropertySource(properties = {"voice.source.mode=DIRECT_JDBC", "voice.source.direct-db.url=" + egovframework.unstructured.collector.common.config.BoramiTestDb.URL, "voice.source.direct-db.username=" + egovframework.unstructured.collector.common.config.BoramiTestDb.USER})
 class BoramiSpeclMultiRowTest {
 
     @TempDir
@@ -41,14 +41,14 @@ class BoramiSpeclMultiRowTest {
     @DynamicPropertySource
     static void dirs(DynamicPropertyRegistry registry) {
         registry.add("log-collector.enabled", () -> "false");
-        registry.add("voice.dirs.sim-original", () -> tmp.resolve("sim_original").toString());
+        registry.add("test.seed-original-dir", () -> tmp.resolve("seed_original").toString());
         registry.add("voice.dirs.work", () -> tmp.resolve("work").toString());
     }
 
     private static final List<String> SPECL = List.of("0", "1", "2", "3", "5");
 
     @Autowired private BoramiSourceClient source;
-    @Autowired private SimulationDataService sim;
+    @Autowired private TestDataSeeder seeder;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private BoramiTableNames tables;
 
@@ -59,16 +59,16 @@ class BoramiSpeclMultiRowTest {
 
     @BeforeEach
     void seed() {
-        sim.seed();
+        seeder.seed();
     }
 
-    /** SIM 수용자 001(이미 '마약' 지정)에 지정 행을 하나 더 넣는다. 해제일자를 주면 해제된 지정이다. */
+    /** FXT 수용자 001(이미 '마약' 지정)에 지정 행을 하나 더 넣는다. 해제일자를 주면 해제된 지정이다. */
     private void addDesignation(String code, String releasedYmd) {
         Timestamp ts = Timestamp.valueOf(LocalDateTime.now());
         jdbc.update("INSERT INTO " + tables.imscPtprDt()
                         + " (CORR_NO, PTCR_PRSR_DTL_SN, SPECL_MNG_SE_CD, PTCR_PRSR_SE_CD, PTCR_PRSR_APNT_YMD, PTCR_PRSR_RMV_YMD,"
                         + "  CRT_DT, CRT_USR_ID, MDFCN_DT, MDFCN_USR_ID) VALUES (?,?,?,?,?,?,?,?,?,?)",
-                SimulationDataService.corrNo(1), 2, code, "A01", "20260201", releasedYmd, ts, "simadm", ts, "simadm");
+                TestDataSeeder.corrNo(1), 2, code, "A01", "20260201", releasedYmd, ts, "fxtadm", ts, "fxtadm");
     }
 
     private static long count(List<VoiceTarget> rows, String key) {
@@ -85,8 +85,8 @@ class BoramiSpeclMultiRowTest {
 
         List<VoiceTarget> meet = source.findMeetTargets(wide(), SPECL, 100);
         List<VoiceTarget> phone = source.findPhoneTargets(wide(), SPECL, 100);
-        assertThat(count(meet, "SIM-MEET-001")).isEqualTo(1);
-        assertThat(count(phone, "SIM-PHONE-001")).isEqualTo(1);
+        assertThat(count(meet, "FXT-MEET-001")).isEqualTo(1);
+        assertThat(count(phone, "FXT-PHONE-001")).isEqualTo(1);
         assertThat(meet).hasSize(meetBefore);
         assertThat(phone).hasSize(phoneBefore);
     }
@@ -96,7 +96,7 @@ class BoramiSpeclMultiRowTest {
     void otherCodeDoesNotMatter() {
         addDesignation("9", null);
 
-        assertThat(count(source.findMeetTargets(wide(), SPECL, 100), "SIM-MEET-001")).isEqualTo(1);
+        assertThat(count(source.findMeetTargets(wide(), SPECL, 100), "FXT-MEET-001")).isEqualTo(1);
     }
 
     @Test
@@ -104,6 +104,6 @@ class BoramiSpeclMultiRowTest {
     void releasedDesignationIgnored() {
         addDesignation("3", "20260301");
 
-        assertThat(count(source.findMeetTargets(wide(), SPECL, 100), "SIM-MEET-001")).isEqualTo(1);
+        assertThat(count(source.findMeetTargets(wide(), SPECL, 100), "FXT-MEET-001")).isEqualTo(1);
     }
 }

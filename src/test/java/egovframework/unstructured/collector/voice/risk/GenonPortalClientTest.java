@@ -320,15 +320,8 @@ class GenonPortalClientTest {
     }
 
     @Test
-    @DisplayName("MOCK — 네트워크 없이 가이드의 빈 결과 · REST 막힘: AuthKey 없음 · 서빙 ID/리비전 숫자 아님 · 키에 공백 · 주소 · endpoint 빔 — 키 값은 싣지 않는다")
-    void mockAndBlockers() {
-        Wf9TestSupport.Props p = new Wf9TestSupport.Props();
-        p.portalMode = RiskWf9Properties.PortalMode.MOCK;
-        p.authKey = "";
-        GenonPortalClient mock = new GenonPortalClient(p.build(), OM);
-        assertThat(mock.blocker()).isNull();
-        assertThat(mock.wf9("m")).isEqualTo(GenonPortalClient.MOCK_RESULT);
-
+    @DisplayName("REST 막힘: AuthKey 없음 · 서빙 ID/리비전 숫자 아님 · 키에 공백 · 주소 · endpoint 빔 — 키 값은 싣지 않는다")
+    void blockers() {
         Wf9TestSupport.Props noKey = new Wf9TestSupport.Props();
         noKey.servingBaseUrl = base;
         noKey.authKey = "  ";

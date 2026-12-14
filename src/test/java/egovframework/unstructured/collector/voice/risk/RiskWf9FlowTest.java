@@ -372,23 +372,6 @@ class RiskWf9FlowTest {
     }
 
     @Test
-    @DisplayName("포털 MOCK — 외부망 없이 빈 결과 → 그 녹음의 행을 지우기만(signals []) · 제논에 보낸 것이 없으니 폐기 표시 없음")
-    void portalMockStoresEmpty() throws Exception {
-        build(RiskWf9Properties.PortalMode.MOCK, false);
-        offer("E1", meet(REC));
-        Wf9Spool.Entry e = spool.list().get(0);
-
-        RiskWf9Pipeline.Outcome o = pipeline.run(e.job(), docOf(e));
-
-        assertThat(chatBodies).isEmpty();
-        assertThat(putPaths).containsExactly("PUT /logc/api/v1/logs/contact-risk-signals/" + REC);
-        assertThat(putBodies.get(0).path("signals")).isEmpty();
-        assertThat(o.inserted()).isZero();
-        assertThat(o.purgeMarked()).isFalse();
-        assertPurgeMarked("E1", 0);
-    }
-
-    @Test
     @DisplayName("purgeMarked — 로그 컬렉터가 받으면 true · 못 적어도(404 · 500) false 일 뿐 주요사항은 그대로 적재(작업 계속)")
     void purgeFailureDoesNotBlockStore() throws Exception {
         offer("E1", meet(REC));

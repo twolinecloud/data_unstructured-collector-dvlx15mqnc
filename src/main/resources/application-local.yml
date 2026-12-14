@@ -70,15 +70,13 @@ voice:
   # ── 전화 파일 연계 ──────────────────────────────────────────────────────
   #   ⚠ 접견 · 사진(동기화 폴더)과 <b>별개 스위치</b>다 —
   #     보라미가 아닌 별도 서버에 파일이 있고 ESB 가 전화 전용 프로바이더를 구성해 준다.
-  #   MOCK : 내부에서 더미 전화 음성을 수신 폴더에 만든다(외부 의존 없음)
-  #   ESB  : 연계 프로바이더가 떨궈 주기를 기다린다. 로컬·개발계에는 ESB 가 없어 타임아웃 난다
+  #   ESB  : 연계 프로바이더가 떨궈 준다 — 연계 스펙 확정 전에는 건마다 즉시 실패(2026-12-14 MOCK 제거)
   phone:
-    mode: ${VOICE_PHONE_MODE:MOCK}          # MOCK | ESB
+    mode: ${VOICE_PHONE_MODE:ESB}           # ESB
   stt:
-    mode: ${VOICE_STT_MODE:MOCK}
+    mode: ${VOICE_STT_MODE:PROCESS}
   decrypt:
     # 접견 복호화를 상시 켠다 — 동기화 폴더에 넣는 접견 파일은 아래 키로 암호화돼 있어야 한다.
-    #   ⚠ 전화는 실사양 미확정이라 phone.mode 를 MOCK 으로 두어야 한다(ESB 로 올리면 실패).
     mode: ${VOICE_DECRYPT_MODE:REAL}
     # 프로젝트 안의 테스트 키를 기본으로 둔다 — 복호화를 REAL 로 올렸을 때 "키 경로가 비어 있다"
     #   로 곧바로 막히지 않게.

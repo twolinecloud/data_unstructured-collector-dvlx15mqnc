@@ -13,7 +13,7 @@ import org.springframework.util.StringUtils;
 
 import java.nio.file.Path;
 
-/** 전화 녹취 복호화 — 시뮬레이션 전용. */
+/** 테스트 전용 전화 복호화 — 가짜 전화 파일이 암호화해 둔 것을 푼다. */
 @Log4j2
 @Component
 @Order(10)          // ARIA 스텁(20)보다 먼저 본다 — Mock 데이터는 여기서 걸러야 한다
@@ -31,8 +31,7 @@ public class PhoneSimAesDecryptor implements AudioDecryptor {
     @Override
     public boolean supports(VoiceFile file) {
         return file.target().kind() == VoiceKind.PHONE
-                && file.target().encrypted()
-                && modeState.phone() == VoiceProperties.PhoneMode.MOCK;
+                && file.target().encrypted();
     }
 
     @Override

@@ -30,11 +30,11 @@ class VoiceModeStateTest {
                         VoiceProperties.CommonFileMode.MOCK_DEV, new VoiceProperties.CommonFileMock("sm"),
                         new VoiceProperties.LocalH2("jdbc:h2:mem:t", "sa", "", 10, 0),
                         new VoiceProperties.DirectDb("jdbc:postgresql://localhost:1/x", "", "u", "", 1000, 1, 0, 60000, true)),
-                new VoiceProperties.Phone(VoiceProperties.PhoneMode.MOCK),
+                new VoiceProperties.Phone(VoiceProperties.PhoneMode.ESB),
                 new VoiceProperties.Sync(10, 5, EsbFileNamingPolicy.Policy.ORIGINAL),
                 new VoiceProperties.Dirs("b", "m", "p", "w", "", "", "", ""),
                 new VoiceProperties.Decrypt(VoiceProperties.DecryptMode.SKIP, ""),
-                new VoiceProperties.Stt(VoiceProperties.SttMode.MOCK, "", 30),
+                new VoiceProperties.Stt(VoiceProperties.SttMode.PROCESS, "", 30),
                 new VoiceProperties.Batch(20, false,
                         List.of("0", "1"), List.of("1", "4", "5", "7"), 500, "VOICE_ANALYSIS", "TEST_BATCH", "UNSTRUCTURED", false),
                 new VoiceProperties.Sim(false),
@@ -48,7 +48,8 @@ class VoiceModeStateTest {
                 .containsEntry("source", "MOCK")
                 .containsEntry("commonFile", "MOCK_DEV")
                 .containsEntry("decrypt", "SKIP")
-                .containsEntry("stt", "MOCK");
+                .containsEntry("phone", "ESB")
+                .containsEntry("stt", "PROCESS");
     }
 
     @Test
@@ -56,7 +57,7 @@ class VoiceModeStateTest {
     void switchesApplyImmediately() {
         String before = state.set("stt", "NPU");
 
-        assertThat(before).isEqualTo("MOCK");
+        assertThat(before).isEqualTo("PROCESS");
         assertThat(state.stt()).isEqualTo(VoiceProperties.SttMode.NPU);
         assertThat(state.snapshot()).containsEntry("stt", "NPU");
     }
@@ -80,10 +81,13 @@ class VoiceModeStateTest {
     @Test
     @DisplayName("허용되지 않는 값은 거부하고 무엇이 가능한지 알려준다")
     void rejectsInvalidValueWithHint() {
-        assertThatThrownBy(() -> state.set("stt", "WHISPER"))
+        assertThatThrownBy(() -> state.set("stt", "MOCK"))
+                .as("MOCK 은 2026-12-14 운영 코드에서 없앴다")
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("MOCK")
+                .hasMessageContaining("PROCESS")
                 .hasMessageContaining("NPU");
+        assertThatThrownBy(() -> state.set("phone", "MOCK")).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("ESB");
     }
 
     @Test
@@ -94,7 +98,7 @@ class VoiceModeStateTest {
         } catch (IllegalArgumentException ignored) {
             // 기대한 예외
         }
-        assertThat(state.stt()).isEqualTo(VoiceProperties.SttMode.MOCK);
+        assertThat(state.stt()).isEqualTo(VoiceProperties.SttMode.PROCESS);
     }
 
     @Test

@@ -23,7 +23,7 @@ public record RiskWf9Properties(
         @DefaultValue("60") int initialDelaySec,
         @DefaultValue("/api/v1/deid/speech-results") String deidPath,
         @DefaultValue("660") int deidTimeoutSec,
-        @DefaultValue("MOCK") PortalMode portalMode,
+        @DefaultValue("REST") PortalMode portalMode,
         @DefaultValue("https://genos.genon.ai/api/gateway/code_serving") String servingBaseUrl,
         @DefaultValue("709") String servingId,
         @DefaultValue("10721") String servingRev,
@@ -43,9 +43,8 @@ public record RiskWf9Properties(
         @DefaultValue("168") int sendWaitMaxHours
 ) {
 
-    /** MOCK — 네트워크 없이 가이드의 최종 응답 예시({@code {"findings":[],"reviews":[]}})를 돌려준다 · REST — 실제로 부른다. */
+    /** REST — 실제로 부른다(GENON_WF9_MODE=REST 설정 호환용으로 값 하나만 남긴다). */
     public enum PortalMode {
-        MOCK,  // 네트워크 없이 가이드 예시 빈 결과
         REST   // Code Serving 실호출
     }
 
@@ -54,7 +53,7 @@ public record RiskWf9Properties(
 
     public RiskWf9Properties {
         spoolDir = spoolDir == null ? "" : spoolDir.strip();
-        portalMode = portalMode == null ? PortalMode.MOCK : portalMode;
+        portalMode = PortalMode.REST;
         servingBaseUrl = servingBaseUrl == null ? "" : servingBaseUrl.strip().replaceAll("/+$", "");
         servingId = servingId == null ? "" : servingId.strip();
         servingRev = servingRev == null ? "" : servingRev.strip();

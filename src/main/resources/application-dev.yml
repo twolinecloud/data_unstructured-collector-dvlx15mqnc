@@ -60,17 +60,15 @@ voice:
   # ── 전화 파일 연계 ──────────────────────────────────────────────────────
   #   ⚠ 접견 · 사진(동기화 폴더)과 <b>별개 스위치</b>다 —
   #     보라미가 아닌 별도 서버에 파일이 있고 ESB 가 전화 전용 프로바이더를 구성해 준다.
-  #   MOCK : 내부에서 더미 전화 음성을 수신 폴더에 만든다(외부 의존 없음)
-  #   ESB  : 연계 프로바이더가 떨궈 주기를 기다린다. 로컬·개발계에는 ESB 가 없어 타임아웃 난다
+  #   ESB  : 연계 프로바이더가 떨궈 준다 — 연계 스펙 확정 전에는 건마다 즉시 실패(2026-12-14 MOCK 제거)
   phone:
-    mode: ${VOICE_PHONE_MODE:MOCK}          # MOCK | ESB
+    mode: ${VOICE_PHONE_MODE:ESB}           # ESB
   stt:
-    mode: ${VOICE_STT_MODE:MOCK}             # → NPU (사양 확정 후, Q9)
+    mode: ${VOICE_STT_MODE:PROCESS}          # 제논 audio/process(키는 Secret unstructured-collector-stt-key · 없으면 건마다 설정 오류로 실패)
     base-url: ${VOICE_STT_BASE_URL:}
     timeout-sec: ${VOICE_STT_TIMEOUT_SEC:300}
   decrypt:
     # 접견 복호화 상시 ON — K8s Secret 의 키(/etc/voice/secret/rvs_key.txt)를 쓴다.
-    #   ⚠ 전화 실사양은 아직 미확정(Q13)이라 phone.mode 는 MOCK 이어야 한다.
     mode: ${VOICE_DECRYPT_MODE:REAL}
     # 차트가 RVS 키 Secret(voice-collector-rvs-key · 옛 이름 그대로)을 /etc/voice/secret 에 읽기 전용으로 마운트하고
     #   VOICE_RVS_KEY_PATH 로 이 경로를 준다(data_HelmChart f60994b).

@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
 /** 전화 녹음 복호화 — {@code JAVA ARIA-128 bit / AES-256}, 키는 {@code TELP_RECRD_FILE_ID}. */
 @Log4j2
 @Component
-@Order(20)          // PhoneSimAesDecryptor(10) 가 Mock 데이터를 먼저 걸러 간다
+@Order(20)
 public class PhoneAriaDecryptor implements AudioDecryptor {
 
     @Override

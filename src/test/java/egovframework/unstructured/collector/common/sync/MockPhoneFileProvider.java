@@ -6,6 +6,8 @@ import egovframework.unstructured.collector.common.model.VoiceTarget;
 import egovframework.unstructured.collector.common.util.SilentWav;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -14,9 +16,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 
-/** 전화 파일 Mock — ESB 대신 더미 WAV 를 수신 디렉터리에 떨군다. */
+/** 테스트 전용 가짜 전화 파일(2026-12-14 운영 코드에서 옮김) — ESB 자리에 먼저 꽂혀 더미 WAV 를 떨군다. */
 @Log4j2
 @Component
+@Order(Ordered.HIGHEST_PRECEDENCE)
 @RequiredArgsConstructor
 public class MockPhoneFileProvider implements PhoneFileProvider {
 
@@ -71,6 +74,6 @@ public class MockPhoneFileProvider implements PhoneFileProvider {
 
     @Override
     public String mode() {
-        return "MOCK";
+        return "ESB";
     }
 }

@@ -52,10 +52,9 @@ public class ProcessSttClient implements SttClient {
         Instant occurredAt = at.atZone(KST).toInstant();
         GenonCall call = genon.processContactAudio(file.path().toFile(), null, null, contactId, contactType, occurredAt);
         SttResult r = GenonSttClient.toSttResult(call);
-        String engine = "MOCK".equals(call.mode()) ? MODE + "(MOCK)" : MODE;
-        SttResult stt = new SttResult(r.text(), engine, r.duration(), false, r.language(), r.segments());
+        SttResult stt = new SttResult(r.text(), MODE, r.duration(), false, r.language(), r.segments());
         log.info("[STT:PROCESS] {} — {}자 · {}초 · 구간 {}개 · {}ms{}", file.path().getFileName(), stt.charCount(),
-                stt.duration(), stt.segments().size(), call.elapsedMs(), "MOCK".equals(call.mode()) ? " (MOCK)" : "");
+                stt.duration(), stt.segments().size(), call.elapsedMs(), "");
         return new Processed(stt, call.body(), contactId);
     }
 
@@ -68,10 +67,5 @@ public class ProcessSttClient implements SttClient {
     @Override
     public String mode() {
         return MODE;
-    }
-
-    /** 실제로 부르지 않는(제논 모양 MOCK) 상태인가. */
-    public boolean callsMock() {
-        return genon.callMode() == egovframework.unstructured.collector.voice.stt.genon.GenonSttProperties.Mode.MOCK;
     }
 }

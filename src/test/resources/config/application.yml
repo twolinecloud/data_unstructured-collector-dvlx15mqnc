@@ -12,7 +12,15 @@ agent-connector:
 #   기다리지 않게 예산 0 · 간격 1초로 둔다. 늦은 도착 · 기다림을 보는 시험은 시험마다 예산을 켠다.
 #   프로필 파일(local 1분 · dev 5분)이 이 값을 덮으므로 config/application-local.yml · application-dev.yml 에도 같은 값을 둔다.
 voice:
+  # STT 는 테스트 전용 가짜(src/test MockSttClient · GENON 자리)로 — 운영 코드에는 MOCK 이 없다(2026-12-14). 프로필 파일도 같은 값
+  stt:
+    mode: GENON
   inbound:
     reconcile:
       interval-sec: 1
       budget-min: 0
+
+# 제논 호출점은 닿지 않는 로컬 주소 — 외부망(genon.ai) 판정 · 실호출이 테스트에서 일어나지 않게
+genon:
+  stt:
+    base-url: http://127.0.0.1:9/genon-test

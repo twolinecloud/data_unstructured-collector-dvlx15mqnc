@@ -288,7 +288,6 @@ public class LogCollectorClient {
         return exchange(HttpMethod.GET, url("/api/v1/logs/batches/" + execId), null);
     }
 
-    /** 컬렉터의 테스트 데이터 연쇄 삭제를 호출한다 — {@code DELETE /api/v1/logs/test-data}. */
     /** T4 행 — 파일마다 상태와 끝난 단계({@code step_type_cd} · C05 한글명). */
     public JsonNode fileProcs(String execId, int limit) {
         if (!isEnabled() || execId == null || execId.isBlank()) {
@@ -365,13 +364,6 @@ public class LogCollectorClient {
     /** 워터마크 한 건 — 그 시각과, 그 시각을 남긴 배치. */
     public record Watermark(LocalDateTime at, String execId) {}
 
-    public JsonNode deleteTestData() {
-        if (!isEnabled()) {
-            return null;
-        }
-        return exchange(HttpMethod.DELETE, url("/api/v1/logs/test-data"), null);
-    }
-
     /** 배치 목록 첫 페이지 — {@code GET /api/v1/logs/batches?dataTypeCd=&stsCd=&page=0&size=}(최신순 · 크기 상한 200). */
     public JsonNode listBatches(String dataTypeCd, String stsCds, int size) {
         if (!isEnabled()) {
@@ -380,14 +372,6 @@ public class LogCollectorClient {
         JsonNode r = exchange(HttpMethod.GET, url("/api/v1/logs/batches?dataTypeCd=" + dataTypeCd + "&stsCd=" + stsCds
                 + "&page=0&size=" + Math.max(1, Math.min(200, size))), null);
         return r == null || !r.path("content").isArray() ? null : r.path("content");
-    }
-
-    /** 비정형 더미 배치 정리 — {@code POST /api/v1/logs/dummy-batches/delete {execIds}}(로그 컬렉터 2026-10-16). */
-    public JsonNode deleteDummyBatches(List<String> execIds) {
-        if (!isEnabled()) {
-            return null;
-        }
-        return exchange(HttpMethod.POST, url("/api/v1/logs/dummy-batches/delete"), Map.of("execIds", execIds));
     }
 
     /** T2 SEND 전송 시작 — 커넥터 관리자 트리거가 보내기 직전에 하는 것과 같은 조건부 UPDATE ({@code POST …/steps/send/claim} · 대기 · 재시도 대상 → RUNNING, 종료 · 출력/오류 건수 비움). */

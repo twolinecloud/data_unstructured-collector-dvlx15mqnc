@@ -67,19 +67,12 @@ public class GenonSttClient implements SttClient {
     /** 제논이 길이 한도로 거절한 조각을 반으로 다시 나누는 하한 — 이보다 짧은 조각이 거절되면 그대로 실패다. */
     static final double RESPLIT_MIN_SEC = 60d;
 
-    /** MOCK 대본 — 가공된 시험 문장이다. MockSttClient 와 같은 까닭으로 개인정보 모양(가짜 번호)을 하나 섞는다. */
-    private static final List<String> MOCK_LINES = List.of(
-            "여보세요. 제논 STT 모의 응답입니다.",
-            "실제 음성을 듣지 않고 정해진 문장을 돌려줍니다.",
-            "연락처는 010-1234-5678 로 남겨 주세요.",
-            "다음 주 화요일에 면회 가겠습니다.");
-
     private final GenonSttProperties props;
     private final ObjectMapper om;
     private final HttpClient http;
     private final Semaphore permits;
     private final String baseUrl;
-    private volatile GenonSttProperties.Mode callMode;
+    private final GenonSttProperties.Mode callMode;
     /** 마지막 호출 요약 — 화면 표시용. 경로 · 상태 · 시간만 담는다(본문 없음). */
     private volatile Map<String, Object> lastCall = Map.of();
 
@@ -88,7 +81,7 @@ public class GenonSttClient implements SttClient {
         this.om = objectMapper;
         String b = props.baseUrl() == null ? "" : props.baseUrl().trim();
         this.baseUrl = b.endsWith("/") ? b.substring(0, b.length() - 1) : b;
-        this.callMode = props.mode() == null ? GenonSttProperties.Mode.MOCK : props.mode();
+        this.callMode = GenonSttProperties.Mode.REST;
         this.permits = new Semaphore(Math.max(1, props.maxConcurrency()), true);
         this.http = HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
@@ -317,7 +310,7 @@ public class GenonSttClient implements SttClient {
         GenonCall call = send(TRANSCRIBE, file.path(), check, Map.of());
         SttResult r = toSttResult(call);
         log.info("[STT:GENON] {} — {}자 · {}초 · 구간 {}개 · {}ms{}", file.path().getFileName(), r.charCount(),
-                r.duration(), r.segments().size(), call.elapsedMs(), "MOCK".equals(call.mode()) ? " (MOCK)" : "");
+                r.duration(), r.segments().size(), call.elapsedMs(), "");
         return r;
     }
 
@@ -348,8 +341,7 @@ public class GenonSttClient implements SttClient {
         Double measured = call.audio() == null ? null : call.audio().info().durationSec();
         double duration = measured != null ? measured
                 : (segments.isEmpty() ? 0d : segments.get(segments.size() - 1).end());
-        String engine = "MOCK".equals(call.mode()) ? "GENON(MOCK)" : "GENON";
-        return new SttResult(text, engine, round1(duration), false, null, segments);
+        return new SttResult(text, "GENON", round1(duration), false, null, segments);
     }
 
     // ---------------------------------------------------------------- 모드 · 상태
@@ -358,28 +350,9 @@ public class GenonSttClient implements SttClient {
         return callMode;
     }
 
-    /** 호출 모드를 바꾼다(MOCK · REST). */
-    public String setCallMode(String value) {
-        GenonSttProperties.Mode m;
-        try {
-            m = GenonSttProperties.Mode.valueOf(value == null ? "" : value.trim().toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("제논 호출 모드는 MOCK · REST 중 하나다: " + value);
-        }
-        if (m == GenonSttProperties.Mode.REST && keyMissing()) {
-            throw new IllegalStateException("GENON_STT_API_KEY 가 비어 있어 REST 로 바꿀 수 없다 — 배포 Secret 에 키를 넣고 다시 띄울 것");
-        }
-        String before = callMode.name();
-        callMode = m;
-        log.info("[STT:GENON] 호출 모드 {} → {}", before, m);
-        return before;
-    }
-
     /** 배치 화면의 STT 단계 주소 표시. */
     public String endpoint() {
-        return callMode == GenonSttProperties.Mode.MOCK
-                ? "제논 STT — 호출 MOCK(외부망 안 부름 · 제논 모양 응답)"
-                : "제논 STT — " + baseUrl + TRANSCRIBE + (hasKey() ? "" : " (키 없음)");
+        return "제논 STT — " + baseUrl + TRANSCRIBE + (hasKey() ? "" : " (키 없음)");
     }
 
     /** REST 로 보낼 수 없을 만큼 키가 없나 — 키가 필요 없는 호출점(require-key=false)이면 false. */
@@ -415,7 +388,7 @@ public class GenonSttClient implements SttClient {
     public Map<String, Object> status() {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("mode", callMode.name());
-        m.put("configuredMode", props.mode() == null ? "MOCK" : props.mode().name());
+        m.put("configuredMode", callMode.name());
         m.put("baseUrl", baseUrl);
         m.put("apiKeySet", hasKey());
         m.put("apiKeyMasked", maskedKey());
@@ -553,9 +526,7 @@ public class GenonSttClient implements SttClient {
         }
         long queuedMs = ms(q0);
         try {
-            GenonCall call = mode == GenonSttProperties.Mode.MOCK
-                    ? mock(path, check, fields, queuedMs)
-                    : rest(path, file, check, fields, queuedMs);
+            GenonCall call = rest(path, file, check, fields, queuedMs);
             log.info("[STT:GENON] {} {} — HTTP {} · {}ms · 시도 {} · 대기 {}ms · {}", call.mode(), path,
                     call.status(), call.elapsedMs(), call.attempts(), queuedMs, check.summary());
             lastCall = summary(call.mode(), path, call.status(), null, call.elapsedMs(), call.attempts());
@@ -683,69 +654,6 @@ public class GenonSttClient implements SttClient {
         } catch (FileNotFoundException e) {
             throw new GenonSttException(GenonSttException.Kind.CONFIG,
                     "제논 STT 보낼 파일이 없다 — " + file.getFileName(), 0, null, null, 0, 0, e);
-        }
-    }
-
-    /** MOCK — 네트워크 없이 제논과 같은 모양을 돌려준다. */
-    private GenonCall mock(String path, AudioInspector.Check check, Map<String, String> fields, long queuedMs) {
-        long t0 = System.nanoTime();
-        Double measured = check.info().durationSec();
-        double sec = measured != null && measured > 0 ? measured : MOCK_LINES.size() * 4.5;
-        boolean process = PROCESS.equals(path);
-        ArrayNode segs = om.createArrayNode();
-        double step = sec / MOCK_LINES.size();
-        for (int i = 0; i < MOCK_LINES.size(); i++) {
-            double fromMs = i * step * 1000d;
-            double toMs = (i + 1) * step * 1000d;
-            ObjectNode s = segs.addObject();
-            s.put("start_ms", round1(fromMs));
-            s.put("end_ms", round1(toMs));
-            if (process) {
-                s.put("segment_id", String.format(Locale.ROOT, "SEG-%04d", i + 1));
-                s.put("speaker", "UNKNOWN");
-            }
-            s.put("text", MOCK_LINES.get(i));
-            if (process) {
-                mockWords(s.putArray("words"), MOCK_LINES.get(i), fromMs, toMs);
-            }
-        }
-        ObjectNode body = om.createObjectNode();
-        if (process) {
-            body.put("function", "contact_risk_analysis");
-            ObjectNode input = body.putObject("input");
-            ObjectNode rec = input.putArray("contact_records").addObject();
-            fields.forEach(rec::put);
-            ObjectNode sr = input.putArray("speech_results").addObject();
-            sr.put("contact_id", fields.get("contact_id"));
-            sr.set("segments", segs);
-            sr.putArray("prosody_events");
-            sr.put("prosody_status", "skipped_short");
-            sr.putArray("audio_events");
-            sr.put("audio_status", "analyzed");
-            sr.put("duration_ms", round1(sec * 1000d));
-        } else {
-            body.put("text", String.join(" ", MOCK_LINES));
-            body.set("segments", segs);
-        }
-        return new GenonCall("MOCK", path, 200, ms(t0), queuedMs, 1, body, check);
-    }
-
-    /** MOCK 낱말 시각 — 실응답처럼 {@code {word, start_ms, end_ms, score}}. 구간을 글자 수 비율로 나눈다(점수는 고정). */
-    private static void mockWords(ArrayNode out, String line, double fromMs, double toMs) {
-        String[] words = line.strip().split("\\s+");
-        int total = 0;
-        for (String w : words) {
-            total += w.length();
-        }
-        double at = fromMs;
-        for (String w : words) {
-            double next = at + (toMs - fromMs) * w.length() / Math.max(1, total);
-            ObjectNode o = out.addObject();
-            o.put("word", w);
-            o.put("start_ms", round1(at));
-            o.put("end_ms", round1(next));
-            o.put("score", 0.9d);
-            at = next;
         }
     }
 

@@ -78,10 +78,9 @@ voice:
   decrypt:
     # 접견 복호화를 상시 켠다 — 동기화 폴더에 넣는 접견 파일은 아래 키로 암호화돼 있어야 한다.
     mode: ${VOICE_DECRYPT_MODE:REAL}
-    # 프로젝트 안의 테스트 키를 기본으로 둔다 — 복호화를 REAL 로 올렸을 때 "키 경로가 비어 있다"
-    #   로 곧바로 막히지 않게.
-    #   ⚠ 실제 암호화 파일을 풀려면 실 키 경로를 VOICE_RVS_KEY_PATH 로 준다(이 파일은 테스트 값이다).
-    rvs-key-path: ${VOICE_RVS_KEY_PATH:rvs_key.txt}
+    # 키는 레포에 두지 않는다 — 로컬에서 암호화 파일을 풀려면 VOICE_RVS_KEY_PATH 로 키 파일 경로를 준다.
+    #   비어 있으면 첫 복호화에서 "키 경로가 비어 있다" 로 실패한다. 복호화 없이 돌리려면 VOICE_DECRYPT_MODE=SKIP.
+    rvs-key-path: ${VOICE_RVS_KEY_PATH:}
 
   sync:
     # 테스트 파일은 즉시 완성되므로 안정성 검사를 짧게 둔다.

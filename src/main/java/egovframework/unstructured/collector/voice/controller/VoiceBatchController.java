@@ -242,7 +242,7 @@ public class VoiceBatchController {
                         "TB_IMPH_UCDR_DS 단일 테이블. TELP_PCALL_RSPNS_YN='Y'(응답) + 녹음 파일 ID + 특이수용자 · 생성/수정 일시 창", false),
                 step("전화 파일 연계", "phone", phoneFileProvider.mode(),
                         dirs.receivePhone(),
-                        "별도 서버의 파일을 ESB 전화 전용 프로바이더가 수신 디렉터리에 떨궈 준다. 우리는 대기만 한다"),
+                        "별도 서버의 파일을 ESB 전화 전용 프로바이더가 떨궈 준다 — 연계 스펙 확정 전에는 건마다 즉시 실패한다"),
                 step("복호화", "decrypt", decryptService.mode(),
                         "ARIA-128 / AES-256",
                         "KEY = TELP_RECRD_FILE_ID. 복호화 주체 미확정(계획서 Q13)"),
@@ -358,9 +358,6 @@ public class VoiceBatchController {
     }
 
     private String sttEndpoint() {
-        if (modeState.stt() == VoiceProperties.SttMode.MOCK) {
-            return "내부 Mock STT (고정 문구 반환)";
-        }
         if (modeState.stt() == VoiceProperties.SttMode.GENON) {
             return genonStt.endpoint();
         }

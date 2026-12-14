@@ -71,7 +71,6 @@ class PhoneSimAesDecryptorTest {
         when(dirs.work()).thenReturn(work.toString());
 
         modeState = mock(VoiceModeState.class);
-        when(modeState.phone()).thenReturn(VoiceProperties.PhoneMode.MOCK);
 
         decryptor = new PhoneSimAesDecryptor(props, dirs, modeState);
     }
@@ -112,15 +111,6 @@ class PhoneSimAesDecryptorTest {
     }
 
     @Test
-    @DisplayName("실물 ESB 연계면 손대지 않는다 — ARIA 스텁이 사양 미확정을 말해야 한다")
-    void staysOutOfTheRealPath() {
-        when(modeState.phone()).thenReturn(VoiceProperties.PhoneMode.ESB);
-
-        assertThat(decryptor.supports(new VoiceFile(phone(true), tmp, 1, "wav", false)))
-                .as("여기서 참이면 시뮬레이션 복호화가 운영 데이터에 달려든다").isFalse();
-    }
-
-    @Test
     @DisplayName("암호화 안 된 건과 접견 건은 넘기지 않는다")
     void ignoresPlainAndMeet() {
         assertThat(decryptor.supports(new VoiceFile(phone(false), tmp, 1, "wav", false))).isFalse();
@@ -149,7 +139,6 @@ class PhoneSimAesDecryptorTest {
         //   내용은 WAV 인데 라벨만 m4a 인 채로 STT 로 넘어가면, NPU 연동 시 format 이 엇갈린다.
         VoiceModeState state = mock(VoiceModeState.class);
         when(state.decrypt()).thenReturn(VoiceProperties.DecryptMode.REAL);
-        when(state.phone()).thenReturn(VoiceProperties.PhoneMode.MOCK);
         DecryptService svc = new DecryptService(state, java.util.List.of(decryptor), new NoopDecryptor());
 
         VoiceFile in = encryptedPhoneFile();

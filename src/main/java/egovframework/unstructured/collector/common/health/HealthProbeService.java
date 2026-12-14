@@ -101,12 +101,11 @@ public class HealthProbeService {
     /** ESB — 주소가 설정돼 있을 때만 붙어 본다. */
     private Map<String, Object> probeEsb() {
         String base = props.source().esbBaseUrl();
-        boolean usingEsb = modeState.source() == VoiceProperties.SourceMode.ESB_HTTP2DB
-                || modeState.phone() == VoiceProperties.PhoneMode.ESB;
+        boolean usingEsb = modeState.source() == VoiceProperties.SourceMode.ESB_HTTP2DB;   // 전화 ESB 는 파일 전달이라 이 주소를 쓰지 않는다
         if (!StringUtils.hasText(base)) {
             return badge("esb", "ESB", usingEsb ? State.DOWN : State.OFF, "", "(주소 미설정)",
                     usingEsb ? "ESB 모드인데 주소가 비어 있습니다 — voice.source.esb-base-url 확인"
-                             : "쓰지 않는 중(조회·전화 모두 ESB 모드가 아님)");
+                             : "쓰지 않는 중(조회가 ESB 모드가 아님)");
         }
         Probe r = ping(base);
         return badge("esb", "ESB", r.ok ? State.UP : State.DOWN, "", base, r.detail);

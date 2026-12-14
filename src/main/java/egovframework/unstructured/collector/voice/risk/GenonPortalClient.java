@@ -36,9 +36,6 @@ import java.util.regex.Pattern;
 @Component
 public class GenonPortalClient {
 
-    /** 가이드의 WF9 최종 응답 예시 — MOCK 이 돌려준다(가상 위험 신호를 지어내지 않는다). */
-    static final String MOCK_RESULT = "{\"findings\": [], \"reviews\": []}";
-
     /** 오류 응답 본문은 이만큼만 읽는다 — 코드 낱말만 쓰므로 길게 받을 까닭이 없다. */
     private static final int ERROR_BODY_MAX = 8 * 1024;
 
@@ -64,11 +61,8 @@ public class GenonPortalClient {
                 .build();
     }
 
-    /** 부를 수 없는 까닭 — 부를 수 있으면 null(MOCK 은 늘 부를 수 있다). 값(키)은 싣지 않는다. */
+    /** 부를 수 없는 까닭 — 부를 수 있으면 null. 값(키)은 싣지 않는다. */
     public String blocker() {
-        if (props.portalMode() == RiskWf9Properties.PortalMode.MOCK) {
-            return null;
-        }
         String base = props.servingBaseUrl();
         if (!(base.startsWith("https://") || base.startsWith("http://"))) {
             return "제논 Code Serving 주소가 http(s) 가 아니다(GENON_WF9_SERVING_BASE_URL)";
@@ -99,9 +93,6 @@ public class GenonPortalClient {
 
     /** WF9 한 번 — 답(글)을 돌려준다. */
     public String wf9(String message) {
-        if (props.portalMode() == RiskWf9Properties.PortalMode.MOCK) {
-            return MOCK_RESULT;
-        }
         String why = blocker();
         if (why != null) {
             throw Wf9Failure.retry(Wf9Failure.Stage.PORTAL, why);

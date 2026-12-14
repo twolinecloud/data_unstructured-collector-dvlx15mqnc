@@ -177,20 +177,6 @@ class GenonLongTranscribeTest {
     }
 
     @Test
-    @DisplayName("MOCK — 30분도 600 × 3 으로 나눠 제논 모양 응답을 잇는다(소켓 없음)")
-    void mockSplitsWithoutNetwork() throws Exception {
-        Path wav = wav("30m.wav", 1800);
-        GenonSttClient.LongTranscript lt = client(GenonSttProperties.Mode.MOCK).transcribeLong(wav, dir.resolve("w"), null);
-        assertThat(received).isEmpty();
-        assertThat(lt.chunks()).hasSize(3).extracting(GenonSttClient.ChunkCall::mode).containsOnly("MOCK");
-        assertThat(lt.result().engine()).isEqualTo("GENON(MOCK)");
-        assertThat(lt.result().text().split("\n")).hasSize(3);
-        assertThat(lt.result().segments()).hasSize(12);
-        assertThat(lt.result().segments().get(4).start()).as("두 번째 조각 첫 구간 = 600초").isEqualTo(600.0);
-        assertThat(lt.result().segments().get(11).end()).isEqualTo(1800.0);
-    }
-
-    @Test
     @DisplayName("나눌 수 없는 위반(MP3 610초 · 형식)은 보내지 않고 사전 검증 실패")
     void nonWavIsNotSplit() throws Exception {
         Path mp3 = Files.write(dir.resolve("610.mp3"), AudioSampleGenerator.silentMp3(610));

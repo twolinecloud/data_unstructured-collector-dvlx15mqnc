@@ -1,6 +1,9 @@
 # 테스트 전용 — local 프로필 파일(src/main/resources/application-local.yml)의 대조 예산 1분을 덮는다.
 #   이유는 config/application.yml 과 같다 — 동기화 폴더에 파일이 없는 건이 기다리지 않게.
 voice:
+  # STT 는 테스트 전용 가짜(src/test MockSttClient · GENON 자리)로 — 운영 코드에는 MOCK 이 없다(2026-12-14). 프로필 파일도 같은 값
+  stt:
+    mode: GENON
   inbound:
     reconcile:
       interval-sec: 1

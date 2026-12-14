@@ -25,7 +25,7 @@ public class PhoneFileProviderRouter implements PhoneFileProvider {
             if (impl instanceof PhoneFileProviderRouter) {
                 continue;   // 자기 자신은 제외 — 무한 위임을 막는다
             }
-            byMode.put(impl.mode(), impl);
+            byMode.putIfAbsent(impl.mode(), impl);   // 같은 모드가 둘이면 먼저 정렬된 것(@Order)을 쓴다
         }
         log.info("[PhoneFile] 사용 가능한 구현 — {}", byMode.keySet());
     }

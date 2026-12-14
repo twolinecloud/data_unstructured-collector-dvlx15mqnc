@@ -16,21 +16,18 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** STT 라우터 — 재시작 없이 모드를 바꾼다 · 개발 · 로컬이 아니면 가짜 전사(MOCK)를 내지 않는다. */
+/** STT 라우터 — 재시작 없이 모드를 바꾼다 · 개발 · 로컬이 아니면 원본 음성을 외부망으로 보내지 않는다. */
 @Log4j2
 @Primary
 @Component
 public class SttRouter implements SttClient {
-
-    /** 운영에서 가짜 전사를 막을 때의 안내 — 원본 오디오는 보존돼 재처리가 STT 부터 다시 간다. */
-    static final String MOCK_REFUSED = "운영 프로필에서는 MOCK STT 로 전사하지 않는다(고정 대본이 실제 건으로 전송 · WF9 에 실리지 않게) — VOICE_STT_MODE · GENON_STT_MODE 확인";
 
     /** 운영에서 원본 음성을 외부망으로 보내지 않을 때의 안내(11-27 원본 음성 외부 전송 제거와 같은 원칙). */
     static final String EXTERNAL_REFUSED = "운영 프로필에서는 원본 음성을 외부망 제논(genon.ai)으로 보내지 않는다 — GENON_STT_BASE_URL 을 온프레미스 audio/process 주소로";
 
     private final VoiceModeState state;
     private final Map<String, SttClient> byMode = new HashMap<>();
-    private final boolean refuseMock;
+    private final boolean prodProfile;
     private GenonSttClient genon;
     private ProcessSttClient process;
 
@@ -40,7 +37,7 @@ public class SttRouter implements SttClient {
             if (impl instanceof SttRouter) {
                 continue;
             }
-            byMode.put(impl.mode(), impl);
+            byMode.putIfAbsent(impl.mode(), impl);   // 같은 모드가 둘이면 먼저 정렬된 것(@Order)을 쓴다
             if (impl instanceof GenonSttClient g) {
                 genon = g;
             }
@@ -49,15 +46,11 @@ public class SttRouter implements SttClient {
             }
         }
         // MockApiBlockFilter 와 같은 기준 — dev · local 이 아니면 운영으로 본다
-        this.refuseMock = !env.acceptsProfiles(Profiles.of("dev | local"));
-        log.info("[STT] 사용 가능한 구현 — {} · 지금 {}{}", byMode.keySet(), state.stt(),
-                refuseMock ? " · 운영 — MOCK 전사 거부" : "");
-        if (refuseMock && mockNow()) {
-            log.error("[STT] 지금 설정은 가짜 전사(MOCK)다 — 운영에서는 접견 · 전화 건마다 ANALYZE 실패로 남는다 · {}", MOCK_REFUSED);
-        }
+        this.prodProfile = !env.acceptsProfiles(Profiles.of("dev | local"));
+        log.info("[STT] 사용 가능한 구현 — {} · 지금 {}", byMode.keySet(), state.stt());
         if (externalNow()) {
             log.warn("[STT] {} 호출점이 외부망 제논(genon.ai)이다 — 원본 음성이 밖으로 나간다{}", state.stt(),
-                    refuseMock ? " · 운영이라 건마다 거부" : " · 개발 · 로컬만 허용");
+                    prodProfile ? " · 운영이라 건마다 거부" : " · 개발 · 로컬만 허용");
         }
     }
 
@@ -80,15 +73,6 @@ public class SttRouter implements SttClient {
         return state.stt().name();
     }
 
-    /** 지금 모드가 가짜 전사를 내는가 — MOCK 이거나 제논 호출이 MOCK 인 GENON · PROCESS. */
-    public boolean mockNow() {
-        return switch (state.stt()) {
-            case MOCK -> true;
-            case GENON, PROCESS -> genon == null || genon.callMode() == GenonSttProperties.Mode.MOCK;
-            case NPU -> false;
-        };
-    }
-
     private SttClient pick() {
         String mode = state.stt().name();
         SttClient impl = byMode.get(mode);
@@ -100,10 +84,7 @@ public class SttRouter implements SttClient {
     }
 
     private void guard() {
-        if (refuseMock && mockNow()) {
-            throw new IllegalStateException(MOCK_REFUSED);
-        }
-        if (refuseMock && externalNow()) {
+        if (prodProfile && externalNow()) {
             throw new IllegalStateException(EXTERNAL_REFUSED);
         }
     }

@@ -5,6 +5,9 @@ agent-connector:
 
 # 파일 확보 대조 예산 0 — config/application.yml 과 같은 이유(dev 프로필 파일의 5분을 덮는다).
 voice:
+  # STT 는 테스트 전용 가짜(src/test MockSttClient · GENON 자리)로 — 운영 코드에는 MOCK 이 없다(2026-12-14). 프로필 파일도 같은 값
+  stt:
+    mode: GENON
   inbound:
     reconcile:
       interval-sec: 1

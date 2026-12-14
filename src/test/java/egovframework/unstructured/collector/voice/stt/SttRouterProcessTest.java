@@ -27,7 +27,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** STT 라우터(12-03) — 운영은 MOCK · 외부망 제논 전사를 건마다 거부 · PROCESS 는 전사와 WF9 원문서를 함께 돌려준다. 녹음 키 · 교정번호는 지어낸 값이다. */
+/** STT 라우터(12-03 · 12-14 MOCK 제거) — 운영은 외부망 제논 전사를 건마다 거부 · PROCESS 는 전사와 WF9 원문서를 함께 돌려준다. 녹음 키 · 교정번호는 지어낸 값이다. */
 class SttRouterProcessTest {
 
     @TempDir
@@ -59,7 +59,7 @@ class SttRouterProcessTest {
 
     private static SttClient mockStt() {
         SttClient c = mock(SttClient.class);
-        when(c.mode()).thenReturn("MOCK");
+        when(c.mode()).thenReturn("GENON");
         return c;
     }
 
@@ -72,36 +72,16 @@ class SttRouterProcessTest {
     }
 
     @Test
-    @DisplayName("운영 — MOCK 모드 전사는 거부(구현을 부르지 않는다) · 개발은 그대로 부른다")
-    void prodRefusesMockMode() throws Exception {
-        GenonSttClient g = genon(GenonSttProperties.Mode.MOCK, "http://127.0.0.1:1", "", true, om);
-        SttClient m = mockStt();
+    @DisplayName("같은 모드 구현이 둘이면 먼저 정렬된 것을 쓴다 · GENON 은 원문서 없음 · 온프레미스 주소면 운영도 통과")
+    void firstImplWinsPerMode() throws Exception {
+        GenonSttClient g = genon(GenonSttProperties.Mode.REST, "http://10.0.0.1", "", false, om);
+        SttClient first = mockStt();
         VoiceFile f = phoneFile();
 
-        SttRouter prod = router(SttMode.MOCK, g, m, "prod");
-        assertThat(prod.mockNow()).isTrue();
-        assertThatThrownBy(() -> prod.transcribe(f)).isInstanceOf(IllegalStateException.class)
-                .hasMessage(SttRouter.MOCK_REFUSED);
-        verify(m, never()).transcribe(f);
+        SttRouter prod = router(SttMode.GENON, g, first, "prod");
         assertThat(prod.processed(f)).as("PROCESS 가 아니면 원문서 없음").isNull();
-
-        SttRouter dev = router(SttMode.MOCK, g, m, "dev");
-        dev.transcribe(f);
-        verify(m).transcribe(f);
-    }
-
-    @Test
-    @DisplayName("운영 — 제논 호출이 MOCK 인 PROCESS · GENON 도 가짜 전사라 거부")
-    void prodRefusesGenonMockCall() throws Exception {
-        GenonSttClient g = genon(GenonSttProperties.Mode.MOCK, "http://127.0.0.1:1", "", true, om);
-        VoiceFile f = phoneFile();
-        for (SttMode m : List.of(SttMode.PROCESS, SttMode.GENON)) {
-            SttRouter prod = router(m, g, mockStt(), "prod");
-            assertThat(prod.mockNow()).as(m.name()).isTrue();
-            assertThatThrownBy(() -> prod.transcribe(f)).as(m.name()).hasMessage(SttRouter.MOCK_REFUSED);
-        }
-        assertThatThrownBy(() -> router(SttMode.PROCESS, g, mockStt(), "prod").processed(f))
-                .hasMessage(SttRouter.MOCK_REFUSED);
+        prod.transcribe(f);
+        verify(first).transcribe(f);
     }
 
     @Test
@@ -112,7 +92,6 @@ class SttRouterProcessTest {
         assertThat(ext.externalHost()).isTrue();
         SttRouter prod = router(SttMode.PROCESS, ext, mockStt(), "prod");
         assertThat(prod.externalNow()).isTrue();
-        assertThat(prod.mockNow()).isFalse();
         VoiceFile f = phoneFile();
         assertThatThrownBy(() -> prod.processed(f)).hasMessage(SttRouter.EXTERNAL_REFUSED);
         assertThatThrownBy(() -> prod.transcribe(f)).hasMessage(SttRouter.EXTERNAL_REFUSED);
@@ -121,7 +100,6 @@ class SttRouterProcessTest {
         assertThat(onPrem.externalHost()).isFalse();
         SttRouter ok = router(SttMode.PROCESS, onPrem, mockStt(), "prod");
         assertThat(ok.externalNow()).isFalse();
-        assertThat(ok.mockNow()).isFalse();
     }
 
     @Test
@@ -133,29 +111,41 @@ class SttRouterProcessTest {
     }
 
     @Test
-    @DisplayName("개발 · PROCESS — 전사 + 원문서(무작위 contact_id · 전화 · 발생 일시) · 녹음 키 · 교정번호는 문서에 없다")
+    @DisplayName("개발 · PROCESS — 전사 + 원문서 · 요청에는 무작위 contact_id · 전화 · 발생 일시만(녹음 키 · 교정번호 없음)")
     void devProcessReturnsDocument() throws Exception {
-        GenonSttClient g = genon(GenonSttProperties.Mode.MOCK, "http://127.0.0.1:1", "", true, om);
-        SttRouter dev = router(SttMode.PROCESS, g, mockStt(), "local");
-        VoiceFile f = phoneFile();
+        com.sun.net.httpserver.HttpServer server = com.sun.net.httpserver.HttpServer.create(
+                new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        java.util.concurrent.atomic.AtomicReference<String> sent = new java.util.concurrent.atomic.AtomicReference<>();
+        server.createContext("/audio/process", ex -> {
+            sent.set(new String(ex.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+            byte[] b = """
+                    {"function":"contact_risk_analysis","input":{"contact_records":[{"contact_id":"C-x"}],
+                     "speech_results":[{"segments":[{"start_ms":0,"end_ms":1000,"text":"가상 응답"}]}]}}"""
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            ex.getResponseHeaders().add("Content-Type", "application/json");
+            ex.sendResponseHeaders(200, b.length);
+            ex.getResponseBody().write(b);
+            ex.close();
+        });
+        server.start();
+        try {
+            GenonSttClient g = genon(GenonSttProperties.Mode.REST, "http://127.0.0.1:" + server.getAddress().getPort(), "", false, om);
+            SttRouter dev = router(SttMode.PROCESS, g, mockStt(), "local");
+            VoiceFile f = phoneFile();
 
-        ProcessSttClient.Processed p = dev.processed(f);
-        assertThat(p).isNotNull();
-        assertThat(p.contactId()).startsWith("C-").hasSize(34);
-        assertThat(p.stt().engine()).isEqualTo("PROCESS(MOCK)");
-        assertThat(p.stt().isEmpty()).isFalse();
-        assertThat(p.toString()).doesNotContain("speech_results");
+            ProcessSttClient.Processed p = dev.processed(f);
+            assertThat(p).isNotNull();
+            assertThat(p.contactId()).startsWith("C-").hasSize(34);
+            assertThat(p.stt().engine()).isEqualTo("PROCESS");
+            assertThat(p.stt().isEmpty()).isFalse();
+            assertThat(p.toString()).doesNotContain("speech_results");
+            assertThat(p.document().path("function").asText()).isEqualTo("contact_risk_analysis");
 
-        JsonNode doc = p.document();
-        assertThat(doc.path("function").asText()).isEqualTo("contact_risk_analysis");
-        JsonNode rec = doc.path("input").path("contact_records").path(0);
-        assertThat(rec.path("contact_id").asText()).isEqualTo(p.contactId());
-        assertThat(rec.path("contact_type").asText()).isEqualTo("전화");
-        assertThat(rec.path("occurred_at").asText()).startsWith("2026-11-16T14:05:07");
-        assertThat(doc.path("input").path("speech_results").isArray()).isTrue();
-        String raw = om.writeValueAsString(doc);
-        assertThat(raw).doesNotContain("VRFC0000000009").doesNotContain("2026000456");
-
-        assertThat(router(SttMode.MOCK, g, mockStt(), "local").processed(f)).as("PROCESS 아님").isNull();
+            assertThat(sent.get()).contains(p.contactId()).contains("전화").contains("2026-11-16T14:05:07")
+                    .doesNotContain("VRFC0000000009").doesNotContain("2026000456");
+            assertThat(router(SttMode.GENON, g, mockStt(), "local").processed(f)).as("PROCESS 아님").isNull();
+        } finally {
+            server.stop(0);
+        }
     }
 }

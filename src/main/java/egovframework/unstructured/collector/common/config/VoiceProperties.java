@@ -134,7 +134,7 @@ public record VoiceProperties(
 
     /** 전화 파일 연계 경로 — 접견 · 사진(동기화 폴더)과 따로 도는 트랙이다. */
     public record Phone(
-            @DefaultValue("MOCK") PhoneMode mode
+            @DefaultValue("ESB") PhoneMode mode
     ) {}
 
     /** ESB 가 떨궈 준 파일을 집어오는 구간 — <b>대기 정책</b>만 둔다. 경로는 {@link Dirs} 에 있다. */
@@ -178,7 +178,7 @@ public record VoiceProperties(
 
     /** STT(NPU) 연동. */
     public record Stt(
-            @DefaultValue("MOCK") SttMode mode,
+            @DefaultValue("PROCESS") SttMode mode,
             @DefaultValue("") String baseUrl,
             @DefaultValue("300") int timeoutSec
     ) {}
@@ -233,10 +233,9 @@ public record VoiceProperties(
         NEVER     // 지우지 않는다
     }
 
-    /** 전화 파일 연계 — MOCK(내부 더미 생성) / ESB(연계 프로바이더가 떨궈 주기를 대기). */
+    /** 전화 파일 연계 — ESB 하나(연계 스펙 확정 전까지 요청 즉시 실패 · {@code EsbPhoneFileProvider}). */
     public enum PhoneMode {
-        MOCK,  // 내부 더미 생성
-        ESB    // 연계 프로바이더가 떨궈 주기를 기다린다
+        ESB    // 연계 프로바이더가 떨궈 준다
     }
 
     public enum DecryptMode {
@@ -244,11 +243,10 @@ public record VoiceProperties(
         REAL   // 실제 복호화
     }
 
-    /** MOCK(고정 대본) / NPU(온프레미스 · 사양 미확정) / GENON(제논 GenOS 음성 API — 실호출 여부는 {@code genon.stt.mode}) / PROCESS(온프레미스 전처리 {@code /audio/process}). */
+    /** NPU(온프레미스 · 사양 미확정) / GENON(제논 GenOS 음성 API) / PROCESS(온프레미스 전처리 {@code /audio/process} · 기본). */
     public enum SttMode {
-        MOCK,    // 고정 대본
         NPU,     // 온프레미스(사양 미확정)
-        GENON,   // 제논 GenOS 음성 API(실호출 여부는 genon.stt.mode)
+        GENON,   // 제논 GenOS 음성 API
         PROCESS  // 온프레미스 전처리 audio/process — 전사 · 낱말 시각 · 운율을 한 번에(주소 · 호출 모드는 genon.stt)
     }
 }

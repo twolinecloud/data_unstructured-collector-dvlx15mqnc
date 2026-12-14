@@ -9,7 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 
-/** STT MOCK 의 가상 지연과 타임아웃 — NPU 변환 시간을 흉내 낸다. */
+/** 테스트 전용 — 가짜 STT 의 가상 지연과 타임아웃. */
 @Log4j2
 @Component
 public class MockSttLatency {

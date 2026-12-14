@@ -225,40 +225,6 @@ class SttValidationAndCallTest {
     // ------------------------------------------------------------------ 호출
 
     @Test
-    @DisplayName("MOCK — 외부망 없이(키 없이도) 제논과 같은 모양을 돌려준다(전사 · 전처리 · 배치)")
-    void mockReturnsGenonShape() throws Exception {
-        Path wav = write("a.wav", AudioSampleGenerator.sineWav(3, 16_000, 440d));
-        GenonSttClient mock = client(GenonSttProperties.Mode.MOCK, "", 10);
-
-        GenonCall t = mock.transcribe(wav.toFile());
-        assertThat(t.mode()).isEqualTo("MOCK");
-        assertThat(t.status()).isEqualTo(200);
-        assertThat(t.body().path("text").asText()).isNotBlank();
-        JsonNode seg = t.body().path("segments").path(0);
-        assertThat(seg.has("start_ms") && seg.has("end_ms") && seg.has("text")).isTrue();
-        assertThat(t.body().path("segments").path(3).path("end_ms").asDouble()).as("재생 시간에 맞춰 나눈다")
-                .isEqualTo(3000.0);
-
-        GenonCall p = mock.processContactAudio(wav.toFile(), "CONTACT-SIM-001", "접견",
-                Instant.parse("2026-11-06T01:00:00Z"));
-        assertThat(p.body().path("function").asText()).isEqualTo("contact_risk_analysis");
-        JsonNode rec = p.body().path("input").path("contact_records").path(0);
-        assertThat(rec.path("contact_type").asText()).isEqualTo("접견");
-        assertThat(rec.path("occurred_at").asText()).isEqualTo("2026-11-06T10:00:00+09:00");
-        assertThat(p.body().path("input").path("speech_results").path(0).path("duration_ms").asDouble())
-                .isEqualTo(3000.0);
-
-        SttResult r = mock.transcribe(new VoiceFile(null, wav, Files.size(wav), "wav", true));
-        assertThat(mock.mode()).isEqualTo("GENON");
-        assertThat(r.engine()).isEqualTo("GENON(MOCK)");
-        assertThat(r.isEmpty()).isFalse();
-        assertThat(r.segments()).hasSize(4);
-        assertThat(r.segments().get(1).start()).as("start_ms ÷ 1000").isEqualTo(0.75);
-        assertThat(r.duration()).isEqualTo(3.0);
-        assertThat(received).as("MOCK 은 소켓을 열지 않는다").isEmpty();
-    }
-
-    @Test
     @DisplayName("REST — 토큰 · multipart 를 가이드대로 보낸다(원래 파일 이름은 안 보냄 · contact_type 은 UTF-8)")
     void restSendsGuideShape() throws Exception {
         Path wav = write("홍길동_접견녹음.wav", AudioSampleGenerator.sineWav(3, 16_000, 440d));
@@ -396,9 +362,7 @@ class SttValidationAndCallTest {
                 () -> client(GenonSttProperties.Mode.REST, "", 5).transcribe(wav.toFile()));
         assertThat(cfg.kind()).isEqualTo(GenonSttException.Kind.CONFIG);
         assertThat(received).hasSize(before);
-        GenonSttClient noKey = client(GenonSttProperties.Mode.MOCK, "", 5);
-        assertThrows(IllegalStateException.class, () -> noKey.setCallMode("REST"));
-        assertThat(noKey.maskedKey()).isEmpty();
+        assertThat(client(GenonSttProperties.Mode.REST, "", 5).maskedKey()).isEmpty();
         assertThat(rest.maskedKey()).as("짧은 키는 전부 가린다").isEqualTo("********");
     }
 

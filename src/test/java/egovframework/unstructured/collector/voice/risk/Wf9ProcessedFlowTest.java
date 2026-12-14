@@ -45,6 +45,14 @@ class Wf9ProcessedFlowTest {
 
     private static final String REC = "VRFC0000000001";
     private static final String ANSWER = "```json\n{\"findings\":[],\"reviews\":[]}\n```";
+    private static final String PROCESS_BODY = """
+            {"function":"contact_risk_analysis","input":{"contact_records":[{"contact_id":"C-test","contact_type":"전화","occurred_at":"2026-11-16T15:00:00+09:00"}],
+             "speech_results":[{"contact_id":"C-test","segments":[
+              {"start_ms":0,"end_ms":750,"segment_id":"SEG-0001","speaker":"UNKNOWN","text":"가상 전처리 첫 구간","words":[]},
+              {"start_ms":750,"end_ms":1500,"segment_id":"SEG-0002","speaker":"UNKNOWN","text":"가상 전처리 둘째 구간","words":[]},
+              {"start_ms":1500,"end_ms":2250,"segment_id":"SEG-0003","speaker":"UNKNOWN","text":"가상 전처리 셋째 구간","words":[]},
+              {"start_ms":2250,"end_ms":3000,"segment_id":"SEG-0004","speaker":"UNKNOWN","text":"가상 전처리 넷째 구간","words":[]}],
+              "prosody_events":[],"prosody_status":"skipped_short","audio_events":[],"audio_status":"analyzed","duration_ms":3000}]}}""";
 
     @TempDir
     Path tmp;
@@ -79,6 +87,12 @@ class Wf9ProcessedFlowTest {
             r.putObject("mapping").put("[NAME_1]", "홍길동");
             json(ex, 200, OM.writeValueAsString(r));
         });
+        // 가짜 온프레미스 전처리 — 지어낸 대본 네 구간(3초)을 제논 audio/process 모양으로 돌려준다
+        server.createContext("/audio/process", ex -> {
+            String req = new String(ex.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.ISO_8859_1);
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("name=\"contact_id\"\r\n\r\n([^\r\n]+)").matcher(req);
+            json(ex, 200, PROCESS_BODY.replace("C-test", m.find() ? m.group(1) : "C-test"));   // 실제처럼 보낸 contact_id 를 되돌린다
+        });
         server.start();
         base = "http://127.0.0.1:" + server.getAddress().getPort();
         portal = mock(GenonPortalClient.class);
@@ -96,8 +110,8 @@ class Wf9ProcessedFlowTest {
     private ProcessSttClient.Processed processed(VoiceTarget t) throws Exception {
         Path wav = tmp.resolve("p.wav");
         Files.write(wav, AudioSampleGenerator.sineWav(3, 16_000, 440d));
-        GenonSttClient g = new GenonSttClient(new GenonSttProperties(GenonSttProperties.Mode.MOCK, "http://127.0.0.1:1", "",
-                "", 10, 5, 20L * 1024 * 1024, 600, 1, 30, 3, 300, 600, 15, true), OM);
+        GenonSttClient g = new GenonSttClient(new GenonSttProperties(GenonSttProperties.Mode.REST, base, "",
+                "", 10, 5, 20L * 1024 * 1024, 600, 1, 30, 3, 300, 600, 15, false), OM);
         return new ProcessSttClient(g).process(new VoiceFile(t, wav, Files.size(wav), "wav", true));
     }
 

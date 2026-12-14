@@ -5,14 +5,17 @@ import egovframework.unstructured.collector.common.model.VoiceFile;
 import egovframework.unstructured.collector.common.model.VoiceKind;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.List;
 
-/** STT Mock — NPU 없이 고정 텍스트를 돌려준다. */
+/** 테스트 전용 가짜 STT(2026-12-14 운영 코드에서 옮김) — GENON 자리에 먼저 꽂혀 고정 대본을 돌려준다. */
 @Log4j2
 @Component
+@Order(Ordered.HIGHEST_PRECEDENCE)
 @RequiredArgsConstructor
 public class MockSttClient implements SttClient {
 
@@ -112,6 +115,6 @@ public class MockSttClient implements SttClient {
 
     @Override
     public String mode() {
-        return "MOCK";
+        return "GENON";
     }
 }

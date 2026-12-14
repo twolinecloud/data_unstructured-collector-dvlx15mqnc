@@ -8,7 +8,7 @@ ARG JAR_FILE
 ARG SPRING_PROFILE
 
 ENV TARGET_JAR_FILE ${JAR_FILE}
-ENV JAVA_OPTS="-Djava.security.egd=file:/dev/./urandom -Dspring.profiles.active=${SPRING_PROFILE} --add-opens java.base/sun.reflect.annotation=ALL-UNNAMED --add-opens java.base/java.lang=ALL-UNNAMED"
+ENV JAVA_OPTS="-Djava.security.egd=file:/dev/./urandom -Dspring.profiles.active=${SPRING_PROFILE} --add-opens java.base/sun.reflect.annotation=ALL-UNNAMED --add-opens java.base/java.lang=ALL-UNNAMED --add-opens java.net.http/jdk.internal.net.http=ALL-UNNAMED --add-opens java.net.http/java.net.http=ALL-UNNAMED --add-opens java.base/java.util=ALL-UNNAMED"
 
 ENV LANG en_US.UTF-8
 ENV LANGUAGE en_US:en

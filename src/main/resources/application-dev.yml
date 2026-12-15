@@ -115,6 +115,10 @@ voice:
     # 같은 수용자가 항상 같은 PID 를 갖도록 환경마다 고정한다. Secret 으로 주입할 것.
     salt: ${VOICE_PID_SALT:kcais-voice-collector}
 
+  # 개발계 WF9 키 = 제논 가이드 v4 키(2026-12-11 23:59:59 KST 만료) — 기본값은 비어 있어 검사 안 함(운영 키 영구)
+  risk-wf9:
+    auth-key-expires-on: ${GENON_WF9_AUTH_KEY_EXPIRES_ON:2026-12-11}
+
 logging:
   level:
     egovframework.unstructured.collector: ${LOG_LEVEL:INFO}

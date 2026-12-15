@@ -62,7 +62,7 @@ class GenonGuide1119DefaultsTest {
             // 2026-11-25 Code Serving 직접 호출(가이드 v4 · 제논 메일 11-25)
             assertThat(w.servingRunUrl()).isEqualTo("https://genos.genon.ai/api/gateway/code_serving/709/10721/run");
             assertThat(w.servingPathValid()).isTrue();
-            assertThat(w.authKeyExpiresOn()).as("가이드 v4 1쪽 — 23:59:59 KST 까지").isEqualTo("2026-12-11");
+            assertThat(w.authKeyExpiresOn()).as("기본은 만료 검사 안 함(운영 키 영구 · 12-15) — 개발계는 application-dev.yml 이 2026-12-11").isEmpty();
         }
         // 목록 기본값 — 코드(@DefaultValue)도 쪼갠 목록이어야 한다(예전엔 쉼표 문자열 하나 → 원소 하나짜리 목록이었다)
         RiskWf9Properties c = code("voice.risk-wf9", RiskWf9Properties.class);

@@ -28,7 +28,7 @@ public record RiskWf9Properties(
         @DefaultValue("709") String servingId,
         @DefaultValue("10721") String servingRev,
         @DefaultValue("") String authKey,
-        @DefaultValue("2026-12-11") String authKeyExpiresOn,
+        @DefaultValue("") String authKeyExpiresOn,   // 비우면 만료 검사 안 함 — 만료일은 키마다 달라 환경(env)이 준다(12-15 · 운영 키 영구)
         @DefaultValue("pt6i_10rw_jsd9") String portalEndpoint,
         @DefaultValue("10") int portalConnectTimeoutSec,
         @DefaultValue("300") int portalTimeoutSec,

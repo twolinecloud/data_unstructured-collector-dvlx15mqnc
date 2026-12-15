@@ -107,7 +107,7 @@ public class RiskWf9Worker {
                 TimeUnit.SECONDS);
     }
 
-    /** AuthKey 만료(가이드 v4 1쪽 — 2026-12-11 23:59:59 KST 까지) — 14일 안이면 경고 · 지났으면 오류 로그. 키 값은 보지 않는다. */
+    /** AuthKey 만료(GENON_WF9_AUTH_KEY_EXPIRES_ON · 비우면 검사 안 함) — 14일 안이면 경고 · 지났으면 오류 로그. 키 값은 보지 않는다. */
     void warnKeyExpiry() {
         if (props.portalMode() != RiskWf9Properties.PortalMode.REST) {
             return;

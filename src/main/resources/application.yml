@@ -255,7 +255,7 @@ voice:
     serving-id: ${GENON_WF9_SERVING_ID:709}                 # 접견·전화 분석 서빙 ID(가이드 v4 1쪽 표)
     serving-rev: ${GENON_WF9_SERVING_REV:10721}             # 리비전 — 제논이 올리면 이 값만 바꾼다
     auth-key: ${GENON_WF9_AUTH_KEY:}
-    auth-key-expires-on: ${GENON_WF9_AUTH_KEY_EXPIRES_ON:2026-12-11}  # 가이드 v4 1쪽(23:59:59 KST) — 14일 안이면 기동 로그 경고
+    auth-key-expires-on: ${GENON_WF9_AUTH_KEY_EXPIRES_ON:}  # 비우면 만료 검사 안 함(운영 키 영구 · 12-15) — 만료일 있는 키만 yyyy-MM-dd(14일 안이면 기동 로그 경고)
     portal-endpoint: ${GENON_WF9_ENDPOINT:pt6i_10rw_jsd9}   # 본문 endpoint
     portal-connect-timeout-sec: ${GENON_WF9_CONNECT_TIMEOUT_SEC:${GENON_PORTAL_CONNECT_TIMEOUT_SEC:10}}
     portal-timeout-sec: ${GENON_WF9_TIMEOUT_SEC:${GENON_PORTAL_TIMEOUT_SEC:300}}  # SSE end 까지 전체(감시 스레드) — 실측 3건 검출 10.8초 · 20분 전처리 결과 2.5초
